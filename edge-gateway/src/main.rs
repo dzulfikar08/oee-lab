@@ -1,15 +1,14 @@
 //! Edge gateway: polls the machines' PLCs over Modbus TCP, turns register changes into the
-//! contract's MQTT messages, and forwards them to the plant broker through a SQLite outbox.
+//! contract's messages, and publishes them to the plant's JetStream through a SQLite outbox.
 //! If the broker or the network is down, messages wait on disk and go out in order when it
-//! is back. A message leaves the outbox only after the broker's PUBACK.
+//! is back. A message leaves the outbox only after JetStream confirms it is stored.
 mod assets;
 mod edge;
 mod outbox;
 
 use edge::{Edge, Image, MachineState, Out, REGISTERS};
 use outbox::Outbox;
-use rumqttc::{AsyncClient, Event, MqttOptions, Outgoing, Packet, QoS};
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -40,21 +39,11 @@ struct Stats {
     max_pending: AtomicI64,
 }
 
-/// Which outbox rows are in flight on the current MQTT session.
-#[derive(Default)]
-struct Session {
-    connected: bool,
-    last_sent: i64,
-    order: VecDeque<i64>,       // outbox ids in the order they were handed to the client
-    by_pkid: HashMap<u16, i64>, // packet id -> outbox id, once on the wire
-}
-
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt().with_target(false).init();
     let modbus_addr = env_s("MODBUS_ADDR", "127.0.0.1:5020");
-    let mqtt_host = env_s("MQTT_HOST", "127.0.0.1");
-    let mqtt_port: u16 = env("MQTT_PORT", 1883);
+    let nats_url = env_s("NATS_URL", "nats://127.0.0.1:4222");
     let assets_path = env_s("ASSETS", "../contract/assets/plant-sg01.json");
     let outbox_path = env_s("OUTBOX", "outbox.db");
     let poll_ms: u64 = env("POLL_MS", 100);
@@ -68,7 +57,7 @@ async fn main() -> anyhow::Result<()> {
     let outbox = Arc::new(Mutex::new(Outbox::open(&outbox_path)?));
     let saved = outbox.lock().unwrap().load_states()?;
     let stats = Arc::new(Stats::default());
-    info!("{} machines, Modbus {modbus_addr}, MQTT {mqtt_host}:{mqtt_port}, outbox {outbox_path} ({} waiting)",
+    info!("{} machines, Modbus {modbus_addr}, NATS {nats_url}, outbox {outbox_path} ({} waiting)",
           assets.len(), outbox.lock().unwrap().pending()?);
 
     // ---------------------------------------------------------------- pollers
@@ -130,57 +119,48 @@ async fn main() -> anyhow::Result<()> {
         });
     }
 
-    // ---------------------------------------------------------------- MQTT
-    let mut opts = MqttOptions::new(env_s("CLIENT_ID", "edge-gw-sg01"), mqtt_host, mqtt_port);
-    opts.set_keep_alive(Duration::from_secs(15));
-    opts.set_clean_session(true);
-    opts.set_inflight(1000);
-    let (client, mut eventloop) = AsyncClient::new(opts, 4000);
-    let session = Arc::new(Mutex::new(Session::default()));
-    let (ack_tx, mut ack_rx) = tokio::sync::mpsc::unbounded_channel::<i64>();
-
-    // Network events: connect, which packet id carries which row, and acknowledgements.
-    {
-        let (session, stats) = (session.clone(), stats.clone());
-        tokio::spawn(async move {
-            loop {
-                match eventloop.poll().await {
-                    Ok(Event::Incoming(Packet::ConnAck(_))) => {
-                        // A new clean session: the broker knows nothing of earlier packets, and the
-                        // client has dropped them. Everything still in the outbox goes out again.
-                        let mut s = session.lock().unwrap();
-                        *s = Session { connected: true, ..Default::default() };
+    // ---------------------------------------------------------------- JetStream
+    // Up to WINDOW publishes in flight, each confirmed by JetStream once it is stored. A row
+    // leaves the outbox only on that confirmation. Any failure (no confirmation in time, a
+    // lost connection) sends everything still in the outbox again: duplicates are fine, the
+    // receiver is idempotent on (machine, ts, seq).
+    // (JetStream's atomic batches, one confirmation per 1,000 messages, measured slower here:
+    // 9,300 against 17,200 messages/s replaying an outbox with the ingest running.)
+    let window: usize = env("WINDOW", 4096);
+    let stats_ev = stats.clone();
+    let nc = async_nats::ConnectOptions::new()
+        .name(env_s("CLIENT_ID", "edge-gw-sg01"))
+        .retry_on_initial_connect()
+        .client_capacity(window * 2)
+        .event_callback(move |ev| {
+            let stats = stats_ev.clone();
+            async move {
+                match ev {
+                    async_nats::Event::Connected => {
                         stats.connected.store(true, Relaxed);
                         stats.reconnects.fetch_add(1, Relaxed);
                         info!("connected to the broker");
                     }
-                    Ok(Event::Outgoing(Outgoing::Publish(pkid))) => {
-                        let mut s = session.lock().unwrap();
-                        if let Some(id) = s.order.pop_front() { s.by_pkid.insert(pkid, id); }
-                        stats.published.fetch_add(1, Relaxed);
-                    }
-                    Ok(Event::Incoming(Packet::PubAck(a))) => {
-                        if let Some(id) = session.lock().unwrap().by_pkid.remove(&a.pkid) { let _ = ack_tx.send(id); }
-                    }
-                    Ok(_) => {}
-                    Err(e) => {
-                        let was = { let mut s = session.lock().unwrap(); let w = s.connected; *s = Session::default(); w };
+                    async_nats::Event::Disconnected => {
                         stats.connected.store(false, Relaxed);
-                        if was { warn!("broker connection lost: {e}; buffering in the outbox"); }
-                        tokio::time::sleep(Duration::from_secs(1)).await;
+                        warn!("broker connection lost; buffering in the outbox");
                     }
+                    _ => {}
                 }
             }
-        });
-    }
+        })
+        .connect(&nats_url)
+        .await?;
+    let js = async_nats::jetstream::new(nc);
+    let (ack_tx, mut ack_rx) = tokio::sync::mpsc::unbounded_channel::<i64>();
 
-    // Acknowledged rows leave the outbox, in batches.
+    // Confirmed rows leave the outbox, in batches.
     {
         let (outbox, stats) = (outbox.clone(), stats.clone());
         tokio::spawn(async move {
             let mut batch = vec![];
             loop {
-                let n = ack_rx.recv_many(&mut batch, 2000).await;
+                let n = ack_rx.recv_many(&mut batch, 4000).await;
                 if n == 0 { break; }
                 if let Err(e) = outbox.lock().unwrap().delete(&batch) { warn!("outbox delete failed: {e}"); }
                 stats.acked.fetch_add(n as u64, Relaxed);
@@ -189,28 +169,45 @@ async fn main() -> anyhow::Result<()> {
         });
     }
 
-    // Sender: oldest first, never more than the client can take without blocking.
+    // Sender: oldest first, never more than WINDOW unconfirmed.
     {
-        let (outbox, session, client) = (outbox.clone(), session.clone(), client.clone());
+        let (outbox, stats) = (outbox.clone(), stats.clone());
+        let slots = Arc::new(tokio::sync::Semaphore::new(window));
+        let failed = Arc::new(AtomicBool::new(false));
         tokio::spawn(async move {
+            let mut last_sent = 0i64;
             loop {
-                let (connected, after) = { let s = session.lock().unwrap(); (s.connected, s.last_sent) };
-                if !connected { tokio::time::sleep(Duration::from_millis(100)).await; continue; }
-                let rows = match outbox.lock().unwrap().next(after, 500) { Ok(r) => r, Err(e) => { warn!("outbox read failed: {e}"); vec![] } };
-                let mut sent = 0;
-                {
-                    let mut s = session.lock().unwrap();
-                    if s.connected && s.last_sent == after {
-                        for (id, topic, payload) in rows.iter() {
-                            // full request queue: stop here, the rest goes next round
-                            if client.try_publish(topic.as_str(), QoS::AtLeastOnce, false, payload.as_bytes().to_vec()).is_err() { break; }
-                            s.order.push_back(*id);
-                            s.last_sent = *id;
-                            sent += 1;
+                if failed.load(Relaxed) {
+                    // let every publish in flight settle, then start over from the oldest row
+                    drop(slots.acquire_many(window as u32).await.unwrap());
+                    failed.store(false, Relaxed);
+                    last_sent = 0;
+                    tokio::time::sleep(Duration::from_millis(500)).await;
+                }
+                if !stats.connected.load(Relaxed) { tokio::time::sleep(Duration::from_millis(100)).await; continue; }
+                let rows = match outbox.lock().unwrap().next(last_sent, 1000) { Ok(r) => r, Err(e) => { warn!("outbox read failed: {e}"); vec![] } };
+                if rows.is_empty() { tokio::time::sleep(Duration::from_millis(5)).await; continue; }
+                for (id, topic, payload) in rows {
+                    let permit = slots.clone().acquire_owned().await.unwrap();
+                    if failed.load(Relaxed) { break; }
+                    // rows written before the switch from MQTT carry the topic form oee/v1/...
+                    let subject = topic.replace('/', ".");
+                    match js.publish(subject, payload.into()).await {
+                        Ok(confirm) => {
+                            let (ack_tx, failed) = (ack_tx.clone(), failed.clone());
+                            tokio::spawn(async move {
+                                match confirm.await {
+                                    Ok(_) => { let _ = ack_tx.send(id); }
+                                    Err(e) => { if !failed.swap(true, Relaxed) { warn!("publish not confirmed: {e}; resending"); } }
+                                }
+                                drop(permit);
+                            });
+                            stats.published.fetch_add(1, Relaxed);
+                            last_sent = id;
                         }
+                        Err(e) => { if !failed.swap(true, Relaxed) { warn!("publish failed: {e}; resending"); } break; }
                     }
                 }
-                if sent == 0 { tokio::time::sleep(Duration::from_millis(10)).await; }
             }
         });
     }

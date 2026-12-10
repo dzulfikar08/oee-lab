@@ -106,14 +106,13 @@ services:
       reporting: { condition: service_healthy }
 
   # Team "edge/automation": the edge gateway. Polls the PLCs over Modbus TCP and publishes the
-  # contract's MQTT messages through a disk outbox (store and forward).
+  # contract's messages to JetStream through a disk outbox (store and forward).
   gateway:
     restart: unless-stopped
     build: { context: ., dockerfile: edge-gateway/Dockerfile }
     environment:
       MODBUS_ADDR: machines:5020
-      MQTT_HOST: nats
-      MQTT_PORT: 1883
+      NATS_URL: nats://nats:4222
       POLL_MS: 50
       CONNECTIONS: 8
     volumes: [gwdata:/data]

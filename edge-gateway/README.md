@@ -1,14 +1,14 @@
 # Edge gateway (edge team, Rust)
 
 Sits next to the machines. Polls each machine's PLC over Modbus TCP, turns register changes
-into the contract's messages ([`../contract`](../contract)) and publishes them over MQTT to the
-plant broker. Between the two is a SQLite outbox: a message is written to disk first and
-deleted only when the broker has acknowledged it (PUBACK), so a broker or network outage
-loses nothing.
+into the contract's messages ([`../contract`](../contract)) and publishes them to the plant's
+NATS JetStream. Between the two is a SQLite outbox: a message is written to disk first and
+deleted only when JetStream has confirmed it is stored, so a broker or network outage loses
+nothing.
 
 ```
-PLC registers ──Modbus TCP, every 50 ms──▶ edge.rs ──▶ outbox (SQLite, WAL) ──MQTT QoS 1──▶ broker
-                                                 machine state ─┘   ▲ deleted on PUBACK
+PLC registers ──Modbus TCP, every 50 ms──▶ edge.rs ──▶ outbox (SQLite, WAL) ──JetStream publish──▶ OEE_INGEST
+                                                 machine state ─┘   ▲ deleted when JetStream confirms
 ```
 
 Why Rust here: it runs unattended on a small box next to the line for months, so steady
@@ -27,10 +27,14 @@ the system. The reporting service stays TypeScript; there the database is the bo
   lost power is for the EMS to say. Its counter keeps its baseline, so parts are not lost.
 - **State survives restarts.** Per-machine state (sequence number, counter baselines, the open
   window) is stored in the same SQLite transaction as the messages it produced.
-- **At-least-once.** After every reconnect the gateway resends every row the broker has not
-  acknowledged. The MQTT client drops unacknowledged packets on a clean session, so the outbox
-  is the only source of truth. Duplicates are fine: the receiver is idempotent on
-  `(machine, ts, seq)`.
+- **At-least-once.** Up to `WINDOW` publishes are unconfirmed at a time. When one fails or is
+  not confirmed in time (a lost connection, a broker restart), the gateway lets the others
+  settle and sends everything still in the outbox again, oldest first. The outbox is the only
+  source of truth. Duplicates are fine: the receiver is idempotent on `(machine, ts, seq)`.
+- **JetStream, not MQTT.** We own both ends, so the gateway speaks NATS directly. Subjects are
+  `oee.v1.<site>.<area>.<line>.<machine>.state|count`, the same ones MQTT topics `oee/v1/...`
+  map to, so devices that only speak MQTT (line HMIs, energy meters) publish into the same
+  stream.
 
 ## Register map (holding registers, unit id = position in the asset register + 1)
 
@@ -53,7 +57,14 @@ On the same laptop as the rest of the lab, 200 PLCs (simulated by `machine-app` 
 - Machine lamp change to the dashboard's floor plan repainted: p50 90 ms, p95 144 ms
   (`tools/e2e-latency.mjs`, 100 changes). Polling is most of it; publishing directly from the
   machine simulator, without a gateway, measured p50 31 ms.
-- **Broker stopped for 60 s** while the plant kept running: 420 messages waited in the outbox;
+- **Outbox replay** (`tools/outbox-replay.sh 200000`): 200,000 messages waiting on disk went
+  to JetStream in 11.7–14.5 s (13,800–17,100 messages/s) while the plant kept running, the
+  ingest caught up 0.1–0.2 s later; the gateway used 0.7–0.8 cores. The limit is the broker
+  and the database sharing the laptop, not the gateway: see the main README. JetStream atomic
+  batches (one confirmation per 1,000 messages) were slower here, 9,300/s.
+- Lamp change to floor plan with JetStream publishing: p50 83 ms, p95 110–122 ms (three runs
+  of 100); polling is most of it.
+- **Broker stopped for 60 s** (measured with the earlier MQTT publisher) while the plant kept running: 420 messages waited in the outbox;
   after the broker came back, every one was acknowledged, and the 564 messages the gateway
   enqueued during the test equal the 564 rows the reporting service inserted: nothing lost,
   nothing doubled. A 30 s outage drained 528 ms after the broker started.
@@ -69,14 +80,15 @@ behind. `autoincrement` fixed it; a test now covers it.
 docker compose up -d gateway                    # with the stack
 cargo test                                      # 10 tests: register parsing, change detection,
                                                 # windows, rework, counter reset/wrap, offline, outbox
-MODBUS_ADDR=127.0.0.1:5020 MQTT_HOST=127.0.0.1 cargo run --release
+MODBUS_ADDR=127.0.0.1:5020 NATS_URL=nats://127.0.0.1:4222 cargo run --release
 curl localhost:8082/                            # status: outbox, PLCs answering, published, acked
 ```
 
 | Variable | Default | |
 |---|---|---|
 | `MODBUS_ADDR` | `127.0.0.1:5020` | PLC network (here: the simulator) |
-| `MQTT_HOST`, `MQTT_PORT` | `127.0.0.1`, `1883` | Broker |
+| `NATS_URL` | `nats://127.0.0.1:4222` | Broker |
+| `WINDOW` | `4096` | Publishes awaiting JetStream's confirmation |
 | `POLL_MS` | `100` (compose: 50) | Poll interval |
 | `CONNECTIONS` | `4` (compose: 8) | Parallel Modbus connections |
 | `WINDOW_S` | `15` | Part count window |

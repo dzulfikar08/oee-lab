@@ -5,7 +5,8 @@ import { jetstreamManager, RetentionPolicy, StorageType, DiscardPolicy, type Str
 export const NATS_URL = process.env.NATS_URL ?? "nats://localhost:4222";
 
 export const STREAMS = {
-  // Everything the machines publish (MQTT topic oee/v1/... arrives as subject oee.v1....).
+  // Everything the plant publishes: the edge gateway over JetStream, devices over MQTT (topic
+  // oee/v1/... arrives as subject oee.v1....).
   ingest: { name: "OEE_INGEST", subjects: ["oee.v1.>"], retention: RetentionPolicy.Limits,
             storage: StorageType.File, max_age: 7 * 24 * 3600e9, discard: DiscardPolicy.Old },
   // Messages the ingest could not accept, with the reason in headers. Kept 30 days.

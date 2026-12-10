@@ -1,7 +1,8 @@
 # OEE lab
 
-A small, working OEE system for a plant with 200 machines: machines publish tower-lamp
-changes and part counts over MQTT, an ingest worker writes them to TimescaleDB, a reporting
+A small, working OEE system for a plant with 200 machines: an edge gateway publishes the
+machines' tower-lamp changes and part counts to NATS JetStream (line HMIs and energy meters use
+MQTT), an ingest worker writes them to TimescaleDB, a reporting
 service computes OEE per hour, shift, day and week, and a dashboard shows the floor live.
 Optionally, ClickHouse beside it answers the long-range reports straight from raw events.
 
@@ -51,7 +52,7 @@ contract. Each has its own folder, Dockerfile, compose service and README.
 |---|---|---|
 | [`contract/`](contract/README.md) | both | MQTT topics, NATS subjects, JSON Schemas, the asset register |
 | [`machine-app/`](machine-app/README.md) | edge team | Simulates 200 machines as PLCs on Modbus TCP, the line HMIs (stop reasons) and the EMS meters; edge panel on :8081 |
-| [`edge-gateway/`](edge-gateway/README.md) | edge team | **Rust.** Polls the PLCs, publishes the contract's MQTT messages through a disk outbox (store and forward) |
+| [`edge-gateway/`](edge-gateway/README.md) | edge team | **Rust.** Polls the PLCs, publishes the contract's messages to JetStream through a disk outbox (store and forward) |
 | [`ingest-worker/`](ingest-worker/README.md) | platform team | **Rust.** The ingest: consumes JetStream, validates, writes TimescaleDB; optionally feeds ClickHouse |
 | [`reporting-service/`](reporting-service/README.md) | platform team | Hono v5 on Bun; owns TimescaleDB's schema; OEE API, live stream, rollups (can also ingest itself) |
 | [`clickhouse/`](clickhouse/) | platform team | Optional analytics store: schema, and the OEE report computed from raw events |
@@ -92,6 +93,7 @@ cd machine-app && bun install && bun tools/handcheck.ts   # hand-checked shift t
 cd reporting-service && bun bench/bench.ts             # report query benchmark
 cd reporting-service && bun bench/clickhouse.ts        # PostgreSQL vs ClickHouse (analytics profile)
 tools/drain-bench.sh 400000 "4 8"                      # backlog drain, by writer count
+tools/outbox-replay.sh 200000                          # gateway outbox replay after an outage
 cd machine-app && bun tools/burst.ts 100000            # ingest throughput
 node tools/e2e-latency.mjs                             # machine -> dashboard latency (needs Playwright)
 node tools/screenshots.mjs                             # README screenshots (adds one definition)
@@ -124,7 +126,8 @@ flowchart LR
   dash["dashboard :8080<br/>(floor apps team)"]
 
   sim -- "Modbus TCP registers" --> gw
-  gw -- "MQTT QoS 1<br/>oee/v1/site/area/line/machine/state|count" --> mqtt --> ingest --> consumer
+  gw -- "JetStream publish, confirmed<br/>oee.v1.site.area.line.machine.state|count" --> ingest --> consumer
+  mqtt --> ingest
   hmi -- ".../machine/reason" --> mqtt
   emsn -- "oee/v1/site/energy/ems/feeder/power" --> mqtt
   consumer -- "invalid" --> dlq
@@ -420,6 +423,26 @@ backlog drain below measures the ingest on its own. Two things learned on the wa
   the burst sends zero-part counts timestamped now, which measures ingest rather than a
   late-data pathology.
 
+**Outbox replay** (`tools/outbox-replay.sh 200000`): the gateway restarts with 200,000
+messages waiting in its SQLite outbox (a long outage), publishes them to JetStream with up to
+4,096 unconfirmed, and the ingest writes them while the plant keeps running. Four runs:
+**the outbox was empty after 11.7–14.5 s (13,800–17,100 messages/s), and the ingest was
+caught up 0.1–0.2 s later**; gateway 0.7–0.8 cores, NATS 1.3–1.6. Same range as the MQTT
+burst, so the protocol is not what limits it:
+
+- Each part alone is much faster: JetStream stores 57,000 messages/s with nothing reading
+  the stream, and the ingest drains 53,000–66,000/s with nothing being stored. Run together
+  on this laptop they slow each other down. With the worker reading as messages arrive, a
+  200,000-message publish took 14.0 s instead of 3.5 s. With a plain `nats bench` consumer
+  reading instead, it took 6.8 s.
+- JetStream's batch publishing, one confirmation per batch, was slower: atomic batches of
+  1,000 replayed at 9,300/s (the server took 0.8–1.5 s to commit each batch), and the
+  fast-ingest mode published 15,600/s from Bun against 17,500/s for one-by-one publishes.
+- A longer collecting window in the ingest (20 ms instead of 5) changed nothing.
+
+At this plant's 13 messages/s, ten hours of outage is about 470,000 messages: about half a
+minute to replay.
+
 **Draining a backlog** (`tools/drain-bench.sh`): messages queued in JetStream while the ingest
 is stopped (what an outage leaves behind), then drained; the full ingest path (contract check,
 insert, duplicate check, acknowledgement). CPU from the containers' cgroups over the drain, in
@@ -637,7 +660,8 @@ compression policy compressed chunks mid-import; the importer now pauses it.
 ## What I would do in production
 
 - **Edge.** Real PLC or IO-Link signals into an edge gateway on a UPS (like the EMS) that buffers to disk while the
-  network is down and publishes over MQTT with TLS and a client certificate per gateway.
+  network is down and publishes to JetStream with TLS and its own NATS credentials. MQTT stays
+  open for devices that only speak MQTT (HMIs, meters, third-party sensors).
   NATS leaf nodes per site, so a plant keeps working when the link to the centre fails.
 - **Auth.** Broker accounts with per-gateway publish permissions (`oee.v1.sg01.moulding.>`),
   OIDC for the dashboard and API, roles for who may change definitions.

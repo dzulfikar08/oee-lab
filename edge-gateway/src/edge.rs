@@ -89,7 +89,7 @@ impl<'a> Edge<'a> {
     fn state_msg(&self, st: &mut MachineState, img: &Image, ts_ms: i64) -> Out {
         st.seq += 1;
         Out {
-            topic: self.asset.topic("state"),
+            topic: self.asset.subject("state"),
             payload: json!({ "schema": "oee.lamp-state/1", "machine": self.asset.code, "seq": st.seq, "ts": iso(ts_ms),
                              "color": COLORS[img.lamp as usize], "product": self.product(img.product) }).to_string(),
         }
@@ -99,7 +99,7 @@ impl<'a> Edge<'a> {
         if st.window_good + st.window_reject + st.window_rework > 0 {
             st.seq += 1;
             out.push(Out {
-                topic: self.asset.topic("count"),
+                topic: self.asset.subject("count"),
                 payload: json!({ "schema": "oee.part-count/1", "machine": self.asset.code, "seq": st.seq,
                                  "ts": iso(st.window_start), "window_s": self.window_ms / 1000,
                                  "product": self.product(st.window_product),

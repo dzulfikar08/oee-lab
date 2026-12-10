@@ -1,5 +1,5 @@
 //! The plant asset register from the shared contract: which machine is which Modbus unit,
-//! where it sits (for the MQTT topic) and which products its product index refers to.
+//! where it sits (for the subject) and which products its product index refers to.
 use serde::Deserialize;
 
 #[derive(Debug, Clone, Deserialize)]
@@ -22,8 +22,8 @@ pub struct Register {
 }
 
 impl Asset {
-    pub fn topic(&self, kind: &str) -> String {
-        format!("oee/v1/{}/{}/{}/{}/{}", self.site, self.area, self.line, self.code, kind)
+    pub fn subject(&self, kind: &str) -> String {
+        format!("oee.v1.{}.{}.{}.{}.{}", self.site, self.area, self.line, self.code, kind)
     }
 }
 
