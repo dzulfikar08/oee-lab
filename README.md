@@ -6,7 +6,7 @@ computes OEE per hour, shift, day and week, and a dashboard shows the floor live
 
 It is a lab, built to try out a design, not a product.
 
-![Live floor board](docs/screenshots/floor.png)
+![Live floor plan with the walk to a breakdown](docs/screenshots/floor-map.png)
 
 ## Why
 
@@ -51,7 +51,7 @@ contract. Each has its own folder, Dockerfile, compose service and README.
 | [`contract/`](contract/README.md) | both | MQTT topics, NATS subjects, JSON Schemas, the asset register |
 | [`machine-app/`](machine-app/README.md) | edge team | Simulates 200 machines; publishes MQTT only; small edge panel on :8081 |
 | [`reporting-service/`](reporting-service/README.md) | platform team | Hono v5 on Bun; consumes JetStream; owns TimescaleDB; OEE API and live stream |
-| [`dashboard/`](dashboard/README.md) | floor apps team | SolidJS + TanStack Query; floor board, OEE, losses, definitions |
+| [`dashboard/`](dashboard/README.md) | floor apps team | SolidJS + TanStack Query; floor plan, OEE, losses, definitions, layout designer |
 
 ## Run it
 
@@ -74,7 +74,8 @@ docker compose run --rm -T machines bun src/backfill.ts --months 6 \
 Tests and checks (with the stack running):
 
 ```sh
-cd reporting-service && bun install && bun test        # formula, versioning, idempotency
+cd reporting-service && bun install && bun test        # formula, versioning, idempotency, layouts
+cd dashboard && bun install && bun test                # walking routes
 cd machine-app && bun install && bun tools/handcheck.ts   # hand-checked shift through MQTT
 cd reporting-service && bun bench/bench.ts             # report query benchmark
 cd machine-app && bun tools/burst.ts 100000            # ingest throughput
@@ -211,10 +212,29 @@ shows the effect: the same 14 days of plant OEE under the previous and the lates
 |---|---|
 | ![Definitions before](docs/screenshots/definitions-before.png) | ![Definitions after](docs/screenshots/definitions-after.png) |
 
+## Floor plan and walking routes
+
+A wall of cards says *which* machine is down, not *where* it is. The floor view is a plan of
+the hall: every machine where it stands, the walkways people use, and red lamps filled red.
+Beside it, the breakdowns, longest first; picking one draws the walk from a start point
+(maintenance, an entrance, the spare parts store) along the walkways, with the distance.
+The card view is still there under "Lines".
+
+The plan comes from the **layout designer** (`#/layout`): drag machines into place on a 0.5 m
+grid (turn, resize), draw walkways (straight by default, corners snap to other walkways),
+outline halls, place start points, undo and redo, then save with a note. Each save is a new
+revision (append-only, like the definitions); every floor screen redraws as soon as it is
+saved. The first layout is generated from the asset register, so the map works before anyone
+draws anything. Routes are shortest paths on a graph built from the walkways, where crossings
+and T-junctions become nodes (`dashboard/src/layout/route.ts`, with tests).
+
+![Layout designer](docs/screenshots/layout-editor.png)
+
 ## The same state on both sides
 
 The machine team's edge panel (left) and the dashboard (right). ASM-004 was set to red
-on the panel; the dashboard tile turned red at the same time.
+on the panel; on the dashboard it turned red at the same moment and the walk to it from
+maintenance is drawn.
 
 ![Edge panel and dashboard side by side](docs/screenshots/side-by-side.png)
 
@@ -223,8 +243,8 @@ on the panel; the dashboard tile turned red at the same time.
 
 | From | To | p50 | p95 | p99 | Samples |
 |---|---|---:|---:|---:|---:|
-| Lamp set on the machine panel | Dashboard tile repainted (MutationObserver, next frame) | 30 ms | 57 ms | 155 ms | 100 |
-| Machine timestamp, every live lamp change | Event received in the browser | 11 ms | 23 ms | 68 ms | 195 |
+| Lamp set on the machine panel | Machine repainted on the dashboard's floor plan (MutationObserver, next frame) | 30 ms | 45 ms | 54 ms | 100 |
+| Machine timestamp, every live lamp change | Event received in the browser | 13 ms | 18 ms | 27 ms | 190 |
 | Machine timestamp | Committed in TimescaleDB (`/api/ingest/stats`) | 10 ms | | | 385 |
 
 Most of the path is the 5 ms batching window in the ingest consumer and the database commit.

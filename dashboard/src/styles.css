@@ -269,3 +269,94 @@ button.primary:disabled { opacity: .6; cursor: wait; }
 @media (prefers-reduced-motion: no-preference) {
   .lamp .seg { transition: background-color .25s; }
 }
+
+/* ---------- floor plan (live map and designer share the drawing) */
+.view-switch { display: flex; justify-content: flex-end; margin: -.4rem 0 .6rem; }
+.map-layout { display: grid; grid-template-columns: 1fr 20rem; gap: 1.25rem; }
+@media (max-width: 1100px) { .map-layout { grid-template-columns: 1fr; } }
+.map-wrap { background: var(--panel); border-radius: var(--radius); height: calc(100vh - 15.5rem); min-height: 22rem; padding: .5rem; }
+.plan { width: 100%; height: 100%; display: block; }
+.plan .building { fill: #181d20; stroke: #3a444c; stroke-width: .3; }
+.plan .zone rect { fill: #1b2024; stroke: #333d44; stroke-width: .2; }
+.plan .zone text { fill: var(--text-3); font-size: 1.5px; font-family: var(--sans); }
+/* Walkways are the light, paved paths people follow; machines sit on the darker floor. */
+.plan .walkway { fill: none; stroke: #343e45; stroke-linecap: square; stroke-linejoin: round; }
+.plan .mach rect { fill: #262d32; stroke-width: .35; }
+.plan .mach text { fill: var(--text-2); text-anchor: middle; font-family: var(--cond); font-weight: 500; pointer-events: none; }
+/* A red lamp is the one thing on the map that shouts. */
+.plan .mach.red rect { fill: #e5484d; stroke: #ffb3b5; }
+/* Running is the normal case: keep it quiet so stops stand out. */
+.plan .mach.running rect { stroke-opacity: .45; }
+.plan .mach.running text { fill: var(--text-3); }
+.plan .mach.red text { fill: #fff; }
+.plan .mach.red { cursor: pointer; }
+.plan .mach.target rect { stroke: #fff; stroke-width: .5; }
+.plan .poi circle { fill: var(--text); }
+.plan .poi text { fill: var(--text); font-size: 1.6px; font-family: var(--sans); font-weight: 600; paint-order: stroke; stroke: #181d20; stroke-width: .5px; }
+.plan .start { fill: none; stroke: var(--text); stroke-width: .3; }
+.plan .route { fill: none; stroke: #fff; stroke-width: .7; stroke-linejoin: round; stroke-linecap: round; stroke-dasharray: 1.6 1; }
+/* The dashes move towards the machine: the one animation on the map, it shows the direction. */
+@media (prefers-reduced-motion: no-preference) {
+  .plan .route { animation: walk 1.2s linear infinite; }
+}
+@keyframes walk { to { stroke-dashoffset: -2.6; } }
+
+.attention h2 { display: flex; align-items: baseline; gap: .5rem; }
+.attention .count { font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+.attention .kselect { margin-bottom: .75rem; }
+.att-list { list-style: none; margin: 0 0 1rem; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: calc(100vh - 26rem); overflow-y: auto; }
+.att {
+  width: 100%; display: grid; grid-template-columns: auto 1fr auto; gap: .1rem .5rem; align-items: center; text-align: left;
+  background: var(--panel); border: 1px solid transparent; border-radius: var(--radius); padding: .5rem .6rem; cursor: pointer; min-height: 44px;
+}
+.att:hover { background: var(--panel-2); }
+.att.on { border-color: var(--text-2); background: var(--panel-2); }
+.att-code { font-family: var(--cond); font-weight: 600; font-size: 1.05rem; }
+.att-time { font-variant-numeric: tabular-nums; color: var(--text); }
+.att-where, .att-walk { grid-column: 2 / -1; color: var(--text-2); font-size: .85rem; }
+.attention .hint a { color: var(--text); }
+
+/* ---------- layout designer */
+.editor-bar { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; align-items: center; }
+.bar-group { display: flex; gap: .35rem; align-items: center; }
+.bar-group.save { margin-left: auto; }
+.bar-group.save input { min-width: 18rem; }
+kbd { font-family: var(--sans); font-size: .72rem; color: var(--text-3); border: 1px solid var(--rule); border-radius: 3px; padding: 0 .3rem; margin-left: .25rem; }
+button.ghost {
+  background: var(--panel); border: 1px solid var(--rule); border-radius: var(--radius); padding: .4rem .75rem; min-height: 38px; min-width: 38px; cursor: pointer;
+}
+button.ghost:hover:not(:disabled) { border-color: #46515a; background: var(--panel-2); }
+button.ghost:disabled { color: var(--text-3); cursor: default; }
+button.ghost.danger { color: #ff9a9d; }
+.editor-hint { color: var(--text-2); margin: .6rem 0; min-height: 1.4em; }
+.editor-main { display: grid; grid-template-columns: 1fr 19rem; gap: 1rem; }
+@media (max-width: 1000px) { .editor-main { grid-template-columns: 1fr; } }
+.canvas { position: relative; background: var(--panel); border-radius: var(--radius); height: calc(100vh - 13rem); min-height: 24rem; overflow: hidden; }
+.canvas .plan { touch-action: none; user-select: none; }
+.canvas.mode-select { cursor: grab; }
+.canvas.mode-walkway, .canvas.mode-zone, .canvas.mode-poi, .canvas.mode-placing { cursor: crosshair; }
+.plan.editing .mach rect { stroke: #56626a; cursor: move; }
+.plan.editing .zone rect, .plan.editing .poi { cursor: move; }
+.plan.editing .walkway { cursor: pointer; }
+.plan .sel rect, .plan .walkway.sel, .plan .mach.sel rect { stroke: #fff; }
+.plan .zone.sel rect { stroke-width: .35; }
+.plan .walkway.sel { stroke: #56636c; }
+.plan .poi.sel circle { fill: #fff; stroke: #fff; stroke-width: .4; }
+.plan .walkway.draft { stroke: #6b7880; opacity: .8; pointer-events: none; }
+.plan .zone-draft { fill: #ffffff10; stroke: #fff; stroke-width: .2; pointer-events: none; }
+.plan .handle { fill: var(--bg); stroke: #fff; stroke-width: .25; cursor: move; }
+.coords { position: absolute; right: .6rem; bottom: .5rem; color: var(--text-3); font-size: .8rem; font-variant-numeric: tabular-nums; pointer-events: none; }
+.inspector { display: flex; flex-direction: column; gap: 1rem; max-height: calc(100vh - 13rem); overflow-y: auto; }
+.insp, .palette { background: var(--panel); border-radius: var(--radius); padding: .9rem; }
+.insp h2, .palette h2 { margin-bottom: .4rem; }
+.num-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin: .5rem 0; }
+.num { display: flex; flex-direction: column; gap: .2rem; color: var(--text-2); font-size: .85rem; }
+.num input { background: var(--bg); border: 1px solid var(--rule); border-radius: var(--radius); padding: .35rem .5rem; min-height: 36px; font-variant-numeric: tabular-nums; width: 100%; }
+.insp input[type="text"] { width: 100%; }
+.insp-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .5rem; }
+.palette .count { color: var(--text-2); font-weight: 400; }
+.pal-line { padding: .45rem 0; border-top: 1px solid var(--rule); }
+.pal-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; color: var(--text-2); }
+.pal-items { display: flex; flex-wrap: wrap; gap: 4px; margin-top: .3rem; }
+.chip { background: var(--panel-2); border: 1px solid var(--rule); border-radius: 3px; font-family: var(--cond); padding: .2rem .45rem; min-height: 30px; cursor: pointer; }
+.chip:hover { border-color: #56626a; }

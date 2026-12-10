@@ -17,12 +17,26 @@ const page = async (w, h) => {
 };
 const shot = (p, name, opts = {}) => p.screenshot({ path: `${OUT}/${name}.png`, ...opts });
 
-// 1. Live floor board
+// 1. Live floor: the map with the route to the longest breakdown, then the line cards
 let p = await page(1920, 1080);
 await p.goto(`${DASH}/#/floor`);
-await p.waitForSelector(".tile[data-color]");
+await p.getByRole("radio", { name: "Map" }).click();
+await p.waitForSelector(".attention");
 await p.waitForTimeout(4000);
+await shot(p, "floor-map");
+await p.getByRole("radio", { name: "Lines" }).click();
+await p.waitForSelector(".tile[data-color]");
+await p.waitForTimeout(1500);
 await shot(p, "floor");
+await p.getByRole("radio", { name: "Map" }).click();
+
+// 1b. Layout designer with a walkway selected
+await p.goto(`${DASH}/#/layout`);
+await p.waitForSelector("svg.plan.editing g.mach");
+await p.waitForTimeout(1500);
+await p.locator("svg.plan.editing polyline.walkway").nth(5).click({ force: true });
+await p.waitForTimeout(300);
+await shot(p, "layout-editor");
 
 // 2. Side by side: see tools/side-by-side.mjs (iframes render wrongly at 2x in headless Chromium)
 

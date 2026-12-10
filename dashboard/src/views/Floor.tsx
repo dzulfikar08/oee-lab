@@ -4,6 +4,12 @@ import { createQuery } from "@tanstack/solid-query";
 import { api, type Machine } from "../api";
 import { Lamp, Swatch } from "../Lamp";
 import { useLabels, useLive, useMeta, useNow, pct, dur, SHIFT_NAME, time } from "../lib";
+import { Status, areaName } from "../ui/Status";
+import FloorMap from "./FloorMap";
+
+// Map or line cards; remembered per screen.
+const [mode, setMode] = createSignal<"map" | "lines">((localStorage.getItem("floor-mode") as "map" | "lines") ?? "map");
+const pickMode = (m: "map" | "lines") => { setMode(m); localStorage.setItem("floor-mode", m); };
 
 export default function Floor() {
   const meta = useMeta();
@@ -77,6 +83,15 @@ export default function Floor() {
           <p class="empty">No machine has reported yet. Start the machine app (docker compose up machines) and lamps appear here as they change.</p>
         </Show>
 
+        <div class="view-switch">
+          <div class="seg-control" role="radiogroup" aria-label="Floor view">
+            <button type="button" role="radio" aria-checked={mode() === "map"} classList={{ on: mode() === "map" }} onClick={() => pickMode("map")}>Map</button>
+            <button type="button" role="radio" aria-checked={mode() === "lines"} classList={{ on: mode() === "lines" }} onClick={() => pickMode("lines")}>Lines</button>
+          </div>
+        </div>
+
+        <Show when={mode() === "map"}><FloorMap /></Show>
+        <Show when={mode() === "lines"}>
         <div class="lines">
           <For each={lines()}>
             {(ln) => (
@@ -112,22 +127,9 @@ export default function Floor() {
             )}
           </For>
         </div>
+        </Show>
       </section>
     </Show>
   );
 }
 
-const AREAS: Record<string, string> = { moulding: "Moulding", smt: "SMT", assembly: "Assembly", test: "Test", packing: "Packing" };
-export const areaName = (a: string) => AREAS[a] ?? a;
-
-export function Status(props: { q: { isLoading: boolean; isError: boolean; error: Error | null; refetch: () => unknown }[]; what: string }) {
-  const err = () => props.q.find((q) => q.isError);
-  return (
-    <Show when={err()} fallback={<p class="loading">Loading {props.what}…</p>}>
-      <div class="error" role="alert">
-        <p>Could not load {props.what}: {err()!.error?.message}</p>
-        <button type="button" onClick={() => props.q.forEach((q) => q.refetch())}>Try again</button>
-      </div>
-    </Show>
-  );
-}

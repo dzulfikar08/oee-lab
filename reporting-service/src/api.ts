@@ -5,8 +5,9 @@ import { HTTPException } from "hono/http-exception";
 import type { Sql } from "./db";
 import type { LiveHub } from "./live";
 import { stats } from "./stats";
+import { checkLayout, defaultLayout } from "./layout";
 
-type Deps = { sql: Sql; hub: LiveHub; lag: () => Promise<unknown>; onDefinitionsChanged: () => void };
+type Deps = { sql: Sql; hub: LiveHub; lag: () => Promise<unknown>; onDefinitionsChanged: () => void; onLayoutChanged: (revision: number) => void };
 
 const GRAINS = new Set(["hour", "shift", "day", "week", "all"]);
 const MAX_SPAN_DAYS = 400;
@@ -32,7 +33,7 @@ const range = (q: (k: string) => string | undefined) => {
   return { from, to };
 };
 
-export function api({ sql, hub, lag, onDefinitionsChanged }: Deps) {
+export function api({ sql, hub, lag, onDefinitionsChanged, onLayoutChanged }: Deps) {
   const app = new Hono().basePath("/api");
   app.use("*", cors());
   app.onError((e, c) => {
@@ -181,6 +182,32 @@ export function api({ sql, hub, lag, onDefinitionsChanged }: Deps) {
               ${text(b.recorded_by ?? "dashboard", "recorded_by")}, ${text(b.reason, "reason")})
       returning *`;
     onDefinitionsChanged();
+    return c.json(row, 201);
+  });
+
+  // Floor layout: the latest saved revision, or a generated first layout (revision 0).
+  app.get("/layout", async (c) => {
+    const [row] = await sql`select revision, doc, note, created_by, created_at from floor_layout order by revision desc limit 1`;
+    if (row) return c.json(row);
+    return c.json({ revision: 0, doc: await defaultLayout(sql), note: "Generated from the asset register", created_by: "system", created_at: null });
+  });
+
+  app.get("/layout/revisions", async (c) =>
+    c.json(await sql`select revision, note, created_by, created_at from floor_layout order by revision desc limit 50`));
+
+  app.post("/layout", async (c) => {
+    const b = await c.req.json<{ doc: unknown; note?: string; created_by?: string; base?: number }>();
+    const err = await checkLayout(sql, b.doc);
+    if (err) throw bad(err);
+    // Refuse to overwrite someone else's newer save.
+    const [{ latest }] = await sql`select coalesce(max(revision), 0) latest from floor_layout`;
+    if (typeof b.base === "number" && b.base !== latest)
+      throw new HTTPException(409, { message: `the layout was saved by someone else (revision ${latest}); reload to see it` });
+    const [row] = await sql`
+      insert into floor_layout (doc, note, created_by)
+      values (${sql.json(b.doc as never)}::jsonb, ${(b.note ?? "").slice(0, 300)}, ${text(b.created_by ?? "dashboard", "created_by")})
+      returning revision, note, created_by, created_at`;
+    onLayoutChanged(row.revision);
     return c.json(row, 201);
   });
 

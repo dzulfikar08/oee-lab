@@ -12,6 +12,7 @@ src/
   live.ts       committed lamp states: OEE_LIVE stream -> in-memory map -> SSE clients
   rollup.ts     keeps the hourly rollups current
   api.ts        HTTP API
+  layout.ts     floor layout validation and the generated first layout
   import.ts     bulk history import (NDJSON from the machine team)
   migrate.ts    SQL migrations, master data from the asset register
 db/migrations/  schema, functions (the OEE formula lives here, once), reference data
@@ -44,6 +45,7 @@ commit. If the database fails the batch is nak'd and redelivered; the primary ke
 | `GET /api/definitions` | Every definition row ever recorded, and what is valid now |
 | `POST /api/definitions/color-map` | `{color_id, state_id, valid_from, reason}` |
 | `POST /api/definitions/state-rule` | `{state_id, time_class, valid_from, reason}` |
+| `GET /api/layout`, `POST /api/layout` | Floor plan (latest revision, or one generated from the asset register); save with `{doc, note, base}`, refused if someone saved since `base` |
 | `GET /api/ingest/stats` | Counters, edge-to-commit latency, consumer lag |
 | `GET /api/meta`, `/api/calendar/now`, `/api/health` | Labels, current shift, health |
 

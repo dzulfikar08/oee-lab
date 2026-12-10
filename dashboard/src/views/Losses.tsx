@@ -6,7 +6,7 @@ import { Bars } from "../charts/Bars";
 import { Gantt } from "../charts/Gantt";
 import { Swatch } from "../Lamp";
 import { useLabels, useMeta, useNow, useDefinitions, hours, pct, num, dateTime } from "../lib";
-import { Status, areaName } from "./Floor";
+import { Status, areaName } from "../ui/Status";
 import { Select } from "../ui/Select";
 import { version } from "./Oee";
 

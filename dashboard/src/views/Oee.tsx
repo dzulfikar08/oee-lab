@@ -4,7 +4,7 @@ import { createQuery } from "@tanstack/solid-query";
 import { api, type Grain } from "../api";
 import { LineChart } from "../charts/Line";
 import { useLabels, useDefinitions, pct, hours, num, bucketLabel } from "../lib";
-import { Status } from "./Floor";
+import { Status } from "../ui/Status";
 import { Select } from "../ui/Select";
 
 const GRAINS: { g: Grain; label: string; span: string; days: number }[] = [

@@ -1,6 +1,6 @@
 // Measures machine -> dashboard latency in a real browser.
 //  1. Passive: every lamp change the dashboard receives, (browser receive time - machine timestamp).
-//  2. Forced: sets a lamp on the machine panel's API, then waits until the dashboard's tile
+//  2. Forced: sets a lamp on the machine panel's API, then waits until the dashboard's map
 //     for that machine shows the new colour in the DOM (MutationObserver). Publish time comes
 //     from the machine's own response. Same host, same clock.
 // Usage: node tools/e2e-latency.mjs [dashboardUrl] [machineUrl] [forcedChanges]
@@ -14,7 +14,7 @@ const COLORS = ["RED", "GREEN", "YELLOW", "BLUE", "WHITE"];
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
 await page.goto(`${DASH}/#/floor`);
-await page.waitForSelector(".tile[data-color]");
+await page.waitForSelector("[data-code][data-color]");
 await page.waitForTimeout(2000);
 await page.evaluate(() => (window.__oeeLatency.length = 0));
 
@@ -24,7 +24,7 @@ for (let i = 0; i < N; i++) {
   const m = machines[Math.floor(Math.random() * machines.length)].machine;
   const color = COLORS[i % COLORS.length];
   const seen = page.evaluate(({ m, color }) => new Promise((resolve) => {
-    const el = document.querySelector(`.tile[data-code="${m}"]`);
+    const el = document.querySelector(`[data-code="${m}"]`);
     const start = el.getAttribute("data-seq");
     const obs = new MutationObserver(() => {
       if (el.getAttribute("data-seq") !== start && el.getAttribute("data-color") === color) {

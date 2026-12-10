@@ -53,6 +53,8 @@ export function connectLive(qc: QueryClient) {
       qc.invalidateQueries({ queryKey: ["losses"] });
       qc.invalidateQueries({ queryKey: ["timeline"] });
     });
+    // Someone saved a new floor layout: every map redraws.
+    es.addEventListener("layout", () => qc.invalidateQueries({ queryKey: ["layout"] }));
     es.addEventListener("definitions", () => {
       qc.invalidateQueries({ queryKey: ["definitions"] });
       qc.invalidateQueries({ queryKey: ["report"] });

@@ -35,6 +35,8 @@ export type Definitions = {
 };
 export type CalendarNow = { hour: string; production_date: string; shift_no: number; shift_start: string; day_start: string; week_start: string; now: string };
 
+import type { LayoutRow, LayoutDoc } from "./layout/types";
+
 export class ApiError extends Error {}
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
@@ -61,6 +63,9 @@ export const api = {
   losses: (p: { from: string; to: string; machine?: number | null; version?: number | null }) => req<Losses>(`/api/losses?${qs(p)}`),
   timeline: (p: { from: string; to: string; line: number; version?: number | null }) => req<Timeline>(`/api/timeline?${qs(p)}`),
   definitions: () => req<Definitions>("/api/definitions"),
+  layout: () => req<LayoutRow>("/api/layout"),
+  saveLayout: (b: { doc: LayoutDoc; note: string; base: number }) =>
+    req<{ revision: number }>("/api/layout", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }),
   addColorMap: (b: { color_id: number; state_id: number; valid_from: string; reason: string; recorded_by?: string }) =>
     req("/api/definitions/color-map", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }),
   addStateRule: (b: { state_id: number; time_class: TimeClass; valid_from: string; reason: string; recorded_by?: string }) =>

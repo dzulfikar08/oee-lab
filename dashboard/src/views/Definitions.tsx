@@ -4,7 +4,7 @@ import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-que
 import { api, type TimeClass } from "../api";
 import { Lamp } from "../Lamp";
 import { useDefinitions, useLabels, useMeta, CLASS_LABEL, CLASS_PHRASE, dateTime, when as whenStr, pct, day } from "../lib";
-import { Status } from "./Floor";
+import { Status } from "../ui/Status";
 import { Select } from "../ui/Select";
 import { HourPicker } from "../ui/HourPicker";
 

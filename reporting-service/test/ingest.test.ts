@@ -66,3 +66,14 @@ test("a late event lands in compressed chunks and the rollup follows", async () 
   const after = await sql`select color_id, seconds from lamp_hourly where hour = '2026-02-02T00:00:00Z' order by color_id`;
   expect(after.map((x) => [x.color_id, x.seconds])).toEqual([[1, 1800], [2, 900], [3, 900]]);
 });
+
+test("layouts are validated before they are saved", async () => {
+  const { checkLayout, defaultLayout } = await import("../src/layout");
+  const doc = await defaultLayout(sql);
+  expect(doc.machines.length).toBe(200);
+  expect(await checkLayout(sql, doc)).toBeNull();
+  expect(await checkLayout(sql, { ...doc, machines: [doc.machines[0], doc.machines[0]] })).toMatch(/twice/);
+  expect(await checkLayout(sql, { ...doc, machines: [{ ...doc.machines[0], machine_id: 9999 }] })).toMatch(/does not exist/);
+  expect(await checkLayout(sql, { ...doc, width: 5 })).toMatch(/width/);
+  expect(await checkLayout(sql, { ...doc, extra: 1 })).toMatch(/additional/);
+});

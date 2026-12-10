@@ -4,9 +4,10 @@ SolidJS and TanStack Query (Solid Query). Talks only to the reporting API under 
 
 | View | What it answers |
 |---|---|
-| Floor | Which machines are in which state right now, and how the shift is going. Made for a 1920×1080 wall screen. |
+| Floor | Where the breakdowns are right now and how to walk there: a floor plan with live lamp colours and routes along the walkways, or the same machines as cards per line. Made for a 1920×1080 wall screen. |
 | OEE | OEE per hour, shift, day or week, with Availability, Performance and Quality, per plant or machine, under any definition version. |
 | Losses | Where the time went: lost time by state (Pareto), the machines that lost most, and a timeline of every lamp state on a line. |
+| Layout | The floor plan designer: place machines, draw walkways and halls, mark start points. Saved as revisions. |
 | Definitions | What each lamp colour means and how each state counts. Changes add a versioned row; the effect on past reports is shown side by side. |
 
 ## Live data without polling

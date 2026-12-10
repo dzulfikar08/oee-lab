@@ -24,6 +24,7 @@ const app = api({
   sql, hub,
   lag: () => consumerLag(nc),
   onDefinitionsChanged: () => hub.broadcast("definitions", { at: new Date().toISOString() }),
+  onLayoutChanged: (revision) => hub.broadcast("layout", { revision }),
 });
 
 const port = Number(process.env.PORT ?? 8787);
