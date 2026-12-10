@@ -83,6 +83,8 @@ services:
       NATS_URL: nats://nats:4222
       INGEST: ${INGEST:-external}
       WRITERS: ${WRITERS:-8}
+      PG_WRITE: ${PG_WRITE:-unnest}    # unnest | json (ingest-worker/src/writer.rs)
+      BATCH: ${BATCH:-10000}           # messages per transaction when there is a backlog
       RUST_LOG: info
       # with the analytics profile: also feed ClickHouse
       CLICKHOUSE_URL: ${CLICKHOUSE_URL:-}

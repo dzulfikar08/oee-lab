@@ -516,6 +516,9 @@ cores. 200,000 messages unless noted.
 | | 8, 400,000 messages, 4 runs | 53,000–65,000 | 4.1–4.8 | 1.3–1.5 | 1.1–1.4 |
 | | 8, 400,000 messages, with the ClickHouse sink running too, 2 runs | 37,000–48,000 | 3.0–3.9 | 2.2 | 1.4–1.6 |
 | Rust worker, four stream partitions (default), with the ClickHouse sink | 8, 400,000 messages, 2 runs | 44,900–56,500 | 3.6–3.7 | 1.7–1.9 | 1.4 |
+| Rust worker, four partitions, JSON rows, 1,000 per batch (before) | 8, 400,000 messages, 3 runs | 63,500–66,700 | 4.0–4.1 | 1.2–1.3 | 1.2 |
+| Rust worker, typed arrays (`unnest`), 10,000 per batch (default) | 8, 400,000 messages, 4 runs | 83,500–95,400 | 4.0–4.5 | | |
+| ClickHouse sink alone (no PostgreSQL) | 2.25 million messages, 1 run | 233,500 | ClickHouse 0.55 | 4.3 | 2.3 |
 
 What each step showed:
 
@@ -540,6 +543,32 @@ What each step showed:
    middle of a 300,000-message drain: after the restart all 300,000 were in PostgreSQL and in
    ClickHouse. The first version did not have the gap rule, and a plain restart lost one lamp
    event in ClickHouse; the comparison against PostgreSQL below found it.
+
+5. **Cheaper writes.** The batch used to travel as one JSON document per kind, parsed by
+   PostgreSQL (`jsonb_to_recordset`). On this laptop the drain takes all six cores (PostgreSQL,
+   NATS, the worker and what else runs here), so the measure that carries over to a server is
+   PostgreSQL's CPU time per message: database cores divided by messages per second. Same
+   statement, same duplicate check and rollup marking, 400,000 messages, 8 writers:
+
+   | Rows sent as | Batch | Messages/s | PostgreSQL CPU per message |
+   |---|---:|---:|---:|
+   | JSON (before) | 1,000 | 66,200–66,800 | 67–68 µs |
+   | JSON | 10,000 | 75,700–81,600 | 56–58 µs |
+   | typed arrays (`unnest`) | 5,000 | 73,100–79,000 | 50–52 µs |
+   | typed arrays (`unnest`, default) | 10,000 | 83,500–95,400 | 47–51 µs |
+   | binary `COPY` into temporary tables, then the same insert | 10,000 | 76,000–92,000 | 47–65 µs |
+
+   Bigger batches did most of it (each commit has a fixed cost); typed arrays in the binary
+   protocol took off about another 10 %. `COPY` was no better and less steady, so it was
+   dropped. A batch only fills up when there is a backlog; live messages still go after the
+   5 ms linger. SIGKILL in the middle of a 300,000-message drain (at 139,169 rows): after the
+   restart, all 300,000 in PostgreSQL, each once. `PG_WRITE=json` and `BATCH` bring the old
+   behaviour back for comparison.
+6. **ClickHouse alone** (`INGEST=service` with `CLICKHOUSE_URL`, reporting service stopped, so
+   nothing writes PostgreSQL) drained 2.25 million queued messages at 233,500/s, with
+   ClickHouse at 0.55 cores; NATS (4.3 cores) and the worker (2.3) were the limit. Two shorter
+   runs, about 1.5 s each, measured 165,000 and 187,000/s. These are inserts only: ClickHouse
+   removes duplicates later, when it merges, so that work is not in the number.
 
 For one plant this is far more than needed (live traffic is about 13 messages/s). It matters
 for a central service taking many plants, or for catching up after a long outage: 10 hours
@@ -714,8 +743,8 @@ CPU from two of them; MQTT intake three runs):
 - Same durability class: neither syncs to disk before confirming. RabbitMQ streams rely on the
   page cache and replication ([docs](https://www.rabbitmq.com/docs/streams)); JetStream here
   syncs every 2 minutes (`sync_interval`, the default).
-- Not measured: the whole lab on RabbitMQ. PostgreSQL drains 50,000–66,000 messages/s, so on
-  a real server either broker feeds the ingest faster than the database writes. What would
+- Not measured: the whole lab on RabbitMQ. PostgreSQL drains 83,500–95,400 messages/s (typed
+  arrays, 10,000 per batch), so on a real server either broker feeds the ingest faster than the database writes. What would
   change is operations (one broker instead of two; RabbitMQ's upgrade rules and Erlang against
   a single NATS binary, 273 MB against 44 MB of image, 177 MB against 129 MB of memory here)
   and what would have to be rebuilt: RabbitMQ streams keep no last message per subject, so the

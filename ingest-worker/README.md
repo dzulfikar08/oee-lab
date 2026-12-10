@@ -16,6 +16,9 @@ OEE_INGEST_0..3 ──durable "clickhouse-sink"──> contract check ──> Cl
   timestamps more than 5 minutes ahead, codes resolved to IDs (an unknown one reloads the
   master data once, then dead-letters). The same SQL: one statement per batch inserts with
   `on conflict do nothing` and marks the touched hours dirty, sorted so lanes cannot deadlock.
+  The rows go as typed arrays (`unnest`, binary protocol), up to `BATCH` (10,000) messages per
+  transaction when there is a backlog; `PG_WRITE=json` sends them as JSON like the reporting
+  service does.
 - **Writer lanes.** `WRITERS` (default 8) connections; a message goes to the lane of its
   machine (or feeder), so one machine's events are written in order. A failed batch is retried
   in place until it commits.
@@ -50,6 +53,8 @@ this worker begins where the TypeScript ingest stood); a replay is a no-op in th
 | `DATABASE_URL` | `postgres://oee:oee@localhost:5433/oee` | |
 | `NATS_URL` | `nats://localhost:4222` | |
 | `WRITERS` | `8` | writer lanes (database connections) |
+| `BATCH` | `10000` | messages per transaction, at most (a backlog fills it; live messages go after 5 ms) |
+| `PG_WRITE` | `unnest` | `unnest` (typed arrays) or `json` (as before, for comparison) |
 | `PARTITIONS` | `4` | ingest stream partitions; must match `nats/nats.conf` |
 | `INGEST` | `external` | `service`: leave ingest to the reporting service |
 | `CLICKHOUSE_URL` | unset | e.g. `http://clickhouse:8123`; `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD`, `CLICKHOUSE_DB` |
@@ -62,7 +67,8 @@ cargo run --release --example parse         # contract check cost per message
 
 ## Measured
 
-Backlog drain (`tools/drain-bench.sh`), 400,000 messages, 8 writers: 53,000–65,000 messages/s
-with PostgreSQL at 4–5 cores, against 30,000–37,000 for the TypeScript ingest. Killed with
+Backlog drain (`tools/drain-bench.sh`), 400,000 messages, 8 writers: 83,500–95,400 messages/s
+with typed arrays and 10,000 per batch, PostgreSQL at 47–51 µs of CPU per message; 63,500–66,700
+(67–68 µs) with JSON and 1,000 per batch as before; 30,000–37,000 for the TypeScript ingest. Killed with
 SIGKILL in the middle of a 300,000-message drain and restarted: all 300,000 in PostgreSQL and
 in ClickHouse. Details in the main README.

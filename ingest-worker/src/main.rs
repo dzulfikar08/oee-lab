@@ -18,7 +18,8 @@ use tokio::sync::{RwLock, mpsc};
 use tokio::time::{Instant, timeout_at};
 use tracing::{error, info, warn};
 
-const MAX_BATCH: usize = 1000;
+// Messages per database transaction (BATCH). Bigger batches spread each commit's fixed cost.
+static MAX_BATCH: std::sync::LazyLock<usize> = std::sync::LazyLock::new(|| env("BATCH", "10000").parse().unwrap_or(10_000));
 const LINGER: Duration = Duration::from_millis(5);
 // The stream is split in partitions (OEE_INGEST_0..n, by machine, nats/nats.conf) so the
 // server stores and delivers them in parallel; OEE_INGEST keeps what the split does not match.
@@ -152,7 +153,7 @@ async fn lane(s: Arc<Shared>, mut rx: mpsc::Receiver<(usize, jetstream::Message)
         let mut batch = vec![first];
         // A backlog fills the batch at once; a trickle waits LINGER for company.
         let deadline = Instant::now() + LINGER;
-        while batch.len() < MAX_BATCH {
+        while batch.len() < *MAX_BATCH {
             match rx.try_recv() {
                 Ok(m) => batch.push(m),
                 Err(_) => match timeout_at(deadline, rx.recv()).await { Ok(Some(m)) => batch.push(m), _ => break },
@@ -216,7 +217,7 @@ async fn main() -> Result<()> {
             ack_policy: AckPolicy::All,
             deliver_policy,
             ack_wait: ACK_WAIT,
-            max_ack_pending: (MAX_BATCH * writers * 4).max(20_000) as i64,
+            max_ack_pending: (*MAX_BATCH * writers * 4).max(20_000) as i64,
             max_deliver: -1,
             ..Default::default()
         };
@@ -231,7 +232,7 @@ async fn main() -> Result<()> {
     let shared = Arc::new(Shared { acks, js, nats: nats.clone(), contract, lookups: RwLock::new(lookups), db_url });
     let (mut txs, mut lanes) = (vec![], vec![]);
     for _ in 0..writers {
-        let (tx, rx) = mpsc::channel(MAX_BATCH * 2);
+        let (tx, rx) = mpsc::channel(*MAX_BATCH * 2);
         txs.push(tx);
         lanes.push(tokio::spawn(lane(shared.clone(), rx)));
     }
@@ -241,7 +242,7 @@ async fn main() -> Result<()> {
     // All partitions into the same lanes, each message tagged with its stream.
     let mut each = vec![];
     for (p, c) in consumers.iter().enumerate() {
-        let m = c.stream().max_messages_per_batch(MAX_BATCH * writers.max(2) * 2).messages().await?;
+        let m = c.stream().max_messages_per_batch(*MAX_BATCH * writers.max(2) * 2).messages().await?;
         each.push(m.map(move |r| (p, r)));
     }
     let mut messages = futures::stream::select_all(each);
