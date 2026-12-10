@@ -43,8 +43,12 @@ export default function Oee() {
     placeholderData: (prev) => prev,
   }));
 
+  // Periods that have ended. The one still running is left out of the charts: a half-finished
+  // shift next to finished ones reads as a collapse.
+  const LEN: Record<Grain, number> = { hour: 36e5, shift: 8 * 36e5, day: 24 * 36e5, week: 7 * 24 * 36e5, all: Infinity };
+  const closed = createMemo(() => (trend.data?.rows ?? []).filter((r) => Date.parse(r.bucket) + LEN[grain()] <= Date.now()));
   const points = (k: "oee" | "availability" | "performance" | "quality") =>
-    (trend.data?.rows ?? []).map((r) => ({
+    closed().map((r) => ({
       label: bucketLabel(grain(), r.bucket),
       value: r[k],
       detail: k === "oee" ? `Run ${hours(r.run_s)}, losses ${hours(r.unplanned_s)}, ${num(r.good)} good parts` : undefined,
@@ -57,11 +61,7 @@ export default function Oee() {
     return rows;
   });
 
-  const latest = createMemo(() => {
-    const rows = trend.data?.rows ?? [];
-    // The last full period: the current one is still running.
-    return rows.length > 1 ? rows[rows.length - 2] : rows[0];
-  });
+  const latest = createMemo(() => closed()[closed().length - 1]);
   const machineName = () => (machine() ? labels().machine.get(machine()!)?.code : "Whole plant");
 
   return (
@@ -110,7 +110,7 @@ export default function Oee() {
             <p class="formula">OEE = Availability × Performance × Quality. Availability is run time over planned time; what counts as planned follows the definitions{version() ? ` as of version ${version()}` : ""}.</p>
           </div>
           <div class="report-trend">
-            <LineChart title={`OEE per ${grain()}, ${machineName()}`} points={points("oee")} format={pct} height={260} />
+            <LineChart title={`OEE per ${grain()}, ${machineName()}, finished ${grain()}s only`} points={points("oee")} format={pct} height={260} />
           </div>
           <div class="apq-multiples">
             <LineChart compact title="Availability" points={points("availability")} format={pct} height={120} />
