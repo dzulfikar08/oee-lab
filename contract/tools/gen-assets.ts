@@ -5,7 +5,9 @@ const rnd = () => ((s = (s * 1103515245 + 12345) % 2147483648) / 2147483648);
 
 const areas = [
   { area: "moulding", feeder: "MDP-MLD", prefix: "IM", label: "Injection moulding", lines: 6, per: 8, products: ["P-101", "P-102", "P-103", "P-104"], cycle: [16, 28] },
-  { area: "smt", feeder: "MDP-SMT", prefix: "SMT", label: "SMT placement", lines: 4, per: 6, products: ["P-201", "P-202", "P-203"], cycle: [38, 64] },
+  // SMT machines speak IPC-CFX (IPC-2591) instead of having a PLC the gateway polls: cfx is the
+  // machine's CFX handle; the cfx-adapter maps its messages to the contract.
+  { area: "smt", feeder: "MDP-SMT", prefix: "SMT", label: "SMT placement", lines: 4, per: 6, products: ["P-201", "P-202", "P-203"], cycle: [38, 64], cfx: true },
   { area: "assembly", feeder: "MDP-ASM", prefix: "ASM", label: "Assembly cell", lines: 6, per: 10, products: ["P-301", "P-302", "P-303", "P-304"], cycle: [24, 44] },
   { area: "test", feeder: "MDP-TST", prefix: "TST", label: "Test station", lines: 4, per: 8, products: ["P-301", "P-302", "P-303", "P-304"], cycle: [18, 34] },
   { area: "packing", feeder: "MDP-PKG", prefix: "PKG", label: "Packing", lines: 4, per: 9, products: ["P-401", "P-402"], cycle: [6, 12] },
@@ -27,6 +29,7 @@ for (const a of areas) {
         line: `${a.prefix.toLowerCase()}-l${l}`,
         feeder: a.feeder,
         products: a.products.map((p, k) => ({ product: p, nominal_cycle_s: Math.round((base * (1 + k * 0.08)) * 10) / 10 })),
+        ...(a.cfx ? { cfx: `sg01.${a.prefix.toLowerCase()}-l${l}.${code}` } : {}),
       });
     }
   }

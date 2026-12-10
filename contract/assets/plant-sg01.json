@@ -1358,7 +1358,8 @@
      "product": "P-203",
      "nominal_cycle_s": 69.6
     }
-   ]
+   ],
+   "cfx": "sg01.smt-l1.SMT-001"
   },
   {
    "code": "SMT-002",
@@ -1380,7 +1381,8 @@
      "product": "P-203",
      "nominal_cycle_s": 52.8
     }
-   ]
+   ],
+   "cfx": "sg01.smt-l1.SMT-002"
   },
   {
    "code": "SMT-003",
@@ -1402,7 +1404,8 @@
      "product": "P-203",
      "nominal_cycle_s": 44.6
     }
-   ]
+   ],
+   "cfx": "sg01.smt-l1.SMT-003"
   },
   {
    "code": "SMT-004",
@@ -1424,7 +1427,8 @@
      "product": "P-203",
      "nominal_cycle_s": 58.8
     }
-   ]
+   ],
+   "cfx": "sg01.smt-l1.SMT-004"
   },
   {
    "code": "SMT-005",
@@ -1446,7 +1450,8 @@
      "product": "P-203",
      "nominal_cycle_s": 44.9
     }
-   ]
+   ],
+   "cfx": "sg01.smt-l1.SMT-005"
   },
   {
    "code": "SMT-006",
@@ -1468,7 +1473,8 @@
      "product": "P-203",
      "nominal_cycle_s": 48.7
     }
-   ]
+   ],
+   "cfx": "sg01.smt-l1.SMT-006"
   },
   {
    "code": "SMT-007",
@@ -1490,7 +1496,8 @@
      "product": "P-203",
      "nominal_cycle_s": 72.3
     }
-   ]
+   ],
+   "cfx": "sg01.smt-l2.SMT-007"
   },
   {
    "code": "SMT-008",
@@ -1512,7 +1519,8 @@
      "product": "P-203",
      "nominal_cycle_s": 51.3
     }
-   ]
+   ],
+   "cfx": "sg01.smt-l2.SMT-008"
   },
   {
    "code": "SMT-009",
@@ -1534,7 +1542,8 @@
      "product": "P-203",
      "nominal_cycle_s": 53.9
     }
-   ]
+   ],
+   "cfx": "sg01.smt-l2.SMT-009"
   },
   {
    "code": "SMT-010",
@@ -1556,7 +1565,8 @@
      "product": "P-203",
      "nominal_cycle_s": 62.6
     }
-   ]
+   ],
+   "cfx": "sg01.smt-l2.SMT-010"
   },
   {
    "code": "SMT-011",
@@ -1578,7 +1588,8 @@
      "product": "P-203",
      "nominal_cycle_s": 66.2
     }
-   ]
+   ],
+   "cfx": "sg01.smt-l2.SMT-011"
   },
   {
    "code": "SMT-012",
@@ -1600,7 +1611,8 @@
      "product": "P-203",
      "nominal_cycle_s": 61.7
     }
-   ]
+   ],
+   "cfx": "sg01.smt-l2.SMT-012"
   },
   {
    "code": "SMT-013",
@@ -1622,7 +1634,8 @@
      "product": "P-203",
      "nominal_cycle_s": 68.4
     }
-   ]
+   ],
+   "cfx": "sg01.smt-l3.SMT-013"
   },
   {
    "code": "SMT-014",
@@ -1644,7 +1657,8 @@
      "product": "P-203",
      "nominal_cycle_s": 62.4
     }
-   ]
+   ],
+   "cfx": "sg01.smt-l3.SMT-014"
   },
   {
    "code": "SMT-015",
@@ -1666,7 +1680,8 @@
      "product": "P-203",
      "nominal_cycle_s": 62.8
     }
-   ]
+   ],
+   "cfx": "sg01.smt-l3.SMT-015"
   },
   {
    "code": "SMT-016",
@@ -1688,7 +1703,8 @@
      "product": "P-203",
      "nominal_cycle_s": 46.8
     }
-   ]
+   ],
+   "cfx": "sg01.smt-l3.SMT-016"
   },
   {
    "code": "SMT-017",
@@ -1710,7 +1726,8 @@
      "product": "P-203",
      "nominal_cycle_s": 52.2
     }
-   ]
+   ],
+   "cfx": "sg01.smt-l3.SMT-017"
   },
   {
    "code": "SMT-018",
@@ -1732,7 +1749,8 @@
      "product": "P-203",
      "nominal_cycle_s": 46.5
     }
-   ]
+   ],
+   "cfx": "sg01.smt-l3.SMT-018"
   },
   {
    "code": "SMT-019",
@@ -1754,7 +1772,8 @@
      "product": "P-203",
      "nominal_cycle_s": 71.2
     }
-   ]
+   ],
+   "cfx": "sg01.smt-l4.SMT-019"
   },
   {
    "code": "SMT-020",
@@ -1776,7 +1795,8 @@
      "product": "P-203",
      "nominal_cycle_s": 73.5
     }
-   ]
+   ],
+   "cfx": "sg01.smt-l4.SMT-020"
   },
   {
    "code": "SMT-021",
@@ -1798,7 +1818,8 @@
      "product": "P-203",
      "nominal_cycle_s": 51.3
     }
-   ]
+   ],
+   "cfx": "sg01.smt-l4.SMT-021"
   },
   {
    "code": "SMT-022",
@@ -1820,7 +1841,8 @@
      "product": "P-203",
      "nominal_cycle_s": 68.6
     }
-   ]
+   ],
+   "cfx": "sg01.smt-l4.SMT-022"
   },
   {
    "code": "SMT-023",
@@ -1842,7 +1864,8 @@
      "product": "P-203",
      "nominal_cycle_s": 50.8
     }
-   ]
+   ],
+   "cfx": "sg01.smt-l4.SMT-023"
   },
   {
    "code": "SMT-024",
@@ -1864,7 +1887,8 @@
      "product": "P-203",
      "nominal_cycle_s": 56.8
     }
-   ]
+   ],
+   "cfx": "sg01.smt-l4.SMT-024"
   },
   {
    "code": "ASM-001",

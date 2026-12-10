@@ -8,6 +8,7 @@ import mqtt, { type MqttClient } from "mqtt";
 import { ServerTCP } from "modbus-serial";
 import { Counter, Machine, Operator, loadRegister, loadFeeders, loadCatalogue, topic, powerTopic,
          type Color, type Asset, type Cause, type Outage } from "./model";
+import { connectCfx, CFX_STATE, timeSpan } from "./cfx";
 
 const MQTT_URL = process.env.MQTT_URL ?? "mqtt://localhost:1883";
 const N = Number(process.env.MACHINES ?? 200);
@@ -19,6 +20,8 @@ const WINDOW_MS = Number(process.env.COUNT_WINDOW_S ?? (MODE === "gateway" ? 1 :
 const DUP_RATE = Number(process.env.DUP_RATE ?? 0.01); // re-publish a message now and then, like a retry
 const UI_PORT = Number(process.env.UI_PORT ?? 8081);
 const GATEWAY_STATUS_URL = process.env.GATEWAY_STATUS_URL ?? "http://localhost:8082/";
+// Machines with a CFX handle in the asset register (the SMT area) are CFX endpoints instead.
+const CFX_URL = process.env.CFX_URL ?? "amqp://oee:oee@localhost:5672";
 
 const reg = await loadRegister();
 const assets = reg.machines.slice(0, N);
@@ -41,17 +44,21 @@ console.log(MODE === "direct"
   : `machines: ${assets.length} PLCs on Modbus TCP :${MODBUS_PORT} (unit id = machine number), for the edge gateway`);
 
 const operator = new Operator(await loadCatalogue());
+const cfxMachines = assets.filter((a) => a.cfx);
+const cfx = cfxMachines.length ? await connectCfx(CFX_URL, reg.site) : null;
+if (cfx) console.log(`CFX endpoints: ${cfxMachines.length} machines on ${new URL(CFX_URL).host}, exchange cfx`);
 
 // UI listeners (server-sent events from this process, not from the broker).
 const ui = new Set<(e: string, d: unknown) => void>();
 const tell = (e: string, d: unknown) => { for (const l of ui) l(e, d); };
-const sent = { state: 0, count: 0, duplicates: 0, malformed: 0, power: 0, reason: 0 };
+const sent = { state: 0, count: 0, duplicates: 0, malformed: 0, power: 0, reason: 0, cfx: 0 };
 
 // Sequence numbers start at boot time (ms) so they keep rising across restarts.
 const bootSeq = Date.now();
 // The PLC register image a gateway reads (see edge-gateway/README.md for the map).
 type Plc = { lamp: number; product: number; good: number; reject: number; rework: number; changeTs: number; changes: number };
-type Sim = { m: Machine; c: Counter; last: number; timer?: ReturnType<typeof setTimeout>; seq: number; plc: Plc; stopTs: number; reasonSeq: number };
+type Sim = { m: Machine; c: Counter; last: number; timer?: ReturnType<typeof setTimeout>; seq: number; plc: Plc; stopTs: number; reasonSeq: number;
+             cfxState?: { code: number; since: number }; recipe?: string };
 const LAMP_CODE: Record<Color, number> = { OFF: 0, GREEN: 1, YELLOW: 2, RED: 3, BLUE: 4, WHITE: 5 };
 const sims = new Map<string, Sim>();
 
@@ -93,6 +100,7 @@ setInterval(emsHeartbeat, 60_000);
 
 function publish(a: Asset, kind: "state" | "count", payload: object) {
   if (!powered(a)) return;   // a machine without power says nothing
+  if (a.cfx) return;         // a CFX endpoint reports through cfxState / cfxWork
   if (MODE === "gateway") return;   // the gateway reads the PLC instead
   const body = JSON.stringify(payload);
   const client = clients.get(a.line)!;
@@ -113,6 +121,7 @@ function publishState(s: Sim, ts: number, restart = false) {
   s.plc.changes = (s.plc.changes + 1) & 0xffff;
   s.stopTs = ts;
   publish(a, "state", payload);
+  cfxState(s, ts);
   if (s.m.color !== "GREEN" && !s.m.scheduleImposed && !restart) operatorEntersReason(s, ts, s.m.color);
   tell("state", { machine: a.code, color: s.m.color, product: s.m.product, ts: payload.ts, seq: payload.seq, topic: topic(a, "state"), payload, powered: true });
 }
@@ -125,7 +134,44 @@ function publishCount(s: Sim) {
     s.plc.rework = (s.plc.rework + c.rework) >>> 0;
     publish(a, "count", { schema: "oee.part-count/1", machine: a.code, seq: ++s.seq, ts: new Date(c.ts).toISOString(),
                           window_s: c.window_s, product: c.product, good: c.good, reject: c.reject, rework: c.rework });
+    cfxWork(s, c);
   };
+}
+
+// ---------------------------------------------------------------- CFX endpoints (SMT)
+// The recipe first when the product changed, then the station state (SEMI E10 code).
+function cfxState(s: Sim, ts: number) {
+  const a = s.m.asset;
+  if (!cfx || !a.cfx || !powered(a)) return;
+  if (s.recipe !== s.m.product) {
+    s.recipe = s.m.product;
+    const p = a.products.find((x) => x.product === s.m.product);
+    cfx.send(a.cfx, "CFX.Production.RecipeActivated", { RecipeName: s.m.product, Revision: "1", Lane: 1, Stage: null,
+      ExpectedCycleTime: p?.nominal_cycle_s ?? 0, ExpectedUnitsPerWorkTransaction: 1 }, ts);
+    sent.cfx++;
+  }
+  const code = CFX_STATE[s.m.color];
+  const old = s.cfxState ?? { code, since: ts };
+  const body = { OldState: old.code, OldStateDuration: timeSpan(ts - old.since), NewState: code, RelatedFault: null };
+  cfx.send(a.cfx, "CFX.ResourcePerformance.StationStateChanged", body, ts);
+  if (Math.random() < DUP_RATE) { cfx.send(a.cfx, "CFX.ResourcePerformance.StationStateChanged", body, ts); sent.duplicates++; }
+  s.cfxState = { code, since: ts };
+  sent.cfx++;
+}
+// Work finished in a counting window: one WorkCompleted, a unit per part, Pass or Fail.
+// (CFX has no rework count here; reworked parts are not reported for CFX machines.)
+function cfxWork(s: Sim, c: { ts: number; good: number; reject: number }) {
+  const a = s.m.asset;
+  if (!cfx || !a.cfx || !powered(a) || c.good + c.reject === 0) return;
+  const tx = crypto.randomUUID();
+  const units = [...Array(c.good).fill("Pass"), ...Array(c.reject).fill("Fail")].map((status, i) => ({
+    UnitIdentifier: `${a.code}-${tx.slice(0, 8)}-${i + 1}`, PositionNumber: i + 1, PositionName: null,
+    X: 0, Y: 0, Rotation: 0, FlipX: false, FlipY: false, Status: status }));
+  const body = { TransactionID: tx, Result: c.good ? "Completed" : "Failed", PrimaryIdentifier: null, HermesIdentifier: null,
+                 UnitCount: units.length, Units: units, PerformanceImpacts: [] };
+  cfx.send(a.cfx, "CFX.Production.WorkCompleted", body, c.ts);
+  if (Math.random() < DUP_RATE) { cfx.send(a.cfx, "CFX.Production.WorkCompleted", body, c.ts); sent.duplicates++; }
+  sent.cfx++;
 }
 
 // ---------------------------------------------------------------- stop reasons (the HMI)
@@ -354,6 +400,7 @@ const stop = async () => {
   for (const c of clients.values()) await c.endAsync();
   await hmi.endAsync();
   await ems.endAsync();
+  cfx?.close();
   process.exit(0);
 };
 process.on("SIGINT", stop);

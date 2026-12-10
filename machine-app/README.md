@@ -16,6 +16,10 @@ the reports or the dashboard.
     power answers with exception 0x0B. The edge gateway publishes.
   - `MODE=direct`: one MQTT connection per line publishes lamp changes as they happen and part
     counts every 15 s; about 1 % of messages twice, to exercise idempotent ingestion.
+  - In both modes the SMT machines (a `cfx` handle in the asset register) are IPC-CFX
+    endpoints instead (`src/cfx.ts`): over AMQP 1.0 to RabbitMQ's exchange `cfx` they send
+    `RecipeActivated` when the product changes, `StationStateChanged` (SEMI E10 codes) on every
+    lamp change and `WorkCompleted` with a Pass or Fail per unit. Rework is not reported for them.
   - Operators: for most stops someone enters a reason on the HMI a little later, published as
     `.../reason`; for failures, maintenance adds the ISO 14224 cause afterwards. Each machine
     has a weak spot that keeps failing (a pattern for predictive maintenance to find).
@@ -41,6 +45,7 @@ bun install && bun src/main.ts        # or locally, broker on localhost:1883
 | Variable | Default | |
 |---|---|---|
 | `MQTT_URL` | `mqtt://localhost:1883` | Broker |
+| `CFX_URL` | `amqp://oee:oee@localhost:5672` | RabbitMQ, for the CFX machines |
 | `MODE` | `direct` (compose: `gateway`) | Who publishes machine data: the simulator, or the edge gateway via Modbus |
 | `MODBUS_PORT` | `5020` | PLC register image (gateway mode) |
 | `MACHINES` | `200` | How many machines from the asset register |

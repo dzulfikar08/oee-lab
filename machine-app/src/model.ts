@@ -8,6 +8,7 @@ export type Color = "GREEN" | "YELLOW" | "RED" | "BLUE" | "WHITE" | "OFF";
 export type Asset = {
   code: string; name: string; site: string; area: string; line: string; feeder: string;
   products: { product: string; nominal_cycle_s: number }[];
+  cfx?: string;   // IPC-CFX handle: the machine reports over CFX (AMQP 1.0), not a PLC
 };
 export type Register = { site: string; timezone: string; machines: Asset[] };
 

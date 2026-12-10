@@ -171,7 +171,7 @@ mod tests {
 
     fn asset() -> Asset {
         Asset { code: "IM-001".into(), site: "sg01".into(), area: "moulding".into(), line: "im-l1".into(),
-                products: vec![Product { product: "P-101".into() }, Product { product: "P-102".into() }] }
+                products: vec![Product { product: "P-101".into() }, Product { product: "P-102".into() }], cfx: None }
     }
     fn img(lamp: u16, product: u16, good: u32, reject: u32, change_ms: i64, changes: u16) -> Image {
         Image { lamp, product, good, reject, change_ms, changes, rework: 0 }

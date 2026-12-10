@@ -63,7 +63,8 @@ async fn main() -> anyhow::Result<()> {
     // ---------------------------------------------------------------- pollers
     let socket = tokio::net::lookup_host(&modbus_addr).await?.next().ok_or_else(|| anyhow::anyhow!("cannot resolve {modbus_addr}"))?;
     for part in 0..connections {
-        let units: Vec<usize> = (0..assets.len()).filter(|i| i % connections == part).collect();
+        // unit id = position in the register + 1; CFX machines report through the cfx-adapter
+        let units: Vec<usize> = (0..assets.len()).filter(|&i| i % connections == part && assets[i].cfx.is_none()).collect();
         let (assets, outbox, stats) = (assets.clone(), outbox.clone(), stats.clone());
         let mut states: HashMap<usize, MachineState> =
             units.iter().map(|&i| (i, saved.get(&assets[i].code).cloned().unwrap_or_else(|| MachineState {
@@ -225,7 +226,7 @@ async fn main() -> anyhow::Result<()> {
                 let body = serde_json::json!({
                     "connected": stats.connected.load(Relaxed), "outbox_pending": pending,
                     "outbox_max_pending": stats.max_pending.load(Relaxed),
-                    "machines": assets.len(), "machines_online": online,
+                    "machines": assets.iter().filter(|a| a.cfx.is_none()).count(), "machines_online": online,
                     "poll_cycles": stats.cycles.load(Relaxed), "last_cycle_ms": stats.last_cycle_ms.load(Relaxed),
                     "enqueued": stats.enqueued.load(Relaxed), "published": stats.published.load(Relaxed),
                     "acked": stats.acked.load(Relaxed), "sessions": stats.reconnects.load(Relaxed),

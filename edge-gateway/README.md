@@ -17,6 +17,10 @@ the system. The reporting service stays TypeScript; there the database is the bo
 
 ## What it does
 
+- **PLC machines only.** Machines with a CFX handle in the asset register (the 24 SMT machines)
+  report over IPC-CFX through the [`cfx-adapter`](../cfx-adapter/README.md); the gateway polls
+  the other 176.
+
 - **Lamp changes.** Each PLC keeps a change counter and the time of the last change. When the
   counter moves, the gateway publishes the colour with the PLC's own timestamp, not the poll
   time. On (re)connect it publishes the current colour, as the contract asks.

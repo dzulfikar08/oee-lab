@@ -9,7 +9,8 @@
   },
   "dependencies": {
     "modbus-serial": "^8.0.25",
-    "mqtt": "^5.17.0"
+    "mqtt": "^5.17.0",
+    "rhea": "^3.0.5"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",

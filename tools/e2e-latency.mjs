@@ -3,7 +3,7 @@
 //  2. Forced: sets a lamp on the machine panel's API, then waits until the dashboard's map
 //     for that machine shows the new colour in the DOM (MutationObserver). Publish time comes
 //     from the machine's own response. Same host, same clock.
-// Usage: node tools/e2e-latency.mjs [dashboardUrl] [machineUrl] [forcedChanges]
+// Usage: [ONLY=SMT] node tools/e2e-latency.mjs [dashboardUrl] [machineUrl] [forcedChanges]
 import { chromium } from "playwright";
 
 const DASH = process.argv[2] ?? "http://localhost:8080";
@@ -18,7 +18,8 @@ await page.waitForSelector("[data-code][data-color]");
 await page.waitForTimeout(2000);
 await page.evaluate(() => (window.__oeeLatency.length = 0));
 
-const machines = await (await fetch(`${MACH}/api/machines`)).json();
+// ONLY=SMT: only machines whose code starts with it (the CFX machines)
+const machines = (await (await fetch(`${MACH}/api/machines`)).json()).filter((m) => m.machine.startsWith(process.env.ONLY ?? ""));
 const forced = [];
 for (let i = 0; i < N; i++) {
   const m = machines[Math.floor(Math.random() * machines.length)].machine;

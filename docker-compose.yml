@@ -32,6 +32,22 @@ services:
       interval: 2s
       retries: 30
 
+  # The CFX landing broker for the SMT machines (IPC-CFX is AMQP 1.0, native in RabbitMQ 4).
+  rabbitmq:
+    restart: unless-stopped
+    image: rabbitmq:4.2-management-alpine
+    volumes:
+      - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/90-oee.conf:ro
+      - ./rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
+      - rabbitdata:/var/lib/rabbitmq
+    ports:
+      - "127.0.0.1:${AMQP_PORT:-5672}:5672"
+      - "127.0.0.1:${RABBITMQ_UI_PORT:-15672}:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 3s
+      retries: 40
+
   # Team "platform/reporting": consumes JetStream, owns the database and the OEE API.
   reporting:
     restart: unless-stopped
@@ -121,8 +137,23 @@ services:
       machines: { condition: service_started }
       nats: { condition: service_healthy }
 
-  # Team "edge/automation": the machines (PLCs on Modbus TCP), the line HMIs (stop reasons over
-  # MQTT) and the EMS meters (power over MQTT).
+  # Team "edge/automation": IPC-CFX from the SMT machines (RabbitMQ queue oee-cfx) to the
+  # contract on JetStream. A delivery is accepted only after JetStream confirms.
+  cfx-adapter:
+    restart: unless-stopped
+    build: { context: ., dockerfile: cfx-adapter/Dockerfile }
+    environment:
+      AMQP_URL: amqp://oee:oee@rabbitmq:5672
+      QUEUE: ${CFX_QUEUE:-oee-cfx}
+      NATS_URL: nats://nats:4222
+      RUST_LOG: info
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+      reporting: { condition: service_healthy }
+
+  # Team "edge/automation": the machines (PLCs on Modbus TCP; the SMT machines are IPC-CFX
+  # endpoints on AMQP 1.0), the line HMIs (stop reasons over MQTT) and the EMS meters (power
+  # over MQTT).
   machines:
     restart: unless-stopped
     build: { context: ., dockerfile: machine-app/Dockerfile }
@@ -134,12 +165,15 @@ services:
       MACHINES: ${MACHINES:-200}
       LIVELY: ${LIVELY:-20}
       UI_PORT: 8081
+      CFX_URL: amqp://oee:oee@rabbitmq:5672
     ports: ["127.0.0.1:${MACHINE_UI_PORT:-8081}:8081"]
     depends_on:
       nats: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
       reporting: { condition: service_healthy }
 
 volumes:
+  rabbitdata:
   dbdata:
   natsdata:
   gwdata:

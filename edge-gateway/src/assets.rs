@@ -14,6 +14,10 @@ pub struct Asset {
     pub area: String,
     pub line: String,
     pub products: Vec<Product>,
+    /// Set for machines that speak IPC-CFX (their CFX handle): the cfx-adapter covers them,
+    /// this gateway does not poll them.
+    #[serde(default)]
+    pub cfx: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

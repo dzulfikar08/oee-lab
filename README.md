@@ -1,8 +1,8 @@
 # OEE lab
 
 A small, working OEE system for a plant with 200 machines: an edge gateway publishes the
-machines' tower-lamp changes and part counts to NATS JetStream (line HMIs and energy meters use
-MQTT), an ingest worker writes them to TimescaleDB, a reporting
+machines' tower-lamp changes and part counts to NATS JetStream (the SMT machines speak IPC-CFX
+through RabbitMQ and an adapter; line HMIs and energy meters use MQTT), an ingest worker writes them to TimescaleDB, a reporting
 service computes OEE per hour, shift, day and week, and a dashboard shows the floor live.
 Optionally, ClickHouse beside it answers the long-range reports straight from raw events.
 
@@ -51,8 +51,10 @@ contract. Each has its own folder, Dockerfile, compose service and README.
 | Folder | Owner | What it is |
 |---|---|---|
 | [`contract/`](contract/README.md) | both | MQTT topics, NATS subjects, JSON Schemas, the asset register |
-| [`machine-app/`](machine-app/README.md) | edge team | Simulates 200 machines as PLCs on Modbus TCP, the line HMIs (stop reasons) and the EMS meters; edge panel on :8081 |
+| [`machine-app/`](machine-app/README.md) | edge team | Simulates 200 machines (176 as PLCs on Modbus TCP, the 24 SMT machines as IPC-CFX endpoints on AMQP 1.0), the line HMIs (stop reasons) and the EMS meters; edge panel on :8081 |
 | [`edge-gateway/`](edge-gateway/README.md) | edge team | **Rust.** Polls the PLCs, publishes the contract's messages to JetStream through a disk outbox (store and forward) |
+| [`cfx-adapter/`](cfx-adapter/README.md) | edge team | **Rust.** IPC-CFX from the SMT machines (RabbitMQ, AMQP 1.0) to the contract on JetStream |
+| [`rabbitmq/`](rabbitmq/) | edge team | The CFX landing broker's configuration: exchange `cfx`, queue `oee-cfx` |
 | [`ingest-worker/`](ingest-worker/README.md) | platform team | **Rust.** The ingest: consumes JetStream, validates, writes TimescaleDB; optionally feeds ClickHouse |
 | [`reporting-service/`](reporting-service/README.md) | platform team | Hono v5 on Bun; owns TimescaleDB's schema; OEE API, live stream, rollups (can also ingest itself) |
 | [`clickhouse/`](clickhouse/) | platform team | Optional analytics store: schema, and the OEE report computed from raw events |
@@ -64,7 +66,7 @@ Needs Docker (with Compose) and, for the benchmark and tests, [Bun](https://bun.
 
 ```sh
 cp .env.example .env                 # optional, only to change ports or the machine count
-docker compose up -d --build         # TimescaleDB, NATS, ingest, reporting, dashboard, machines
+docker compose up -d --build         # TimescaleDB, NATS, RabbitMQ, ingest, CFX adapter, reporting, dashboard, machines
 
 # Optional: six months of history (about 7 million messages, 4 to 5 minutes here)
 docker compose run --rm -T machines bun src/backfill.ts --months 6 \
@@ -88,14 +90,16 @@ Tests and checks (with the stack running):
 cd reporting-service && bun install && bun test        # formula, versioning, idempotency, layouts, power, reasons
 cd edge-gateway && cargo test                          # gateway: registers, windows, outbox
 cd ingest-worker && cargo test                         # ingest: acknowledgement rules
+cd cfx-adapter && cargo test                           # CFX to contract mapping
 cd dashboard && bun install && bun test                # walking routes
 cd machine-app && bun install && bun tools/handcheck.ts   # hand-checked shift through MQTT
 cd reporting-service && bun bench/bench.ts             # report query benchmark
 cd reporting-service && bun bench/clickhouse.ts        # PostgreSQL vs ClickHouse (analytics profile)
 tools/drain-bench.sh 400000 "4 8"                      # backlog drain, by writer count
 tools/outbox-replay.sh 200000                          # gateway outbox replay after an outage
+tools/cfx-replay.sh 200000                             # CFX replay from RabbitMQ after an outage
 cd machine-app && bun tools/burst.ts 100000            # ingest throughput
-node tools/e2e-latency.mjs                             # machine -> dashboard latency (needs Playwright)
+node tools/e2e-latency.mjs                             # machine -> dashboard latency (needs Playwright; ONLY=SMT for CFX machines)
 node tools/screenshots.mjs                             # README screenshots (adds one definition)
 ```
 
@@ -104,12 +108,15 @@ node tools/screenshots.mjs                             # README screenshots (add
 ```mermaid
 flowchart LR
   subgraph edge["machine-app (edge team)"]
-    sim["200 simulated PLCs<br/>Modbus TCP"]
+    sim["176 simulated PLCs<br/>Modbus TCP"]
+    smt["24 SMT machines<br/>IPC-CFX"]
     hmi["line HMIs<br/>stop reasons"]
     emsn["EMS meters<br/>6 feeders"]
     panel["edge panel :8081"]
   end
   gw["edge-gateway (Rust)<br/>poll 50 ms, SQLite outbox"]
+  rmq[("RabbitMQ 4<br/>exchange cfx, queue oee-cfx")]
+  cfxa["cfx-adapter (Rust)<br/>CFX to contract"]
   subgraph broker["NATS 2.15"]
     mqtt["MQTT gateway :1883"]
     ingest[("streams OEE_INGEST_0..3<br/>oee.v1.> by machine")]
@@ -126,6 +133,8 @@ flowchart LR
   dash["dashboard :8080<br/>(floor apps team)"]
 
   sim -- "Modbus TCP registers" --> gw
+  smt -- "AMQP 1.0<br/>StationStateChanged, WorkCompleted, RecipeActivated" --> rmq --> cfxa
+  cfxa -- "JetStream publish, confirmed;<br/>then accepted in RabbitMQ" --> ingest
   gw -- "JetStream publish, confirmed<br/>oee.v1.site.area.line.machine.state|count" --> ingest --> consumer
   mqtt --> ingest
   hmi -- ".../machine/reason" --> mqtt
@@ -341,6 +350,32 @@ Measured with the broker **stopped for 60 seconds** while the plant kept running
 waited on disk, all were delivered after the broker returned, and the 564 messages the gateway
 enqueued during the test equal the 564 rows the reporting service inserted (nothing lost,
 nothing doubled). A 30-second outage drained 528 ms after the broker started.
+
+The gateway does not poll the 24 SMT machines: they speak IPC-CFX (IPC-2591), see below.
+
+## SMT machines on IPC-CFX
+
+SMT equipment usually speaks IPC-CFX: the machine itself publishes events (station state
+changes in SEMI E10 terms, completed work with a pass or fail per unit, recipe activations)
+over AMQP 1.0. NATS does not speak AMQP, so the machines publish to a RabbitMQ 4 exchange
+`cfx`, and [`cfx-adapter/`](cfx-adapter/README.md) (Rust) maps their messages to the contract
+and publishes them to JetStream. From there on they are ordinary contract messages: same
+ingest, reports, live board and dead-letter stream.
+
+RabbitMQ is only the landing point for CFX, not a second backbone. The adapter accepts a
+delivery only after JetStream has confirmed what it made from it, so the queue doubles as the
+store-and-forward, and a redelivery maps to the same contract message (sequence number = CFX
+timestamp), which the database ignores.
+
+| Measured (everything running) | CFX machines | Machines polled by the gateway |
+|---|---:|---:|
+| Lamp change to floor plan, p50 / p95, three runs of 100 | 42–47 / 63–126 ms | 77–87 / 110–148 ms |
+| Replay of 200,000 queued messages, end to end | 15,000–15,100/s (RabbitMQ classic queue) | 23,000–25,800/s (outbox) |
+
+The CFX path is faster live because nothing polls. Its replay is limited by RabbitMQ (2.4–2.5
+cores); a quorum queue managed 9,000–9,800/s and, on one node, adds no replicas, so the lab
+uses a durable classic queue. With NATS stopped for 20 s, CFX messages waited in RabbitMQ and
+were all written 3 s after NATS returned.
 
 ## When the power goes off
 
@@ -674,6 +709,10 @@ compression policy compressed chunks mid-import; the importer now pauses it.
   (`INGEST=service`), which is how the two were compared.
 - ClickHouse is optional (`--profile analytics`) and holds raw events only; PostgreSQL stays
   the system of record and the source of master data and definitions.
+- The SMT machines speak IPC-CFX through RabbitMQ (AMQP 1.0 is what CFX uses); NATS JetStream
+  stays the backbone, because the rest is built on its replay from any point, the last state
+  per subject for the live board, cumulative acknowledgements and the MQTT listener for
+  devices. A CFX recipe name is taken as the product code here.
 - No authentication, no TLS: a lab on localhost. See below.
 
 ## What I would do in production
