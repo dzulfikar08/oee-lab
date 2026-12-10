@@ -40,6 +40,7 @@ services:
       DATABASE_URL: postgres://oee:${POSTGRES_PASSWORD:-oee}@db:5432/oee
       NATS_URL: nats://nats:4222
       PORT: 8787
+      WRITERS: ${WRITERS:-4}
     ports: ["127.0.0.1:${API_PORT:-8787}:8787"]
     depends_on:
       db: { condition: service_healthy }

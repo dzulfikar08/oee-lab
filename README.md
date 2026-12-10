@@ -401,6 +401,29 @@ one core and 80 MB of memory; PostgreSQL used one full core. Two things learned 
   the burst sends zero-part counts timestamped now, which measures ingest rather than a
   late-data pathology.
 
+**Draining a backlog, with parallel writers** (`tools/drain-bench.sh`): 200,000 messages queued
+in JetStream while the service is stopped (what an outage leaves behind), then drained.
+CPU is measured from the containers' cgroups over the drain, in cores.
+
+| Writers (`WRITERS`) | Messages/s | PostgreSQL | Reporting service |
+|---:|---:|---:|---:|
+| 1 | 18,876 | 0.93 cores | 0.51 cores |
+| 2 | 34,116 | 1.86 cores | 0.85 cores |
+| 4 | 30,209 | 1.85 cores | 0.83 cores |
+| 8 | 36,953 | 4.11 cores | 1.03 cores |
+
+With one writer the database is the limit: one connection is one PostgreSQL backend, which is
+one core, and writes never run in parallel inside it. Messages go to the writer of their
+machine (a hash), so each machine's events are still written in order; the dirty-hour keys
+are inserted sorted so writers cannot deadlock on them. From two writers on, the service's
+single JavaScript thread is the limit (about 1 core) while PostgreSQL has cores to spare; at 8
+writers PostgreSQL works harder per message (contention) for little gain. A CPU profile of
+the service during a drain: the NATS client (parsing deliveries, one acknowledgement per
+message) takes the largest share, validation (JSON and the schema's date formats) about an
+eighth, the database driver about a twentieth. The default is 4 writers. The next step up is
+either several service processes on partitioned consumers, or an ingest worker on a
+multi-threaded runtime.
+
 ## Reports
 
 ![OEE per shift](docs/screenshots/oee-shift.png)

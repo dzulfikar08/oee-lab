@@ -106,8 +106,10 @@ export async function writeBatch(sql: Sql, l: Lookups, states: LampState[], coun
       on conflict do nothing
       returning machine_id, ts, good, reject, rework
     ),
+    -- Sorted, so parallel writers take the dirty-hour keys in the same order (no deadlock).
     d as (
       insert into rollup_dirty (machine_id, hour)
+      select * from (
       select distinct machine_id, date_bin('1 hour', ts, '2000-01-01') from s
       union
       -- a power report touches every machine fed from that feeder or below it
@@ -116,6 +118,7 @@ export async function writeBatch(sql: Sql, l: Lookups, states: LampState[], coun
       union
       -- a reason changes the stop it names (which may have started a little earlier)
       select distinct machine_id, date_bin('1 hour', stop_ts - interval '5 seconds', '2000-01-01') from r
+      ) u order by 1, 2
       on conflict do nothing
     )
     select 's' as k, machine_id, ts, seq, color_id, product_id from s

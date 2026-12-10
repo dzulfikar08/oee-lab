@@ -6,7 +6,7 @@ import { startRollup } from "./rollup";
 import { LiveHub } from "./live";
 import { api } from "./api";
 
-const sql = connect();
+const sql = connect(undefined, 10 + Number(process.env.WRITERS ?? 4));
 await migrate(sql);
 const nc = await connectBus("reporting-service");
 const hub = new LiveHub();
@@ -17,7 +17,7 @@ await hub.follow(nc);
 
 const rollup = startRollup(sql, (rows, ms) => hub.broadcast("rollup", { rows, ms: Math.round(ms), at: new Date().toISOString() }));
 let lastCodes = new Map<number, string>();
-setInterval(() => hub.flushCounts(nc, lastCodes), 1000);
+const countTimer = setInterval(() => hub.flushCounts(nc, lastCodes), 1000);
 const ingest = await startIngest(nc, sql, (states, codes, oldestCount, powers, feeders, reasons, counts) => {
   lastCodes = codes;
   if (counts.length) hub.addCounts(counts);
@@ -42,6 +42,7 @@ console.log(`reporting service on :${port}`);
 const shutdown = async () => {
   console.log("shutting down");
   rollup.stop();
+  clearInterval(countTimer);   // it publishes, and the connection is about to close
   await ingest.stop();
   await nc.drain();
   server.stop();

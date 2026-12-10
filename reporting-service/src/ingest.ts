@@ -11,29 +11,39 @@ import { stats } from "./stats";
 
 const MAX_BATCH = 1000;
 const LINGER_MS = 5;   // wait this long for more messages before writing a batch
+// Parallel writer lanes. A message goes to the lane of its machine (or feeder), so one
+// machine's events are still written in order; each lane is one connection, one PostgreSQL
+// backend, one core.
+export const WRITERS = Math.max(1, Number(process.env.WRITERS ?? 4));
+const laneOf = (subject: string) => {
+  const key = subject.split(".")[5] ?? subject;   // oee.v1.{site}.{area}.{line}.{machine}.{kind}
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) | 0;
+  return (h >>> 0) % WRITERS;
+};
 
 export async function startIngest(nc: NatsConnection, sql: Sql,
                                   onCommitted: (s: InsertedState[], codes: Map<number, string>, oldestCount: number | null,
                                                 p: InsertedPower[], feeders: Map<number, string>, r: InsertedReason[], c: InsertedCount[]) => void) {
   const jsm = await jetstreamManager(nc);
   const js = jetstream(nc);
-  await jsm.consumers.add(STREAMS.ingest.name, {
+  const cfg = {
     durable_name: INGEST_DURABLE,
     ack_policy: AckPolicy.Explicit,
     deliver_policy: DeliverPolicy.All,
     ack_wait: 30e9,
-    max_ack_pending: 20_000,
+    max_ack_pending: Math.max(20_000, MAX_BATCH * WRITERS * 4),
     max_deliver: -1,
-  });
+  };
+  // add() refuses a changed config (e.g. a different writer count): update the durable then.
+  try { await jsm.consumers.add(STREAMS.ingest.name, cfg); }
+  catch { await jsm.consumers.update(STREAMS.ingest.name, INGEST_DURABLE, cfg); }
   const consumer = await js.consumers.get(STREAMS.ingest.name, INGEST_DURABLE);
 
   let lookups: Lookups = await loadLookups(sql);
   const codeById = () => new Map([...lookups.machine].map(([c, id]) => [id, c]));
   const feederById = () => new Map([...lookups.feeder].map(([c, id]) => [id, c]));
   let codes = codeById();
-
-  let buf: JsMsg[] = [];
-  let timer: ReturnType<typeof setTimeout> | null = null;
 
   const deadLetter = async (m: JsMsg, reason: string, detail: string) => {
     const h = headers();
@@ -91,29 +101,32 @@ export async function startIngest(nc: NatsConnection, sql: Sql,
     }
   };
 
-  // Single-flight: while one batch is being written, the next one keeps filling, so under
-  // load batches grow towards MAX_BATCH instead of queueing many small ones.
-  let running: Promise<void> | null = null;
-  const pump = () => {
-    if (timer) { clearTimeout(timer); timer = null; }
-    if (running) return;
-    running = (async () => {
-      while (buf.length) await flush(buf.splice(0, MAX_BATCH)).catch((e) => console.error(e));
-      running = null;
+  // Single-flight per lane: while one batch is being written, the next one keeps filling, so
+  // under load batches grow towards MAX_BATCH instead of queueing many small ones.
+  const lanes = Array.from({ length: WRITERS }, () => ({
+    buf: [] as JsMsg[], timer: null as ReturnType<typeof setTimeout> | null, running: null as Promise<void> | null,
+  }));
+  const pump = (l: (typeof lanes)[number]) => {
+    if (l.timer) { clearTimeout(l.timer); l.timer = null; }
+    if (l.running) return;
+    l.running = (async () => {
+      while (l.buf.length) await flush(l.buf.splice(0, MAX_BATCH)).catch((e) => console.error(e));
+      l.running = null;
     })();
   };
 
   const sub = await consumer.consume({
-    max_messages: MAX_BATCH * 4,
+    max_messages: MAX_BATCH * Math.max(4, WRITERS * 2),
     callback: (m) => {
       stats.received++;
-      buf.push(m);
-      if (buf.length >= MAX_BATCH) pump();
-      else if (!timer && !running) timer = setTimeout(pump, LINGER_MS);
+      const l = lanes[laneOf(m.subject)];
+      l.buf.push(m);
+      if (l.buf.length >= MAX_BATCH) pump(l);
+      else if (!l.timer && !l.running) l.timer = setTimeout(() => pump(l), LINGER_MS);
     },
   });
   return {
-    stop: async () => { await sub.close(); await running; },
+    stop: async () => { await sub.close(); await Promise.all(lanes.map((l) => l.running)); },
     reloadLookups: async () => { lookups = await loadLookups(sql); codes = codeById(); },
   };
 }
