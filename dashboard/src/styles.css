@@ -147,6 +147,7 @@ input[type="radio"] { accent-color: var(--text); width: 16px; height: 16px; marg
 }
 .kselect-item:not(:has(.swatch)) { grid-template-columns: 1fr auto auto; }
 .kselect-item[data-highlighted] { background: #313a41; }
+.kselect-item[data-highlighted] .kselect-hint { color: var(--text-2); }
 .kselect-item[data-disabled] { color: var(--text-3); cursor: default; }
 .kselect-hint { color: var(--text-3); font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 16rem; }
 .kselect-check { color: var(--text); display: inline-flex; }

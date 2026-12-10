@@ -8,7 +8,8 @@ const i = process.argv.indexOf("--runs");
 const RUNS = i > 0 ? Number(process.argv[i + 1]) : 7;
 const sql = connect(undefined, 2);
 
-const [{ lo, hi }] = await sql`select min(ts) lo, max(ts) hi from lamp_event`;
+// The backfilled history (ignores the hand-check shift and throughput bursts, which are dated 2025).
+const [{ lo, hi }] = await sql`select min(ts) lo, max(ts) hi from lamp_event where ts > now() - interval '400 days'`;
 const end = new Date(Math.floor(Date.now() / 36e5) * 36e5);
 const ago = (days: number) => new Date(end.getTime() - days * 864e5).toISOString();
 const E = end.toISOString();
@@ -57,8 +58,8 @@ function maxDiff(a: any[], b: any[]) {
 }
 
 const counts = await sql`
-  select (select count(*) from lamp_event) lamp, (select count(*) from part_count) counts,
-         (select count(*) from lamp_hourly) hourly, (select count(*) from machine) machines,
+  select (select count(*) from lamp_event where ts >= ${lo}::timestamptz) lamp, (select count(*) from part_count where ts >= ${lo}::timestamptz) counts,
+         (select count(*) from lamp_hourly where hour >= ${lo}::timestamptz) hourly, (select count(*) from machine) machines,
          pg_size_pretty(hypertable_size('lamp_event')) lamp_size, pg_size_pretty(hypertable_size('part_count')) count_size,
          pg_size_pretty(hypertable_size('lamp_hourly')) hourly_size,
          (select extversion from pg_extension where extname = 'timescaledb') ts_version, version() pg`;

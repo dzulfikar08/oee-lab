@@ -14,6 +14,14 @@ const sql = connect(undefined, 4);
 await migrate(sql);
 const l = await loadLookups(sql);
 const FLUSH = 250_000;
+
+// History arrives machine by machine, so every flush touches every chunk. If the compression
+// policy compresses a chunk mid-import, later inserts into it are several times slower.
+// Pause the policies; the import compresses at the end.
+const jobs = await sql`select job_id from timescaledb_information.jobs where proc_name = 'policy_compression'`;
+for (const j of jobs) await sql`select alter_job(${j.job_id}::int, scheduled => false)`;
+const resume = async () => { for (const j of jobs) await sql`select alter_job(${j.job_id}::int, scheduled => true)`; };
+process.on("SIGINT", async () => { await resume(); process.exit(130); });
 const t0 = performance.now();
 
 let lamp: string[] = [];
@@ -97,4 +105,5 @@ if (lines - rejected > 0) {
   const t4 = performance.now();
   console.error(`lamp rollup ${((t2 - t1) / 1000).toFixed(1)} s, count aggregate ${((t3 - t2) / 1000).toFixed(1)} s, compressed ${n} chunks in ${((t4 - t3) / 1000).toFixed(1)} s`);
 }
+await resume();
 await sql.end();

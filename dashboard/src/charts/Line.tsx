@@ -56,7 +56,8 @@ export function LineChart(props: { points: Point[]; height?: number; title: stri
           <For each={props.points}>
             {(p, i) => (
               <Show when={i() % labelEvery() === 0 && !props.compact}>
-                <text class="axis" x={x(i())} y={h() - 8} text-anchor="middle">{p.label}</text>
+                <text class="axis" x={x(i())} y={h() - 8}
+                      text-anchor={x(i()) < pad().l + 60 ? "start" : x(i()) > width() - pad().r - 60 ? "end" : "middle"}>{p.label}</text>
               </Show>
             )}
           </For>

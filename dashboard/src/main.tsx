@@ -54,7 +54,7 @@ function App() {
           <span class={`conn-dot conn-${status()}`} aria-hidden="true" />
           <span>
             {status() === "live" ? "Live" : status() === "connecting" ? "Connecting" : "Disconnected"}
-            <Show when={status() === "live" && latency()}>
+            <Show when={status() === "live" && latency() && latency()!.n >= 20 ? latency() : null}>
               {(l) => <>, machine to screen {l().p50} ms median</>}
             </Show>
           </span>

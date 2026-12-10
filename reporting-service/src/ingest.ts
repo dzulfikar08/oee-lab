@@ -32,7 +32,6 @@ export async function startIngest(nc: NatsConnection, sql: Sql,
 
   let buf: JsMsg[] = [];
   let timer: ReturnType<typeof setTimeout> | null = null;
-  let chain = Promise.resolve();
 
   const deadLetter = async (m: JsMsg, reason: string, detail: string) => {
     const h = headers();
@@ -68,7 +67,8 @@ export async function startIngest(nc: NatsConnection, sql: Sql,
       const r = await writeBatch(sql, lookups, states, counts);
       for (const m of keep) m.ack();
       const now = Date.now();
-      for (const s of states) stats.edgeToCommitMs.push(now - Date.parse(s.ts));
+      // Live messages only: history and test bursts carry old timestamps.
+      for (const s of states) { const d = now - Date.parse(s.ts); if (d < 60_000) stats.edgeToCommitMs.push(d); }
       stats.states += r.states.length;
       stats.counts += r.counts;
       stats.duplicates += r.stateDuplicates + r.countDuplicates;
@@ -82,28 +82,29 @@ export async function startIngest(nc: NatsConnection, sql: Sql,
     }
   };
 
-  const schedule = () => {
-    timer = null;
-    const batch = buf;
-    buf = [];
-    if (batch.length) chain = chain.then(() => flush(batch)).catch((e) => console.error(e));
+  // Single-flight: while one batch is being written, the next one keeps filling, so under
+  // load batches grow towards MAX_BATCH instead of queueing many small ones.
+  let running: Promise<void> | null = null;
+  const pump = () => {
+    if (timer) { clearTimeout(timer); timer = null; }
+    if (running) return;
+    running = (async () => {
+      while (buf.length) await flush(buf.splice(0, MAX_BATCH)).catch((e) => console.error(e));
+      running = null;
+    })();
   };
 
   const sub = await consumer.consume({
-    max_messages: MAX_BATCH * 2,
+    max_messages: MAX_BATCH * 4,
     callback: (m) => {
       stats.received++;
       buf.push(m);
-      if (buf.length >= MAX_BATCH) {
-        if (timer) clearTimeout(timer);
-        schedule();
-      } else if (!timer) {
-        timer = setTimeout(schedule, LINGER_MS);
-      }
+      if (buf.length >= MAX_BATCH) pump();
+      else if (!timer && !running) timer = setTimeout(pump, LINGER_MS);
     },
   });
   return {
-    stop: async () => { await sub.close(); await chain; },
+    stop: async () => { await sub.close(); await running; },
     reloadLookups: async () => { lookups = await loadLookups(sql); codes = codeById(); },
   };
 }

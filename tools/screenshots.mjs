@@ -1,0 +1,67 @@
+// Takes the README screenshots at 2x from the running stack.
+//   node tools/screenshots.mjs [outDir=docs/screenshots]
+// Needs Playwright (npx playwright install chromium). Adds one definition (white lamp = no order,
+// backdated a week) to show the before/after on the definitions screen.
+import { chromium } from "playwright";
+
+const OUT = process.argv[2] ?? "docs/screenshots";
+const SKIP_DEFS = process.argv.includes("--skip-definitions");
+const DASH = process.env.DASH ?? "http://localhost:8080";
+const browser = await chromium.launch();
+const errors = [];
+const page = async (w, h) => {
+  const p = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 2 });
+  p.on("pageerror", (e) => errors.push(String(e)));
+  p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  return p;
+};
+const shot = (p, name, opts = {}) => p.screenshot({ path: `${OUT}/${name}.png`, ...opts });
+
+// 1. Live floor board
+let p = await page(1920, 1080);
+await p.goto(`${DASH}/#/floor`);
+await p.waitForSelector(".tile[data-color]");
+await p.waitForTimeout(4000);
+await shot(p, "floor");
+
+// 2. Side by side: see tools/side-by-side.mjs (iframes render wrongly at 2x in headless Chromium)
+
+// 3. OEE report by shift, and by day
+await p.goto(`${DASH}/#/oee`);
+await p.waitForSelector(".report-hero");
+await p.waitForTimeout(3000);
+await shot(p, "oee-shift");
+await p.getByRole("radio", { name: "Day" }).click();
+await p.waitForTimeout(3000);
+await shot(p, "oee-day");
+
+// 4. Losses: Pareto and line timeline
+await p.goto(`${DASH}/#/losses`);
+await p.waitForSelector(".bars");
+await p.waitForTimeout(3500);
+await shot(p, "losses");
+
+// 5. Definitions before and after a backdated change
+if (!SKIP_DEFS) {
+await p.goto(`${DASH}/#/definitions`);
+await p.waitForSelector(".defs-current");
+await p.waitForTimeout(3000);
+await shot(p, "definitions-before");
+await p.getByText("An earlier hour").click();
+await p.locator("input[type=text]").fill("White lamp means no order; no order is planned time (decided in the weekly OEE review)");
+await p.getByRole("button", { name: "Add definition" }).click();
+await p.waitForSelector(".ok");
+await p.waitForTimeout(3500);
+await shot(p, "definitions-after");
+}
+
+// 6. Laptop width
+const l = await page(1366, 768);
+await l.goto(`${DASH}/#/oee`);
+await l.waitForSelector(".report-hero");
+await l.waitForTimeout(3000);
+await shot(l, "laptop-oee");
+
+await browser.close();
+if (errors.length) { console.error("console errors:\n" + errors.join("\n")); process.exit(1); }
+console.log(`saved to ${OUT}`);

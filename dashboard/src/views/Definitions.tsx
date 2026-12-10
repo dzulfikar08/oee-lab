@@ -9,6 +9,7 @@ import { Select } from "../ui/Select";
 import { HourPicker } from "../ui/HourPicker";
 
 const HOUR = 36e5;
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const thisHour = () => new Date(Math.floor(Date.now() / HOUR) * HOUR).toISOString();
 
 // Plant time is Singapore (UTC+8, no daylight saving): shift an instant to read its local fields.
@@ -176,7 +177,7 @@ export default function Definitions() {
                   <span class="h-version">v{h.version}</span>
                   <span class="h-what">
                     {h.what === "colour"
-                      ? `${labels().color.get((h as any).color_id)?.code.toLowerCase()} lamp means ${labels().state.get((h as any).state_id)?.name}`
+                      ? `${cap(labels().color.get((h as any).color_id)?.code.toLowerCase() ?? "")} lamp means ${labels().state.get((h as any).state_id)?.name.toLowerCase()}`
                       : `${labels().state.get(h.state_id)?.name} ${CLASS_PHRASE[(h as any).time_class as TimeClass]}`}
                   </span>
                   <span class="h-from">valid from {whenStr(h.valid_from)}</span>
