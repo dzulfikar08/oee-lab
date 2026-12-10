@@ -1,0 +1,133 @@
+// Live floor board. Every lamp change is pushed; the clock only re-renders "time in state".
+import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import { createQuery } from "@tanstack/solid-query";
+import { api, type Machine } from "../api";
+import { Lamp, Swatch } from "../Lamp";
+import { useLabels, useLive, useMeta, useNow, pct, dur, SHIFT_NAME, time } from "../lib";
+
+export default function Floor() {
+  const meta = useMeta();
+  const live = useLive();
+  const labels = useLabels();
+  const cal = useNow();
+  const [now, setNow] = createSignal(Date.now());
+  const tick = setInterval(() => setNow(Date.now()), 1000);
+  onCleanup(() => clearInterval(tick));
+
+  // Current shift, per machine and for the plant. Refetched when the server says the rollup moved.
+  const shiftQ = (by: "plant" | "machine") =>
+    createQuery(() => ({
+      queryKey: ["report", "floor", by, cal.data?.shift_start],
+      enabled: !!cal.data,
+      queryFn: () => api.report({ grain: "shift", from: cal.data!.shift_start, to: new Date(Date.parse(cal.data!.shift_start) + 8 * 36e5).toISOString(), by }),
+    }));
+  const plant = shiftQ("plant");
+  const perMachine = shiftQ("machine");
+  const oeeByMachine = createMemo(() => new Map(perMachine.data?.rows.map((r) => [r.machine_id!, r.oee]) ?? []));
+
+  const lines = createMemo(() => {
+    const g = new Map<string, { area: string; line: string; machines: Machine[] }>();
+    for (const m of meta.data?.machines ?? []) {
+      const k = `${m.area}/${m.line}`;
+      if (!g.has(k)) g.set(k, { area: m.area, line: m.line, machines: [] });
+      g.get(k)!.machines.push(m);
+    }
+    return [...g.values()];
+  });
+
+  // How many machines are in each state right now, by the definitions valid now.
+  const census = createMemo(() => {
+    const l = labels();
+    const counts = new Map<number, number>();
+    for (const s of Object.values(live.data ?? {})) counts.set(s.color_id, (counts.get(s.color_id) ?? 0) + 1);
+    return (meta.data?.colors ?? []).map((c) => ({ c, state: l.stateOfColor(c.id), n: counts.get(c.id) ?? 0 }));
+  });
+
+  const p = () => plant.data?.rows[0];
+
+  return (
+    <Show when={meta.data && labels().ready} fallback={<Status q={[meta, live]} what="the floor" />}>
+      <section class="floor">
+        <header class="floor-head">
+          <div class="shift-kpi">
+            <div class="kpi-caption">
+              {SHIFT_NAME[cal.data?.shift_no ?? 0]} shift since {cal.data ? time(cal.data.shift_start) : ""}, plant OEE
+            </div>
+            <div class="kpi-hero">{pct(p()?.oee)}</div>
+            <dl class="apq">
+              <div><dt>Availability</dt><dd>{pct(p()?.availability)}</dd></div>
+              <div><dt>Performance</dt><dd>{pct(p()?.performance)}</dd></div>
+              <div><dt>Quality</dt><dd>{pct(p()?.quality)}</dd></div>
+            </dl>
+          </div>
+          <ul class="census" aria-label="Machines per state right now">
+            <For each={census()}>
+              {(x) => (
+                <li>
+                  <Swatch hex={x.c.hex} code={x.c.code} />
+                  <span class="census-n">{x.n}</span>
+                  <span class="census-label">{x.state?.name ?? x.c.code}</span>
+                </li>
+              )}
+            </For>
+          </ul>
+        </header>
+
+        <Show when={Object.keys(live.data ?? {}).length === 0}>
+          <p class="empty">No machine has reported yet. Start the machine app (docker compose up machines) and lamps appear here as they change.</p>
+        </Show>
+
+        <div class="lines">
+          <For each={lines()}>
+            {(ln) => (
+              <div class="line-row">
+                <a class="line-name" href={`#/losses?line=${ln.machines[0].line_id}`} title="Open this line's timeline">
+                  <span class="line-area">{areaName(ln.area)}</span>
+                  <span>Line {ln.line.split("-l")[1]}</span>
+                </a>
+                <div class="tiles">
+                  <For each={ln.machines}>
+                    {(m) => {
+                      const s = () => live.data?.[m.id];
+                      const c = () => (s() ? labels().color.get(s()!.color_id) : undefined);
+                      const st = () => (s() ? labels().stateOfColor(s()!.color_id) : undefined);
+                      const oee = () => oeeByMachine().get(m.id);
+                      return (
+                        <div class="tile" data-code={m.code} data-color={c()?.code} data-seq={s()?.seq} classList={{ alert: c()?.code === "RED", stale: !s() }} title={`${m.name}: ${st()?.name ?? "no data"}`}>
+                          <Lamp code={c()?.code} hex={c()?.hex} />
+                          <div class="tile-body">
+                            <div class="tile-code">{m.code}</div>
+                            <div class="tile-state">{st()?.name ?? "No data"}</div>
+                            <div class="tile-meta">
+                              <span>{s() ? dur((now() - Date.parse(s()!.ts)) / 1000) : ""}</span>
+                              <span class="tile-oee">{oee() === undefined ? "" : pct(oee())}</span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    }}
+                  </For>
+                </div>
+              </div>
+            )}
+          </For>
+        </div>
+      </section>
+    </Show>
+  );
+}
+
+const AREAS: Record<string, string> = { moulding: "Moulding", smt: "SMT", assembly: "Assembly", test: "Test", packing: "Packing" };
+export const areaName = (a: string) => AREAS[a] ?? a;
+
+export function Status(props: { q: { isLoading: boolean; isError: boolean; error: Error | null; refetch: () => unknown }[]; what: string }) {
+  const err = () => props.q.find((q) => q.isError);
+  return (
+    <Show when={err()} fallback={<p class="loading">Loading {props.what}…</p>}>
+      <div class="error" role="alert">
+        <p>Could not load {props.what}: {err()!.error?.message}</p>
+        <button type="button" onClick={() => props.q.forEach((q) => q.refetch())}>Try again</button>
+      </div>
+    </Show>
+  );
+}

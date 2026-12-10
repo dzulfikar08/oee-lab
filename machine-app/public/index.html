@@ -1,1 +1,144 @@
-<!doctype html><title>machines</title><p>placeholder</p>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Edge panel, plant sg01</title>
+<style>
+  /* The machine team's own panel: what the machines are showing, straight from the simulator process.
+     Light, like a panel PC on the line, and deliberately plain. */
+  :root { --bg: #e8ebed; --panel: #fff; --rule: #cdd3d7; --text: #1b2226; --text-2: #4d5a62; font: 14px/1.4 system-ui, sans-serif; color: var(--text); background: var(--bg); }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  header { display: flex; align-items: baseline; gap: 1.5rem; padding: .7rem 1.25rem; background: #27323a; color: #f1f4f5; flex-wrap: wrap; }
+  header h1 { font-size: 1rem; margin: 0; font-weight: 600; }
+  header .meta { color: #b9c4ca; font-variant-numeric: tabular-nums; }
+  main { display: grid; grid-template-columns: 1fr 22rem; gap: 1.25rem; padding: 1rem 1.25rem; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .line { display: grid; grid-template-columns: 5rem 1fr; gap: .5rem; align-items: center; padding: 3px 0; border-bottom: 1px solid var(--rule); }
+  .line-name { font-weight: 600; font-size: .85rem; color: var(--text-2); }
+  .ms { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 3px; }
+  .m { display: flex; align-items: center; gap: .35rem; padding: .25rem .35rem; background: var(--panel); border: 1px solid var(--rule); border-radius: 3px; cursor: pointer; font: inherit; font-size: .8rem; text-align: left; min-height: 32px; color: inherit; }
+  .m[aria-pressed="true"] { outline: 2px solid #27323a; }
+  .m:focus-visible { outline: 3px solid #1d6fe0; outline-offset: 1px; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; flex: none; border: 1px solid #0003; }
+  .code { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  aside { display: flex; flex-direction: column; gap: 1rem; }
+  section.card { background: var(--panel); border: 1px solid var(--rule); border-radius: 4px; padding: 1rem; }
+  h2 { font-size: .95rem; margin: 0 0 .6rem; }
+  .big { display: flex; align-items: center; gap: .75rem; margin-bottom: .75rem; }
+  .big .dot { width: 36px; height: 36px; }
+  .buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; }
+  .buttons button, .plain { min-height: 44px; border: 1px solid var(--rule); background: #f6f7f8; border-radius: 4px; font: inherit; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: .4rem; color: inherit; }
+  .buttons button:focus-visible, .plain:focus-visible { outline: 3px solid #1d6fe0; }
+  .hint { color: var(--text-2); font-size: .85rem; margin: .5rem 0 0; }
+  pre { font-size: .75rem; background: #f3f5f6; padding: .6rem; border-radius: 3px; overflow-x: auto; margin: 0; white-space: pre-wrap; word-break: break-all; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: .2rem 1rem; margin: 0; font-variant-numeric: tabular-nums; }
+  dt { color: var(--text-2); }
+  dd { margin: 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Edge panel, plant sg01</h1>
+  <span class="meta" id="conn">connecting…</span>
+  <span class="meta" id="clock"></span>
+</header>
+<main>
+  <div id="lines" aria-label="Machines by line"></div>
+  <aside>
+    <section class="card" aria-live="polite">
+      <h2>Selected machine</h2>
+      <div class="big"><span class="dot" id="sel-dot"></span><div><div id="sel-code" class="code">Pick a machine</div><div id="sel-since" class="hint"></div></div></div>
+      <div class="buttons" id="force" aria-label="Set the lamp"></div>
+      <p class="hint">Sets the lamp now, as an operator would. The machine publishes the change over MQTT.</p>
+    </section>
+    <section class="card">
+      <h2>Last message published</h2>
+      <pre id="last">nothing yet</pre>
+    </section>
+    <section class="card">
+      <h2>Publisher</h2>
+      <dl id="stats"></dl>
+      <p><button class="plain" type="button" id="bad">Publish a malformed message</button></p>
+      <p class="hint">Breaks the contract on purpose (colour PURPLE). The ingest should move it to the dead-letter stream.</p>
+    </section>
+  </aside>
+</main>
+<script>
+const HEX = { GREEN: "#34c46b", YELLOW: "#f2c230", RED: "#e5484d", BLUE: "#3d8bfd", WHITE: "#f4f5f6", OFF: "#59626b" };
+const machines = new Map();
+const tiles = new Map();
+let selected = null;
+
+function render(list) {
+  const root = document.getElementById("lines");
+  root.textContent = "";
+  const byLine = new Map();
+  for (const m of list) (byLine.get(m.line) ?? byLine.set(m.line, []).get(m.line)).push(m);
+  for (const [line, ms] of [...byLine].sort()) {
+    const row = document.createElement("div"); row.className = "line";
+    const name = document.createElement("div"); name.className = "line-name"; name.textContent = line;
+    const grid = document.createElement("div"); grid.className = "ms";
+    for (const m of ms.sort((a, b) => a.machine.localeCompare(b.machine))) {
+      const b = document.createElement("button"); b.type = "button"; b.className = "m"; b.setAttribute("aria-pressed", "false");
+      b.innerHTML = `<span class="dot"></span><span class="code"></span>`;
+      b.querySelector(".code").textContent = m.machine;
+      b.onclick = () => select(m.machine);
+      grid.append(b); tiles.set(m.machine, b);
+      paint(m);
+    }
+    row.append(name, grid); root.append(row);
+  }
+}
+function paint(m) {
+  machines.set(m.machine, m);
+  const t = tiles.get(m.machine);
+  if (t) { t.querySelector(".dot").style.background = HEX[m.color]; t.title = `${m.machine}: ${m.color.toLowerCase()} lamp`; }
+  if (selected === m.machine) showSelected();
+}
+function select(code) {
+  if (selected) tiles.get(selected)?.setAttribute("aria-pressed", "false");
+  selected = code; tiles.get(code)?.setAttribute("aria-pressed", "true");
+  showSelected();
+}
+function showSelected() {
+  const m = machines.get(selected); if (!m) return;
+  document.getElementById("sel-dot").style.background = HEX[m.color];
+  document.getElementById("sel-code").textContent = `${m.machine}, ${m.color.toLowerCase()} lamp, ${m.product ?? ""}`;
+  document.getElementById("sel-since").textContent = `since ${new Date(m.since ?? m.ts).toLocaleTimeString("en-GB")}`;
+}
+const force = document.getElementById("force");
+for (const c of Object.keys(HEX)) {
+  const b = document.createElement("button"); b.type = "button";
+  b.innerHTML = `<span class="dot" style="background:${HEX[c]}"></span>${c.charAt(0) + c.slice(1).toLowerCase()}`;
+  b.onclick = async () => {
+    if (!selected) return;
+    await fetch("/api/force", { method: "POST", body: JSON.stringify({ machine: selected, color: c }) });
+  };
+  force.append(b);
+}
+document.getElementById("bad").onclick = () => fetch("/api/malformed", { method: "POST" });
+
+function stats(s) {
+  document.getElementById("stats").innerHTML =
+    `<dt>Broker</dt><dd>${s.broker}</dd><dt>Machines</dt><dd>${s.machines}</dd><dt>State messages</dt><dd>${s.state}</dd>` +
+    `<dt>Count messages</dt><dd>${s.count}</dd><dt>Resent (retries)</dt><dd>${s.duplicates}</dd><dt>Malformed</dt><dd>${s.malformed}</dd>`;
+}
+
+(async () => {
+  render(await (await fetch("/api/machines")).json());
+  const es = new EventSource("/api/events");
+  es.onopen = () => (document.getElementById("conn").textContent = "simulator running");
+  es.onerror = () => (document.getElementById("conn").textContent = "simulator not reachable");
+  es.addEventListener("state", (e) => {
+    const d = JSON.parse(e.data);
+    paint({ ...machines.get(d.machine), ...d, since: d.ts });
+    document.getElementById("last").textContent = `${d.topic}\n${JSON.stringify(d.payload, null, 1)}`;
+  });
+  es.addEventListener("stats", (e) => stats(JSON.parse(e.data)));
+  setInterval(() => (document.getElementById("clock").textContent = new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Singapore" }) + " SGT"), 1000);
+})();
+</script>
+</body>
+</html>

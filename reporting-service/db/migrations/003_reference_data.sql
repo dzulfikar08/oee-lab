@@ -4,7 +4,7 @@ insert into lamp_color (id, code, hex) values
   (3, 'RED',    '#e5484d'),
   (4, 'BLUE',   '#3d8bfd'),
   (5, 'WHITE',  '#e6e8eb'),
-  (6, 'OFF',    '#30353c');
+  (6, 'OFF',    '#5b646c');
 
 insert into machine_state (id, code, name) values
   (1, 'RUNNING',       'Running'),

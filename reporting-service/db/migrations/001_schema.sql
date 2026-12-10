@@ -112,12 +112,15 @@ create trigger state_oee_rule_append_only before update or delete on state_oee_r
 
 -- ============================================================ raw events (TimescaleDB)
 -- One row per lamp change. Key (machine_id, ts, seq) makes ingestion idempotent.
+-- No foreign keys on the raw hypertables: the ingest resolves every code against
+-- master data before writing, and FK checks cost 3x insert throughput (measured,
+-- see the README). Master data rows are never deleted.
 create table lamp_event (
-  machine_id   smallint not null references machine,
+  machine_id   smallint not null,
   ts           timestamptz not null,
   seq          bigint not null,
-  color_id     smallint not null references lamp_color,
-  product_id   smallint references product,
+  color_id     smallint not null,
+  product_id   smallint,
   received_at  timestamptz not null default now(),
   primary key (machine_id, ts, seq)
 );
@@ -132,10 +135,10 @@ select add_compression_policy('lamp_event', interval '14 days');
 -- Part counts: parts made in the window [ts, ts + window_s). Edges align windows to
 -- the wall clock so a window never crosses an hour.
 create table part_count (
-  machine_id   smallint not null references machine,
+  machine_id   smallint not null,
   ts           timestamptz not null,
   seq          bigint not null,
-  product_id   smallint not null references product,
+  product_id   smallint not null,
   window_s     int not null check (window_s between 1 and 3600),
   good         int not null check (good >= 0),
   reject       int not null check (reject >= 0),

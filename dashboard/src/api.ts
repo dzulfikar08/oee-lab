@@ -1,0 +1,68 @@
+// Typed access to the reporting API. Server state lives in TanStack Query.
+export type Machine = { id: number; code: string; name: string; line_id: number; line: string; area: string };
+export type Color = { id: number; code: string; hex: string };
+export type State = { id: number; code: string; name: string };
+export type Meta = {
+  plant: { code: string; timezone: string; day_start: string; shift_hours: number };
+  machines: Machine[]; colors: Color[]; states: State[]; products: { id: number; code: string; name: string }[];
+};
+export type LiveState = {
+  machine_id: number; machine: string; color_id: number; product_id: number | null;
+  ts: string; seq: number; committed_at: string;
+};
+export type TimeClass = "running" | "unplanned_stop" | "planned_stop";
+export type ReportRow = {
+  bucket: string; machine_id: number | null;
+  run_s: number; unplanned_s: number; planned_stop_s: number; ideal_s: number; good: number; reject: number;
+  availability: number | null; performance: number | null; quality: number | null; oee: number | null;
+};
+export type Report = { grain: Grain; from: string; to: string; by: string; version: number; ms: number; rows: ReportRow[] };
+export type Grain = "hour" | "shift" | "day" | "week" | "all";
+export type Losses = {
+  byState: { state_id: number; time_class: TimeClass; seconds: number; entries: number }[];
+  byMachine: { machine_id: number; seconds: number }[];
+};
+export type Timeline = {
+  from: string; to: string; machines: number[];
+  rows: { machine_id: number; s: string; e: string; color_id: number; state_id: number | null; time_class: TimeClass | null }[];
+};
+export type DefinitionRow = { version: number; valid_from: string; recorded_at: string; recorded_by: string; reason: string };
+export type Definitions = {
+  version: number;
+  colorMap: (DefinitionRow & { color_id: number; state_id: number })[];
+  stateRules: (DefinitionRow & { state_id: number; time_class: TimeClass })[];
+  current: { color_id: number; state_id: number; time_class: TimeClass }[];
+};
+export type CalendarNow = { hour: string; production_date: string; shift_no: number; shift_start: string; day_start: string; week_start: string; now: string };
+
+export class ApiError extends Error {}
+
+async function req<T>(path: string, init?: RequestInit): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(path, init);
+  } catch {
+    throw new ApiError("The reporting service is not reachable.");
+  }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(body.error ?? `Request failed (${res.status})`);
+  return body as T;
+}
+
+const qs = (p: Record<string, string | number | null | undefined>) =>
+  new URLSearchParams(Object.entries(p).filter(([, v]) => v !== null && v !== undefined && v !== "").map(([k, v]) => [k, String(v)])).toString();
+
+export const api = {
+  meta: () => req<Meta>("/api/meta"),
+  now: () => req<CalendarNow>("/api/calendar/now"),
+  live: () => req<{ states: LiveState[] }>("/api/live"),
+  report: (p: { grain: Grain; from: string; to: string; by?: "plant" | "machine"; machine?: number | null; version?: number | null }) =>
+    req<Report>(`/api/report?${qs(p)}`),
+  losses: (p: { from: string; to: string; machine?: number | null; version?: number | null }) => req<Losses>(`/api/losses?${qs(p)}`),
+  timeline: (p: { from: string; to: string; line: number; version?: number | null }) => req<Timeline>(`/api/timeline?${qs(p)}`),
+  definitions: () => req<Definitions>("/api/definitions"),
+  addColorMap: (b: { color_id: number; state_id: number; valid_from: string; reason: string; recorded_by?: string }) =>
+    req("/api/definitions/color-map", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }),
+  addStateRule: (b: { state_id: number; time_class: TimeClass; valid_from: string; reason: string; recorded_by?: string }) =>
+    req("/api/definitions/state-rule", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }),
+};

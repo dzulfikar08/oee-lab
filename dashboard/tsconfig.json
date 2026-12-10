@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "module": "esnext", "moduleResolution": "bundler",
+    "jsx": "preserve", "jsxImportSource": "solid-js",
+    "strict": true, "skipLibCheck": true, "noEmit": true, "types": ["vite/client"]
+  },
+  "include": ["src"]
+}

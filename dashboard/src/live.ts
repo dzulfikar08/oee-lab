@@ -1,0 +1,65 @@
+// The live connection. The server pushes; nothing here polls.
+//   snapshot / state  -> written straight into the ['live'] query cache
+//   rollup            -> report queries are marked stale and refetch if on screen
+//   definitions       -> definitions and every report refetch
+import { createSignal } from "solid-js";
+import type { QueryClient } from "@tanstack/solid-query";
+import type { LiveState } from "./api";
+
+export type LiveMap = Record<number, LiveState>;
+
+const [status, setStatus] = createSignal<"connecting" | "live" | "down">("connecting");
+const [latency, setLatency] = createSignal<{ p50: number; p95: number; n: number } | null>(null);
+export { status, latency };
+
+// Machine timestamp -> this browser received it. Same host clock in the lab, so the difference is real.
+const samples: number[] = [];
+declare global { interface Window { __oeeLatency: number[] } }
+window.__oeeLatency = samples;
+
+function record(ms: number) {
+  samples.push(ms);
+  if (samples.length > 500) samples.shift();
+  const s = [...samples].sort((a, b) => a - b);
+  setLatency({ p50: s[Math.floor(s.length / 2)], p95: s[Math.min(s.length - 1, Math.floor(s.length * 0.95))], n: s.length });
+}
+
+export function connectLive(qc: QueryClient) {
+  let es: EventSource | null = null;
+  let lastRollupInvalidate = 0;
+
+  const open = () => {
+    es = new EventSource("/api/stream");
+    es.onopen = () => setStatus("live");
+    es.onerror = () => setStatus(es?.readyState === EventSource.CLOSED ? "down" : "connecting");
+    es.addEventListener("snapshot", (e) => {
+      const list = JSON.parse((e as MessageEvent).data) as LiveState[];
+      const map: LiveMap = {};
+      for (const s of list) map[s.machine_id] = s;
+      qc.setQueryData(["live"], map);
+      setStatus("live");
+    });
+    es.addEventListener("state", (e) => {
+      const s = JSON.parse((e as MessageEvent).data) as LiveState;
+      record(Date.now() - Date.parse(s.ts));
+      qc.setQueryData<LiveMap>(["live"], (old) => ({ ...(old ?? {}), [s.machine_id]: s }));
+    });
+    es.addEventListener("rollup", () => {
+      // Rollups land every few seconds under load; reports at most every 15 s is plenty.
+      const now = Date.now();
+      if (now - lastRollupInvalidate < 15_000) return;
+      lastRollupInvalidate = now;
+      qc.invalidateQueries({ queryKey: ["report"] });
+      qc.invalidateQueries({ queryKey: ["losses"] });
+      qc.invalidateQueries({ queryKey: ["timeline"] });
+    });
+    es.addEventListener("definitions", () => {
+      qc.invalidateQueries({ queryKey: ["definitions"] });
+      qc.invalidateQueries({ queryKey: ["report"] });
+      qc.invalidateQueries({ queryKey: ["losses"] });
+      qc.invalidateQueries({ queryKey: ["timeline"] });
+    });
+  };
+  open();
+  return () => es?.close();
+}

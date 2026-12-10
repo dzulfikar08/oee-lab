@@ -32,7 +32,7 @@ services:
 
   # Team "platform/reporting": consumes JetStream, owns the database and the OEE API.
   reporting:
-    build: ./reporting-service
+    build: { context: ., dockerfile: reporting-service/Dockerfile }
     environment:
       DATABASE_URL: postgres://oee:${POSTGRES_PASSWORD:-oee}@db:5432/oee
       NATS_URL: nats://nats:4222
@@ -48,7 +48,7 @@ services:
 
   # Team "floor apps": the dashboard. Talks only to the reporting API.
   dashboard:
-    build: ./dashboard
+    build: { context: ., dockerfile: dashboard/Dockerfile }
     environment:
       API_URL: http://reporting:8787
     ports: ["127.0.0.1:${DASHBOARD_PORT:-8080}:8080"]
@@ -57,7 +57,7 @@ services:
 
   # Team "edge/automation": the machines. Talks only MQTT to the broker.
   machines:
-    build: ./machine-app
+    build: { context: ., dockerfile: machine-app/Dockerfile }
     environment:
       MQTT_URL: mqtt://nats:1883
       MACHINES: ${MACHINES:-200}

@@ -49,7 +49,7 @@ function publishState(s: Sim, ts: number) {
   const a = s.m.asset;
   const payload = { schema: "oee.lamp-state/1", machine: a.code, seq: ++s.seq, ts: new Date(ts).toISOString(), color: s.m.color, product: s.m.product };
   publish(a, "state", payload);
-  tell("state", { machine: a.code, color: s.m.color, product: s.m.product, ts: payload.ts, seq: payload.seq });
+  tell("state", { machine: a.code, color: s.m.color, product: s.m.product, ts: payload.ts, seq: payload.seq, topic: topic(a, "state"), payload });
 }
 
 function publishCount(s: Sim) {
@@ -138,7 +138,9 @@ Bun.serve({
           const enc = new TextEncoder();
           send = (e, d) => ctl.enqueue(enc.encode(`event: ${e}\ndata: ${JSON.stringify(d)}\n\n`));
           ui.add(send);
-          const ka = setInterval(() => ctl.enqueue(enc.encode(": ka\n\n")), 15_000);
+          send("stats", { ...sent, machines: sims.size, lively: LIVELY, broker: MQTT_URL });
+          // Publisher counters go out on the same stream every few seconds: nothing on the page polls.
+          const ka = setInterval(() => send("stats", { ...sent, machines: sims.size, lively: LIVELY, broker: MQTT_URL }), 5_000);
           req.signal.addEventListener("abort", () => { ui.delete(send); clearInterval(ka); });
         },
       });

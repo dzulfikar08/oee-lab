@@ -8,7 +8,7 @@ import { stats } from "./stats";
 
 type Deps = { sql: Sql; hub: LiveHub; lag: () => Promise<unknown>; onDefinitionsChanged: () => void };
 
-const GRAINS = new Set(["hour", "shift", "day", "week"]);
+const GRAINS = new Set(["hour", "shift", "day", "week", "all"]);
 const MAX_SPAN_DAYS = 400;
 
 const bad = (msg: string) => new HTTPException(400, { message: msg });
@@ -48,7 +48,7 @@ export function api({ sql, hub, lag, onDefinitionsChanged }: Deps) {
     const [plant] = await sql`select code, timezone, day_start::text, shift_hours from plant`;
     const [machines, colors, states, products] = await Promise.all([
       sql`select m.id, m.code, m.name, l.id line_id, l.code line, a.code area
-          from machine m join line l on l.id = m.line_id join area a on a.id = l.area_id order by a.id, l.code, m.code`,
+          from machine m join line l on l.id = m.line_id join area a on a.id = l.area_id order by m.id`,
       sql`select id, code, hex from lamp_color order by id`,
       sql`select id, code, name from machine_state order by id`,
       sql`select id, code, name from product order by code`,
@@ -90,7 +90,7 @@ export function api({ sql, hub, lag, onDefinitionsChanged }: Deps) {
   app.get("/report", async (c) => {
     const q = (k: string) => c.req.query(k);
     const grain = q("grain") ?? "shift";
-    if (!GRAINS.has(grain)) throw bad("grain must be hour, shift, day or week");
+    if (!GRAINS.has(grain)) throw bad("grain must be hour, shift, day, week or all");
     const { from, to } = range(q);
     const by = q("by") === "machine" ? "machine" : "plant";
     const machine = int(q("machine"));

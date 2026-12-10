@@ -1,5 +1,5 @@
 -- ============================================================ calendar
-create function fill_calendar(p_from timestamptz, p_to timestamptz) returns int
+create or replace function fill_calendar(p_from timestamptz, p_to timestamptz) returns int
 language sql as $$
   with p as (select timezone tz, day_start ds, shift_hours sh from plant limit 1),
   h as (
@@ -26,7 +26,7 @@ $$;
 -- Performance  = ideal time for the parts made / run time
 -- Quality      = good / (good + reject)
 -- OEE          = A * P * Q   (= good * ideal cycle / planned time, when one product)
-create function oee_metrics(
+create or replace function oee_metrics(
   run_s double precision, unplanned_s double precision, ideal_s double precision, good bigint, reject bigint,
   out availability double precision, out performance double precision,
   out quality double precision, out oee double precision)
@@ -41,7 +41,7 @@ language sql immutable parallel safe as $$
 $$;
 
 -- ============================================================ definitions as of a version
-create function color_map_asof(p_version bigint)
+create or replace function color_map_asof(p_version bigint)
 returns table (color_id smallint, state_id smallint, valid_from timestamptz, valid_to timestamptz, version bigint)
 language sql stable as $$
   select color_id, state_id, valid_from,
@@ -53,7 +53,7 @@ language sql stable as $$
         order by color_id, valid_from, version desc) x
 $$;
 
-create function state_rule_asof(p_version bigint)
+create or replace function state_rule_asof(p_version bigint)
 returns table (state_id smallint, time_class time_class, valid_from timestamptz, valid_to timestamptz, version bigint)
 language sql stable as $$
   select state_id, time_class, valid_from,
@@ -66,7 +66,7 @@ language sql stable as $$
 $$;
 
 -- colour -> state -> time class, as intervals of event time. A handful of rows.
-create function color_class_asof(p_version bigint)
+create or replace function color_class_asof(p_version bigint)
 returns table (color_id smallint, state_id smallint, time_class time_class, valid_from timestamptz, valid_to timestamptz)
 language sql stable as $$
   select m.color_id, m.state_id, r.time_class,
@@ -76,7 +76,7 @@ language sql stable as $$
     on r.state_id = m.state_id and r.valid_from < m.valid_to and m.valid_from < r.valid_to
 $$;
 
-create function current_definition_version() returns bigint language sql stable as $$
+create or replace function current_definition_version() returns bigint language sql stable as $$
   select greatest((select max(version) from color_state_map), (select max(version) from state_oee_rule))
 $$;
 
@@ -84,7 +84,7 @@ $$;
 -- An interval lasts from one event to the next event of the same machine. The state at
 -- p_from comes from the last event before it. The last interval stays open until
 -- min(p_to, p_now).
-create function lamp_intervals_hourly(p_from timestamptz, p_to timestamptz,
+create or replace function lamp_intervals_hourly(p_from timestamptz, p_to timestamptz,
                                       p_machines smallint[] default null, p_now timestamptz default now())
 returns table (machine_id smallint, hour timestamptz, color_id smallint, seconds double precision, entries int)
 language sql stable as $$
@@ -120,7 +120,7 @@ language sql stable as $$
 $$;
 
 -- Recompute lamp_hourly for [p_from, p_to) and the given machines (null = all).
-create function rollup_lamp(p_from timestamptz, p_to timestamptz, p_machines smallint[] default null,
+create or replace function rollup_lamp(p_from timestamptz, p_to timestamptz, p_machines smallint[] default null,
                             p_now timestamptz default now()) returns int
 language plpgsql as $$
 declare n int;
@@ -137,7 +137,7 @@ end $$;
 -- Called by the service after ingest and once a minute. Machines with new or late
 -- events are recomputed from their earliest dirty hour; every machine's last
 -- few minutes are recomputed because open intervals keep growing.
-create function refresh_lamp_rollup(p_now timestamptz default now()) returns int
+create or replace function refresh_lamp_rollup(p_now timestamptz default now()) returns int
 language plpgsql as $$
 declare
   r record;
@@ -161,11 +161,11 @@ end $$;
 
 -- ============================================================ reports
 -- One function serves every period and every definition version.
---   p_grain     hour | shift | day | week
+--   p_grain     hour | shift | day | week | all (one row for the whole range)
 --   p_machine   one machine, or null for all
 --   p_by        machine (one row per machine and period) | plant (summed, then the formula)
 --   p_version   definitions as of this version; null = latest
-create function oee_report(p_grain text, p_from timestamptz, p_to timestamptz,
+create or replace function oee_report(p_grain text, p_from timestamptz, p_to timestamptz,
                            p_machine smallint default null, p_by text default 'plant',
                            p_version bigint default null)
 returns table (bucket timestamptz, machine_id smallint,
@@ -177,7 +177,7 @@ language sql stable as $$
   with cal as (
     select c.hour,
            case p_grain when 'hour' then c.hour when 'shift' then c.shift_start
-                        when 'day' then c.day_start else c.week_start end as b
+                        when 'day' then c.day_start when 'week' then c.week_start else p_from end as b
     from calendar_hour c
     where c.hour >= p_from and c.hour < p_to
   ),
@@ -215,7 +215,7 @@ $$;
 
 -- Same report straight from raw events: the baseline for the benchmark and a
 -- cross-check in the tests. Must return the same numbers as oee_report.
-create function oee_report_raw(p_grain text, p_from timestamptz, p_to timestamptz,
+create or replace function oee_report_raw(p_grain text, p_from timestamptz, p_to timestamptz,
                                p_machine smallint default null, p_by text default 'plant',
                                p_version bigint default null, p_now timestamptz default now())
 returns table (bucket timestamptz, machine_id smallint,
@@ -227,7 +227,7 @@ language sql stable as $$
   with cal as (
     select c.hour,
            case p_grain when 'hour' then c.hour when 'shift' then c.shift_start
-                        when 'day' then c.day_start else c.week_start end as b
+                        when 'day' then c.day_start when 'week' then c.week_start else p_from end as b
     from calendar_hour c
     where c.hour >= p_from and c.hour < p_to
   ),
@@ -264,7 +264,7 @@ language sql stable as $$
 $$;
 
 -- Lost time by state (downtime Pareto). Seconds and how often the state was entered.
-create function loss_by_state(p_from timestamptz, p_to timestamptz,
+create or replace function loss_by_state(p_from timestamptz, p_to timestamptz,
                               p_machine smallint default null, p_version bigint default null)
 returns table (state_id smallint, time_class time_class, seconds double precision, entries bigint)
 language sql stable as $$
@@ -280,7 +280,7 @@ $$;
 
 -- State intervals for a timeline (Gantt), straight from raw events, with states
 -- resolved under the chosen definition version.
-create function state_timeline(p_from timestamptz, p_to timestamptz, p_machines smallint[],
+create or replace function state_timeline(p_from timestamptz, p_to timestamptz, p_machines smallint[],
                                p_version bigint default null, p_now timestamptz default now())
 returns table (machine_id smallint, s timestamptz, e timestamptz, color_id smallint, state_id smallint, time_class time_class)
 language sql stable as $$
