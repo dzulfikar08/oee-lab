@@ -41,6 +41,10 @@ services:
       NATS_URL: nats://nats:4222
       PORT: 8787
       WRITERS: ${WRITERS:-4}
+      INGEST: ${INGEST:-external}   # the Rust ingest worker writes; "service": this service ingests itself
+      # with the analytics profile: long-range reports from ClickHouse
+      CLICKHOUSE_URL: ${CLICKHOUSE_URL:-}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-oee}
     ports: ["127.0.0.1:${API_PORT:-8787}:8787"]
     depends_on:
       db: { condition: service_healthy }
@@ -49,6 +53,47 @@ services:
       test: ["CMD", "wget", "-qO-", "http://localhost:8787/api/health"]
       interval: 2s
       retries: 60
+
+  # Same team: the ingest, on a multi-threaded runtime (Rust). With INGEST=service the reporting
+  # service ingests itself and this only feeds ClickHouse (or exits).
+  ingest:
+    restart: on-failure
+    build: { context: ., dockerfile: ingest-worker/Dockerfile }
+    environment:
+      DATABASE_URL: postgres://oee:${POSTGRES_PASSWORD:-oee}@db:5432/oee
+      NATS_URL: nats://nats:4222
+      INGEST: ${INGEST:-external}
+      WRITERS: ${WRITERS:-8}
+      RUST_LOG: info
+      # with the analytics profile: also feed ClickHouse
+      CLICKHOUSE_URL: ${CLICKHOUSE_URL:-}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-oee}
+    depends_on:
+      db: { condition: service_healthy }
+      reporting: { condition: service_healthy }
+
+  # Analytics beside PostgreSQL: raw events from the stream (ingest's sink), master data and
+  # definitions read live from PostgreSQL. Used with: docker compose --profile analytics up -d
+  clickhouse:
+    profiles: ["analytics"]
+    restart: unless-stopped
+    image: clickhouse/clickhouse-server:26.11
+    environment:
+      CLICKHOUSE_USER: oee
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-oee}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+      PG_PASSWORD: ${POSTGRES_PASSWORD:-oee}
+    volumes:
+      - ./clickhouse/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+      - chdata:/var/lib/clickhouse
+    ports: ["127.0.0.1:${CLICKHOUSE_PORT:-8123}:8123"]
+    ulimits: { nofile: { soft: 262144, hard: 262144 } }
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8123/ping"]
+      interval: 2s
+      retries: 30
 
   # Team "floor apps": the dashboard. Talks only to the reporting API.
   dashboard:
@@ -99,3 +144,4 @@ volumes:
   dbdata:
   natsdata:
   gwdata:
+  chdata:

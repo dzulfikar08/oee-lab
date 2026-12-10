@@ -133,6 +133,40 @@ export async function startIngest(nc: NatsConnection, sql: Sql,
 
 export async function consumerLag(nc: NatsConnection) {
   const jsm = await jetstreamManager(nc);
-  const i = await jsm.consumers.info(STREAMS.ingest.name, INGEST_DURABLE);
+  // INGEST=external: the Rust worker's durable (ingest-worker/src/main.rs)
+  const i = await jsm.consumers.info(STREAMS.ingest.name, process.env.INGEST === "external" ? "ingest-worker" : INGEST_DURABLE);
   return { pending: i.num_pending, ackPending: i.num_ack_pending, redelivered: i.num_redelivered };
+}
+
+// Batches written by the Rust ingest worker: same rows as onCommitted gets from the ingest here.
+type Notice = { states: (Omit<InsertedState, "ts"> & { ts: string })[]; counts: (Omit<InsertedCount, "ts"> & { ts: string })[];
+                powers: (Omit<InsertedPower, "ts"> & { ts: string })[]; reasons: (Omit<InsertedReason, "stop_ts"> & { stop_ts: string })[];
+                oldest_count: number | null; received: number; duplicates: number; dead: Record<string, number> };
+export async function followCommitted(nc: NatsConnection, sql: Sql, onCommitted: Parameters<typeof startIngest>[2]) {
+  let lookups = await loadLookups(sql);
+  const maps = () => ({ codes: new Map([...lookups.machine].map(([c, id]) => [id, c])),
+                        feeders: new Map([...lookups.feeder].map(([c, id]) => [id, c])) });
+  let m = maps();
+  const sub = nc.subscribe("oee.internal.committed");
+  (async () => {
+    for await (const msg of sub) {
+      const n = msg.json<Notice>();
+      if (n.states.some((s) => !m.codes.has(s.machine_id)) || n.powers.some((p) => !m.feeders.has(p.feeder_id))) {
+        lookups = await loadLookups(sql); m = maps();
+      }
+      const states = n.states.map((s) => ({ ...s, ts: new Date(s.ts) }));
+      const now = Date.now();
+      for (const s of states) { const d = now - s.ts.getTime(); if (d < 60_000) stats.edgeToCommitMs.push(d); }
+      stats.received += n.received + Object.values(n.dead).reduce((a, b) => a + b, 0);
+      stats.states += n.states.length; stats.counts += n.counts.length;
+      stats.powers += n.powers.length; stats.reasons += n.reasons.length;
+      stats.duplicates += n.duplicates;
+      for (const [r, k] of Object.entries(n.dead)) { stats.deadLettered += k; stats.dlqByReason[r] = (stats.dlqByReason[r] ?? 0) + k; }
+      if (!n.received) continue;
+      stats.batches++;
+      onCommitted(states, m.codes, n.oldest_count, n.powers.map((p) => ({ ...p, ts: new Date(p.ts) })), m.feeders,
+                  n.reasons.map((r) => ({ ...r, stop_ts: new Date(r.stop_ts) })), n.counts.map((c) => ({ ...c, ts: new Date(c.ts) })));
+    }
+  })();
+  return { stop: () => sub.unsubscribe() };
 }

@@ -1,7 +1,7 @@
 import { connect } from "./db";
 import { migrate } from "./migrate";
 import { connectBus } from "./bus";
-import { startIngest, consumerLag } from "./ingest";
+import { startIngest, consumerLag, followCommitted } from "./ingest";
 import { startRollup } from "./rollup";
 import { LiveHub } from "./live";
 import { api } from "./api";
@@ -18,7 +18,7 @@ await hub.follow(nc);
 const rollup = startRollup(sql, (rows, ms) => hub.broadcast("rollup", { rows, ms: Math.round(ms), at: new Date().toISOString() }));
 let lastCodes = new Map<number, string>();
 const countTimer = setInterval(() => hub.flushCounts(nc, lastCodes), 1000);
-const ingest = await startIngest(nc, sql, (states, codes, oldestCount, powers, feeders, reasons, counts) => {
+const onCommitted: Parameters<typeof startIngest>[2] = (states, codes, oldestCount, powers, feeders, reasons, counts) => {
   lastCodes = codes;
   if (counts.length) hub.addCounts(counts);
   if (reasons.length) hub.publishReasons(nc, reasons, codes);
@@ -26,7 +26,13 @@ const ingest = await startIngest(nc, sql, (states, codes, oldestCount, powers, f
   if (powers.length) hub.publishPower(nc, powers, feeders);
   rollup.countsFrom(oldestCount);
   rollup.poke(5000);
-});
+};
+// INGEST=external: the Rust ingest worker (ingest-worker/) consumes and writes; this service
+// keeps the live board and the rollups from its "committed" notices.
+const external = process.env.INGEST === "external";
+const committed = await followCommitted(nc, sql, onCommitted);
+const ingest = external ? { stop: async () => {} } : await startIngest(nc, sql, onCommitted);
+console.log(`ingest: ${external ? "external worker" : "in this service"}`);
 
 const app = api({
   sql, hub,
@@ -44,6 +50,7 @@ const shutdown = async () => {
   rollup.stop();
   clearInterval(countTimer);   // it publishes, and the connection is about to close
   await ingest.stop();
+  committed.stop();
   await nc.drain();
   server.stop();
   await sql.end();

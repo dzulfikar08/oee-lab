@@ -18,9 +18,11 @@ const lines = [...new Set(machines.map((m) => m.line))];
 const clients = await Promise.all(lines.map((l, i) => mqtt.connectAsync(MQTT_URL, { clientId: `burst-${i}-${Date.now()}`, clean: true })));
 const byLine = new Map(lines.map((l, i) => [l, clients[i]]));
 
+// The ingest's durable: the Rust worker's by default, "reporting-ingest" with INGEST=service.
+const DURABLE = process.env.DURABLE ?? (process.env.INGEST === "service" ? "reporting-ingest" : "ingest-worker");
 async function consumer() {
   const j = await (await fetch(`${MON}/jsz?consumers=true`)).json();
-  const c = j.account_details?.[0]?.stream_detail?.find((s: any) => s.name === "OEE_INGEST")?.consumer_detail?.find((c: any) => c.name === "reporting-ingest");
+  const c = j.account_details?.[0]?.stream_detail?.find((s: any) => s.name === "OEE_INGEST")?.consumer_detail?.find((c: any) => c.name === DURABLE);
   return { pending: c?.num_pending ?? 0, ackPending: c?.num_ack_pending ?? 0, delivered: c?.delivered?.stream_seq ?? 0 };
 }
 

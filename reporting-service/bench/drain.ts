@@ -17,7 +17,7 @@ const MON = process.env.NATS_MON ?? "http://localhost:8222";
 async function consumer() {
   const j = await (await fetch(`${MON}/jsz?consumers=true`)).json();
   const c = j.account_details?.[0]?.stream_detail?.find((s: any) => s.name === "OEE_INGEST")
-    ?.consumer_detail?.find((c: any) => c.name === "reporting-ingest");
+    ?.consumer_detail?.find((c: any) => c.name === (process.env.DURABLE ?? (process.env.INGEST === "service" ? "reporting-ingest" : "ingest-worker")));
   return { pending: (c?.num_pending ?? 0) + (c?.num_ack_pending ?? 0) };
 }
 
@@ -39,7 +39,7 @@ if (cmd === "publish") {
     if (pending.length >= 5000) { await Promise.all(pending); pending = []; }
   }
   await Promise.all(pending);
-  console.log(`published ${N} in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+  console.log(`published ${N} in ${((performance.now() - t0) / 1000).toFixed(1)} s; ts ${ts}, seq ${1e12 + run} to ${1e12 + run + N - 1}`);
   await nc.close();
 } else if (cmd === "wait") {
   // CPU used by containers (cgroup v2), in cores, over the drain: CPU_CONTAINERS="name=id ..."

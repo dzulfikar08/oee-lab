@@ -1,8 +1,9 @@
 # OEE lab
 
 A small, working OEE system for a plant with 200 machines: machines publish tower-lamp
-changes and part counts over MQTT, a reporting service stores them in TimescaleDB and
-computes OEE per hour, shift, day and week, and a dashboard shows the floor live.
+changes and part counts over MQTT, an ingest worker writes them to TimescaleDB, a reporting
+service computes OEE per hour, shift, day and week, and a dashboard shows the floor live.
+Optionally, ClickHouse beside it answers the long-range reports straight from raw events.
 
 It is a lab, built to try out a design, not a product.
 
@@ -51,7 +52,9 @@ contract. Each has its own folder, Dockerfile, compose service and README.
 | [`contract/`](contract/README.md) | both | MQTT topics, NATS subjects, JSON Schemas, the asset register |
 | [`machine-app/`](machine-app/README.md) | edge team | Simulates 200 machines as PLCs on Modbus TCP, the line HMIs (stop reasons) and the EMS meters; edge panel on :8081 |
 | [`edge-gateway/`](edge-gateway/README.md) | edge team | **Rust.** Polls the PLCs, publishes the contract's MQTT messages through a disk outbox (store and forward) |
-| [`reporting-service/`](reporting-service/README.md) | platform team | Hono v5 on Bun; consumes JetStream; owns TimescaleDB; OEE API and live stream |
+| [`ingest-worker/`](ingest-worker/README.md) | platform team | **Rust.** The ingest: consumes JetStream, validates, writes TimescaleDB; optionally feeds ClickHouse |
+| [`reporting-service/`](reporting-service/README.md) | platform team | Hono v5 on Bun; owns TimescaleDB's schema; OEE API, live stream, rollups (can also ingest itself) |
+| [`clickhouse/`](clickhouse/) | platform team | Optional analytics store: schema, and the OEE report computed from raw events |
 | [`dashboard/`](dashboard/README.md) | floor apps team | SolidJS + TanStack Query; floor plan, OEE, losses, definitions, layout designer |
 
 ## Run it
@@ -60,11 +63,16 @@ Needs Docker (with Compose) and, for the benchmark and tests, [Bun](https://bun.
 
 ```sh
 cp .env.example .env                 # optional, only to change ports or the machine count
-docker compose up -d --build         # TimescaleDB, NATS, reporting, dashboard, machines
+docker compose up -d --build         # TimescaleDB, NATS, ingest, reporting, dashboard, machines
 
 # Optional: six months of history (about 7 million messages, 4 to 5 minutes here)
 docker compose run --rm -T machines bun src/backfill.ts --months 6 \
   | docker compose run --rm -T reporting bun src/import.ts
+
+# Optional: ClickHouse for long-range reports (raw events from the stream from now on;
+# the backfill copies what PostgreSQL already has)
+CLICKHOUSE_URL=http://clickhouse:8123 docker compose --profile analytics up -d
+tools/clickhouse-backfill.sh
 ```
 
 - Dashboard: http://localhost:8080
@@ -78,9 +86,12 @@ Tests and checks (with the stack running):
 ```sh
 cd reporting-service && bun install && bun test        # formula, versioning, idempotency, layouts, power, reasons
 cd edge-gateway && cargo test                          # gateway: registers, windows, outbox
+cd ingest-worker && cargo test                         # ingest: acknowledgement rules
 cd dashboard && bun install && bun test                # walking routes
 cd machine-app && bun install && bun tools/handcheck.ts   # hand-checked shift through MQTT
 cd reporting-service && bun bench/bench.ts             # report query benchmark
+cd reporting-service && bun bench/clickhouse.ts        # PostgreSQL vs ClickHouse (analytics profile)
+tools/drain-bench.sh 400000 "4 8"                      # backlog drain, by writer count
 cd machine-app && bun tools/burst.ts 100000            # ingest throughput
 node tools/e2e-latency.mjs                             # machine -> dashboard latency (needs Playwright)
 node tools/screenshots.mjs                             # README screenshots (adds one definition)
@@ -103,12 +114,13 @@ flowchart LR
     dlq[("stream OEE_DLQ<br/>oee.dlq.>")]
     live[("stream OEE_LIVE<br/>last per machine")]
   end
+  consumer["ingest-worker (Rust)<br/>validate, batch, write, ack"]
   subgraph rep["reporting-service (platform team)"]
-    consumer["durable consumer<br/>validate, batch, write, ack"]
     refresher["rollup refresher"]
     api["Hono API + SSE"]
   end
   db[("TimescaleDB<br/>raw hypertables<br/>hourly rollups<br/>definitions")]
+  ch[("ClickHouse (optional)<br/>raw events")]
   dash["dashboard :8080<br/>(floor apps team)"]
 
   sim -- "Modbus TCP registers" --> gw
@@ -117,9 +129,12 @@ flowchart LR
   emsn -- "oee/v1/site/energy/ems/feeder/power" --> mqtt
   consumer -- "invalid" --> dlq
   consumer -- "insert ... on conflict do nothing" --> db
-  consumer -- "committed lamp and power states" --> live --> api
+  consumer -- "committed rows" --> api
+  api -- "lamp and power states" --> live --> api
+  ingest -- "second consumer" --> ch
   refresher --> db
   api -- "SQL functions" --> db
+  api -- "long-range reports" --> ch
   api -- "server-sent events" --> dash
   sim -.-> panel
 ```
@@ -128,11 +143,12 @@ flowchart LR
    edge gateway sees the counter move on its next poll (every 50 ms), writes the message to its
    disk outbox and publishes `oee/v1/sg01/moulding/im-l1/IM-001/state` with QoS 1. NATS turns the topic into the subject `oee.v1.sg01.moulding.im-l1.IM-001.state`
    and the `OEE_INGEST` stream stores it.
-2. The reporting service's durable consumer validates it against the contract's JSON Schema,
+2. The ingest worker's durable consumer validates it against the contract's JSON Schema,
    resolves codes to IDs, writes the batch in one transaction and only then acks. A crash
    before the ack means redelivery; the primary key `(machine_id, ts, seq)` makes that a
    no-op. Anything invalid goes to `oee.dlq.<reason>` with the error in headers.
-3. Committed lamp states are published to `oee.live.v1.<machine>`. The `OEE_LIVE` stream
+3. The worker tells the reporting service what it committed (`oee.internal.committed`), and the
+   service publishes the lamp states to `oee.live.v1.<machine>`. The `OEE_LIVE` stream
    keeps the last one per machine, so a restarted service starts with a full picture.
 4. The API keeps that picture in memory and pushes each change to every dashboard over SSE.
    The dashboard writes it into the TanStack Query cache; only the changed tile re-renders.
@@ -376,21 +392,24 @@ is where an operator gives the stop reason.
 
 | From | To | p50 | p95 | p99 | Samples |
 |---|---|---:|---:|---:|---:|
-| Lamp set on the machine (PLC), through the Rust gateway | Machine repainted on the dashboard's floor plan (MutationObserver, next frame) | 90 ms | 144 ms | 371 ms | 100 |
-| Machine timestamp, every live lamp change, through the gateway | Event received in the browser | 74 ms | 127 ms | 152 ms | 212 |
+| Lamp set on the machine (PLC), through the Rust gateway | Machine repainted on the dashboard's floor plan (MutationObserver, next frame) | 82 ms | 121 ms | 162 ms | 100 |
+| Machine timestamp, every live lamp change, through the gateway | Event received in the browser | 68 ms | 102 ms | 152 ms | 195 |
 | Lamp set, machines publishing MQTT directly (`MACHINE_MODE=direct`) | Machine repainted on the floor plan | 31 ms | 47 ms | 62 ms | 100 |
 
 With the gateway, most of the path is polling: a 50 ms poll interval and 31–36 ms to read all
-200 PLCs over 8 connections. Without it, it is the 5 ms batching window in the ingest consumer
+200 PLCs over 8 connections. (With the ingest in the reporting service, the first row was
+90 / 144 / 371 ms; the direct-MQTT row was measured then.) Without it, it is the 5 ms batching window in the ingest consumer
 and the database commit.
 While a 100,000-message burst is being ingested, live changes wait behind it; a separate
 consumer for live state would avoid that (not done here).
 
 **Ingest throughput** (`machine-app/tools/burst.ts 100000`, 24 MQTT connections, QoS 1, while the
-simulator kept running): the broker accepted and acknowledged 100,000 messages in 3.1 s
-(32,400/s); all of them were validated, written and acked by the reporting service after
-6.0 s, **16,550 messages/s end to end**. During the burst the reporting service used 3 to 12 % of
-one core and 80 MB of memory; PostgreSQL used one full core. Two things learned on the way:
+simulator kept running): the broker accepted and acknowledged 100,000 messages in 3.5 s
+(28,400/s); all of them were validated, written and acked after 6.3 s, **15,800 messages/s end
+to end**, three runs within 1 %. The TypeScript ingest measured 16,550/s here, so this test is
+not limited by the ingest: watching the consumer during a burst, the broker stops delivering
+for 1 to 2 s while it is storing MQTT messages, and the ingest's connections sit idle. The
+backlog drain below measures the ingest on its own. Two things learned on the way:
 
 - The first batcher managed 2,000/s because it queued many small batches; letting the next
   batch fill while one is being written fixed that.
@@ -401,28 +420,51 @@ one core and 80 MB of memory; PostgreSQL used one full core. Two things learned 
   the burst sends zero-part counts timestamped now, which measures ingest rather than a
   late-data pathology.
 
-**Draining a backlog, with parallel writers** (`tools/drain-bench.sh`): 200,000 messages queued
-in JetStream while the service is stopped (what an outage leaves behind), then drained.
-CPU is measured from the containers' cgroups over the drain, in cores.
+**Draining a backlog** (`tools/drain-bench.sh`): messages queued in JetStream while the ingest
+is stopped (what an outage leaves behind), then drained; the full ingest path (contract check,
+insert, duplicate check, acknowledgement). CPU from the containers' cgroups over the drain, in
+cores. 200,000 messages unless noted.
 
-| Writers (`WRITERS`) | Messages/s | PostgreSQL | Reporting service |
-|---:|---:|---:|---:|
-| 1 | 18,876 | 0.93 cores | 0.51 cores |
-| 2 | 34,116 | 1.86 cores | 0.85 cores |
-| 4 | 30,209 | 1.85 cores | 0.83 cores |
-| 8 | 36,953 | 4.11 cores | 1.03 cores |
+| Ingest | Writers | Messages/s | PostgreSQL | NATS server | Ingest process |
+|---|---:|---:|---:|---:|---:|
+| TypeScript (Bun), in the reporting service | 1 | 18,876 | 0.93 | | 0.51 |
+| | 2 | 34,116 | 1.86 | | 0.85 |
+| | 4 | 30,209 | 1.85 | | 0.83 |
+| | 8 | 36,953 | 4.11 | | 1.03 |
+| Rust worker, one ack per message | 4 | 42,215 | 2.64 | 2.3 (sampled) | 1.03 |
+| | 8 | 37,915 | 3.84 | | 1.07 |
+| Rust worker, cumulative acks (default) | 4, 3 runs | 41,000–51,000 | 2.1–3.1 | 1.0–1.2 | 0.7–0.9 |
+| | 8, 1 run | 66,020 | 4.63 | 1.50 | 1.41 |
+| | 8, 400,000 messages, 4 runs | 53,000–65,000 | 4.1–4.8 | 1.3–1.5 | 1.1–1.4 |
+| | 8, 400,000 messages, with the ClickHouse sink running too, 2 runs | 37,000–48,000 | 3.0–3.9 | 2.2 | 1.4–1.6 |
 
-With one writer the database is the limit: one connection is one PostgreSQL backend, which is
-one core, and writes never run in parallel inside it. Messages go to the writer of their
-machine (a hash), so each machine's events are still written in order; the dirty-hour keys
-are inserted sorted so writers cannot deadlock on them. From two writers on, the service's
-single JavaScript thread is the limit (about 1 core) while PostgreSQL has cores to spare; at 8
-writers PostgreSQL works harder per message (contention) for little gain. A CPU profile of
-the service during a drain: the NATS client (parsing deliveries, one acknowledgement per
-message) takes the largest share, validation (JSON and the schema's date formats) about an
-eighth, the database driver about a twentieth. The default is 4 writers. The next step up is
-either several service processes on partitioned consumers, or an ingest worker on a
-multi-threaded runtime.
+What each step showed:
+
+1. **One writer: PostgreSQL is the limit.** One connection is one backend process, one core;
+   writes never run in parallel inside it. Messages go to the writer of their machine (a hash),
+   so each machine's events are still written in order; the dirty-hour keys are inserted sorted
+   so writers cannot deadlock on them.
+2. **Two writers and up, in TypeScript: Bun's one JavaScript thread is the limit** (about 1
+   core) while PostgreSQL has cores to spare. A CPU profile: the NATS client (parsing deliveries,
+   one acknowledgement per message) takes the largest share, validation about an eighth, the
+   database driver about a twentieth.
+3. **The same work in Rust** (tokio, async-nats, tokio-postgres; same SQL, same checks; the
+   contract check costs 1.9 µs per message) spreads over cores, but per message it was not much
+   cheaper, and now the **NATS server** used 2.3 cores: one acknowledgement per message is work
+   for the server too.
+4. **Cumulative acknowledgements**: one "ack all up to here" per batch. The server's CPU fell by
+   more than half and the drain reached 53,000–66,000/s with 8 writers, with **PostgreSQL the
+   limit again** at 4–5 cores of this 6-core laptop. "Ack all" covers every message the server
+   delivered up to that point, including messages delivered to a process that died, so the ack
+   only moves over a run of sequences the process finished itself; a gap waits for the server to
+   redeliver (`ingest-worker/src/acks.rs`). Tested by killing the worker with SIGKILL in the
+   middle of a 300,000-message drain: after the restart all 300,000 were in PostgreSQL and in
+   ClickHouse. The first version did not have the gap rule, and a plain restart lost one lamp
+   event in ClickHouse; the comparison against PostgreSQL below found it.
+
+For one plant this is far more than needed (live traffic is about 13 messages/s). It matters
+for a central service taking many plants, or for catching up after a long outage: 10 hours
+of 200 machines is about half a million messages, under 10 s to drain.
 
 ## Reports
 
@@ -511,8 +553,53 @@ What made the difference, measured along the way:
   one interval per feeder.
 
 The slow path is per-machine reporting over long ranges (7.1 s for 200 machines × 182
-days). The next step would be a daily rollup per colour (a hierarchical continuous
-aggregate) used for days without a definition boundary.
+days). One way past it, measured below, is ClickHouse beside PostgreSQL; the other would be a
+daily rollup per colour (a hierarchical continuous aggregate) for days without a definition
+boundary.
+
+### ClickHouse beside PostgreSQL
+
+`docker compose --profile analytics` adds ClickHouse 26.11. The ingest worker feeds it the raw
+events from the stream through its own durable consumer; master data and the definitions stay
+in PostgreSQL and ClickHouse reads them live (PostgreSQL table engine, a few hundred rows), so a
+new definition counts at once and nothing is copied twice. `clickhouse/oee_report.sql` is the
+whole report from raw events at query time, with no rollup: EMS reports to supply intervals,
+the highest dead feeder per machine (an `ASOF JOIN`), lamp and supply changes merged into one
+time-ordered stream per machine, split by hour, classified by the definitions as of any
+version, bucketed by the plant calendar.
+
+`reporting-service/bench/clickhouse.ts`, the same reports three ways, on the same data and at
+the same time. Both hold the same rows: 1.7 million lamp events, 14.7 million part counts (9.1
+million of them zero-part test messages from the last day) and 0.3 million EMS reports.
+
+| Query | Rows | PostgreSQL, rollups | PostgreSQL, raw | ClickHouse, raw | Max difference (A, P, Q, OEE) |
+|---|---:|---:|---:|---:|---:|
+| Plant, by hour, last 24 h | 24 | 23.4 ms | 17.0 s | 486 ms | 2.6e-15 |
+| Plant, by shift, last 7 days | 22 | 55.2 ms | 24.5 s | 343 ms | 3.0e-15 |
+| Plant, by day, last 30 days | 31 | 121 ms | 19.4 s | 433 ms | 4.8e-15 |
+| Plant, by week, all 182 days | 27 | 2.2 s | 29.0 s | 848 ms | 9.2e-15 |
+| One machine, by shift, last 7 days | 22 | 9.8 ms | 122 ms | 197 ms | 3.3e-16 |
+| One machine, by week, all 182 days | 27 | 43.0 ms | 2.1 s | 395 ms | 6.7e-16 |
+| Every machine, by day, last 30 days | 6200 | 1.3 s |  | 493 ms | 7.8e-16 |
+| Every machine, whole range, all 182 days | 200 | 8.1 s | 29.4 s | 793 ms | 8.5e-15 |
+| Plant, by day, last 30 days, definitions as of version 7 | 31 | 125 ms |  | 426 ms | 5.6e-16 |
+
+- **Same numbers.** Availability, performance, quality and OEE agree to 10⁻¹⁴ in every bucket,
+  and the hand-checked shift comes back as 0.709965 from ClickHouse too. Comparing OEE alone is
+  not enough: a lamp event missing from ClickHouse moved 15 s from "unplanned" to "running" in
+  one hour, and OEE did not change (run time cancels out of availability × performance); only
+  the definitions-as-of-version-7 report, which has no unplanned class, showed it.
+- **Long ranges and every machine: ClickHouse from raw events beats PostgreSQL from rollups**,
+  10× for 200 machines over 182 days (0.8 s vs 8.1 s).
+- **Short ranges: the rollups win.** ClickHouse has a floor of about 200 ms: about 60 ms to work
+  out the supply status of every feeder for the range, the window passes, and reading the
+  definitions from PostgreSQL. A 7-day report for one machine is 10 ms from the rollups.
+- So the API picks: `/api/report` goes to ClickHouse for every machine over more than 7 days
+  and anything over 60 days, otherwise to the rollups; `source=postgres|clickhouse` forces one,
+  and the dashboard shows which answered. If ClickHouse fails, the rollups answer.
+- The PostgreSQL columns here are slower than in the table above. The raw path now also reads
+  the 9.1 million zero-part counts the drain and burst tests added to the last day. The
+  plant-by-week rollup report also went from 0.7 s to 2.2 s, which I have not looked into.
 
 Bulk history: 8.12 million messages (machines, EMS and stop reasons) generated, validated and
 imported in 269 s (30,000/s); without reasons, 7.55 million in 236 s through a staging table and `INSERT ... ON CONFLICT DO NOTHING`, so a
@@ -541,6 +628,10 @@ compression policy compressed chunks mid-import; the importer now pauses it.
   `MACHINE_MODE=direct` makes the simulator publish MQTT itself, for comparison.
 - Stop reasons: ISO 22400-2 time elements and ISO 14224 failure coding; only codes confirmed
   from public sources are in the catalogue.
+- The ingest is Rust (`ingest-worker/`); the reporting service can still ingest itself
+  (`INGEST=service`), which is how the two were compared.
+- ClickHouse is optional (`--profile analytics`) and holds raw events only; PostgreSQL stays
+  the system of record and the source of master data and definitions.
 - No authentication, no TLS: a lab on localhost. See below.
 
 ## What I would do in production
@@ -560,10 +651,12 @@ compression policy compressed chunks mid-import; the importer now pauses it.
   ISO 13485 record controls).
 - **Operations.** Retention and tiered storage for raw data, the rollup refresh as a
   database job with monitoring, backups and restore tests, a read replica for BI tools.
-- **Language.** The edge gateway is Rust (small, long-running, predictable memory, disk
-  buffering); the services stay TypeScript, because under load the database is the bottleneck,
-  not the service (see the ingest numbers). Next for the gateway: OPC UA as well as Modbus,
-  TLS and a client certificate, and an outbox size limit with an alarm.
+- **Language.** Rust where the work is per message and never stops: the edge gateway (small,
+  long-running, predictable memory, disk buffering) and the ingest (it moved the limit from
+  Bun's one thread back to the database). The API, live board and rollups stay TypeScript.
+  Next for the gateway: OPC UA as well as Modbus, TLS and a client certificate, and an outbox
+  size limit with an alarm. Next for the ingest, past one database: partitioned consumers
+  (NATS subject mapping by machine) across several workers and databases.
 - **Data.** Equipment-class-specific ISO 14224 failure modes and the remaining mechanism codes
   (from the standard itself, not public summaries), planned
   production schedules from the ERP instead of inferring "no order" from a white lamp, and

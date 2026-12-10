@@ -1,0 +1,241 @@
+// Ingest worker: the reporting service's ingest, on a multi-threaded runtime.
+// Durable JetStream consumer -> contract check -> TimescaleDB -> ack -> "committed" notice.
+// At-least-once: a message is acknowledged only after its batch committed; a redelivery is a
+// no-op in the database. Acknowledgements are cumulative (AckPolicy::All), one per batch, and
+// only over messages this process finished itself (acks.rs). Messages go to a writer lane by machine (or feeder), so one machine's
+// events are written in order; each lane has its own connection and runs on any core.
+// The reporting service keeps the live board: it follows oee.internal.committed.
+mod acks;
+mod contract;
+mod sink;
+mod writer;
+
+use anyhow::{Context, Result};
+use async_nats::jetstream::{self, consumer::{AckPolicy, DeliverPolicy, pull}};
+use futures::StreamExt;
+use std::{path::PathBuf, sync::{Arc, Mutex}, time::Duration};
+use tokio::sync::{RwLock, mpsc};
+use tokio::time::{Instant, timeout_at};
+use tracing::{error, info, warn};
+
+const MAX_BATCH: usize = 1000;
+const LINGER: Duration = Duration::from_millis(5);
+const STREAM: &str = "OEE_INGEST";
+const DURABLE: &str = "ingest-worker";
+// Short: after a restart, messages the old process held come back after this, and the
+// cumulative ack waits for them (acks.rs).
+pub const ACK_WAIT: Duration = Duration::from_secs(10);
+const TS_DURABLE: &str = "reporting-ingest";   // the reporting service's own ingest
+pub const COMMITTED: &str = "oee.internal.committed";
+
+fn env(k: &str, d: &str) -> String { std::env::var(k).unwrap_or_else(|_| d.to_string()) }
+
+// Same lane choice as the TypeScript ingest: hash of the machine (or feeder) token.
+fn lane_of(subject: &str, n: usize) -> usize {
+    let key = subject.split('.').nth(5).unwrap_or(subject);
+    let h = key.bytes().fold(0i32, |h, b| h.wrapping_mul(31).wrapping_add(b as i32));
+    (h as u32 as usize) % n
+}
+
+/// The ack tracker for a durable, from where the server says it stands.
+pub async fn start_acks(stream: &jetstream::stream::Stream, durable: &str) -> Result<acks::Acks> {
+    let i = stream.consumer_info(durable).await?;
+    let start = match i.config.deliver_policy { DeliverPolicy::ByStartSequence { start_sequence } => start_sequence.saturating_sub(1), _ => 0 };
+    let first = stream.get_info().await?.state.first_sequence;
+    Ok(acks::Acks::new(i.ack_floor.stream_sequence.max(start), first))
+}
+
+/// A gap (a message held by an earlier process, or gone from the stream) holds the ack floor.
+/// Every 2 s while that is so: learn where the stream now starts, and ack what that frees.
+async fn unstick(s: Arc<Shared>, stream: jetstream::stream::Stream) {
+    loop {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        if !s.acks.lock().unwrap().waiting() { continue }
+        let Ok(info) = stream.get_info().await else { continue };
+        let reply = { let mut a = s.acks.lock().unwrap(); a.set_first(info.state.first_sequence); a.advance() };
+        if let Some(r) = reply { let _ = s.nats.publish(r, "".into()).await; }
+    }
+}
+
+pub fn seq_of(m: &jetstream::Message) -> u64 { m.info().map(|i| i.stream_sequence).unwrap_or(0) }
+
+struct Shared {
+    acks: Mutex<acks::Acks>,
+    js: jetstream::Context,
+    nats: async_nats::Client,
+    contract: Arc<contract::Contract>,
+    lookups: RwLock<writer::Lookups>,
+    db_url: String,
+}
+
+pub async fn connect_db(url: &str) -> Result<tokio_postgres::Client> {
+    let (client, conn) = tokio_postgres::connect(url, tokio_postgres::NoTls).await?;
+    tokio::spawn(async move { if let Err(e) = conn.await { error!("database connection: {e}") } });
+    client.batch_execute("set timezone = 'UTC'; set application_name = 'oee-ingest-worker'").await?;
+    Ok(client)
+}
+
+async fn dead_letter(s: &Shared, m: &jetstream::Message, reason: &str, detail: &str) -> Result<()> {
+    let mut h = async_nats::HeaderMap::new();
+    h.insert("Oee-Error", reason);
+    h.insert("Oee-Error-Detail", detail.chars().take(500).collect::<String>().as_str());
+    h.insert("Oee-Original-Subject", m.subject.as_str());
+    s.js.publish_with_headers(format!("oee.dlq.{reason}"), h, m.payload.clone()).await?.await?;
+    Ok(())
+}
+
+async fn flush(s: &Shared, db: &mut tokio_postgres::Client, batch: Vec<jetstream::Message>) -> Result<()> {
+    let done: Vec<_> = batch.iter().map(|m| (seq_of(m), m.reply.clone())).collect();
+    let now = chrono::Utc::now().timestamp_millis();
+    let mut keep = Vec::with_capacity(batch.len());
+    let mut msgs = Vec::with_capacity(batch.len());
+    let mut dead: std::collections::HashMap<&str, u32> = Default::default();
+    for m in batch {
+        let parsed = s.contract.parse(&m.subject, &m.payload, now);
+        let msg = match parsed {
+            Ok(x) => x,
+            Err((reason, detail)) => { dead_letter(s, &m, reason, &detail).await?; *dead.entry(reason).or_default() += 1; continue }
+        };
+        let mut err = s.lookups.read().await.resolve(&msg);
+        if err.is_some() {   // master data may have grown since start: reload once
+            let l = writer::load_lookups(db).await?;
+            *s.lookups.write().await = l;
+            err = s.lookups.read().await.resolve(&msg);
+        }
+        if let Some(e) = err {
+            dead_letter(s, &m, "unknown_reference", &e).await?;
+            *dead.entry("unknown_reference").or_default() += 1;
+            continue;
+        }
+        msgs.push(msg);
+        keep.push(m);
+    }
+    // Retried here until it commits: with cumulative acks a batch cannot be handed back
+    // (a later ack would cover it). If this process dies, nothing past the floor was acked.
+    let c = loop {
+        if msgs.is_empty() { break writer::Committed::default() }
+        let l = s.lookups.read().await.clone();
+        match writer::write_batch(db, &l, &msgs).await {
+            Ok(c) => break c,
+            Err(e) => {
+                error!("batch failed, retrying: {e}");
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                if db.is_closed() { if let Ok(c) = connect_db(&s.db_url).await { *db = c } }
+            }
+        }
+    };
+    let ack = s.acks.lock().unwrap().done(done.into_iter());
+    if let Some(reply) = ack { s.nats.publish(reply, "".into()).await?; }
+    if !keep.is_empty() || !dead.is_empty() {
+        let mut v = serde_json::to_value(&c)?;
+        v["dead"] = serde_json::to_value(&dead)?;
+        s.nats.publish(COMMITTED, serde_json::to_vec(&v)?.into()).await?;
+    }
+    Ok(())
+}
+
+async fn lane(s: Arc<Shared>, mut rx: mpsc::Receiver<jetstream::Message>) -> Result<()> {
+    let mut db = connect_db(&s.db_url).await?;
+    while let Some(first) = rx.recv().await {
+        let mut batch = vec![first];
+        // A backlog fills the batch at once; a trickle waits LINGER for company.
+        let deadline = Instant::now() + LINGER;
+        while batch.len() < MAX_BATCH {
+            match rx.try_recv() {
+                Ok(m) => batch.push(m),
+                Err(_) => match timeout_at(deadline, rx.recv()).await { Ok(Some(m)) => batch.push(m), _ => break },
+            }
+        }
+        if let Err(e) = flush(&s, &mut db, batch).await { error!("lane: {e:#}") }
+    }
+    Ok(())
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    tracing_subscriber::fmt().with_target(false).init();
+    let writers: usize = env("WRITERS", "8").parse::<usize>()?.max(1);
+    let db_url = env("DATABASE_URL", "postgres://oee:oee@localhost:5433/oee");
+    let nats = async_nats::ConnectOptions::new().name("oee-ingest-worker").retry_on_initial_connect()
+        .connect(env("NATS_URL", "nats://localhost:4222")).await?;
+    let js = jetstream::new(nats.clone());
+    let contract = Arc::new(contract::Contract::load(&PathBuf::from(env("CONTRACT_DIR", "../contract")))?);
+    let lookups = writer::load_lookups(&connect_db(&db_url).await.context("database")?).await?;
+
+    // The reporting service owns the streams; wait until it has created them.
+    let stream = loop {
+        match js.get_stream(STREAM).await { Ok(s) => break s, Err(e) => { warn!("waiting for {STREAM}: {e}"); tokio::time::sleep(Duration::from_secs(1)).await } }
+    };
+    // Optional: the raw events also go to ClickHouse, through their own durable consumer.
+    let sink = if let Some(url) = std::env::var("CLICKHOUSE_URL").ok().filter(|u| !u.is_empty()) {
+        let ch = clickhouse::Client::default().with_url(url).with_database(env("CLICKHOUSE_DB", "oee"))
+            .with_user(env("CLICKHOUSE_USER", "oee")).with_password(env("CLICKHOUSE_PASSWORD", "oee"));
+        let (js, nats, contract, db_url) = (js.clone(), nats.clone(), contract.clone(), db_url.clone());
+        tokio::spawn(async move { if let Err(e) = sink::run(js, nats, contract, db_url, ch).await { error!("clickhouse sink stopped: {e:#}") } });
+        true
+    } else { false };
+    // INGEST=service: the reporting service ingests itself; only the ClickHouse sink runs here.
+    if env("INGEST", "external") == "service" {
+        if !sink { info!("INGEST=service and no ClickHouse: nothing to do"); return Ok(()) }
+        let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+        tokio::select! { _ = term.recv() => {}, _ = tokio::signal::ctrl_c() => {} }
+        return Ok(());
+    }
+
+    // First start: carry on where the reporting service's own ingest acknowledged up to.
+    let deliver_policy = match stream.consumer_info(DURABLE).await {
+        Ok(_) => DeliverPolicy::All,
+        Err(_) => match stream.consumer_info(TS_DURABLE).await {
+            Ok(i) => DeliverPolicy::ByStartSequence { start_sequence: i.ack_floor.stream_sequence + 1 },
+            Err(_) => DeliverPolicy::All,
+        },
+    };
+    let cfg = pull::Config {
+        durable_name: Some(DURABLE.into()),
+        ack_policy: AckPolicy::All,
+        deliver_policy,
+        ack_wait: ACK_WAIT,
+        max_ack_pending: (MAX_BATCH * writers * 4).max(20_000) as i64,
+        max_deliver: -1,
+        ..Default::default()
+    };
+    let consumer: jetstream::consumer::PullConsumer = match stream.create_consumer(cfg.clone()).await {
+        Ok(c) => c,
+        Err(_) => stream.update_consumer(pull::Config { deliver_policy: stream.consumer_info(DURABLE).await?.config.deliver_policy, ..cfg }).await?,   // writer count changed
+    };
+
+    let acks = Mutex::new(start_acks(&stream, DURABLE).await?);
+    let shared = Arc::new(Shared { acks, js, nats: nats.clone(), contract, lookups: RwLock::new(lookups), db_url });
+    let (mut txs, mut lanes) = (vec![], vec![]);
+    for _ in 0..writers {
+        let (tx, rx) = mpsc::channel(MAX_BATCH * 2);
+        txs.push(tx);
+        lanes.push(tokio::spawn(lane(shared.clone(), rx)));
+    }
+    info!("ingest worker: {writers} writer lanes on {STREAM}/{DURABLE}");
+    tokio::spawn(unstick(shared.clone(), stream.clone()));
+
+    let mut messages = consumer.stream().max_messages_per_batch(MAX_BATCH * writers.max(2) * 2).messages().await?;
+    let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+    loop {
+        tokio::select! {
+            m = messages.next() => match m {
+                Some(Ok(m)) => {
+                    shared.acks.lock().unwrap().delivered(seq_of(&m));
+                    let i = lane_of(&m.subject, writers);
+                    if txs[i].send(m).await.is_err() { break }
+                }
+                Some(Err(e)) => warn!("consumer: {e}"),
+                None => break,
+            },
+            _ = term.recv() => break,
+            _ = tokio::signal::ctrl_c() => break,
+        }
+    }
+    info!("stopping: finishing the batches in hand");
+    drop(messages);
+    drop(txs);
+    for l in lanes { let _ = l.await; }
+    nats.flush().await?;
+    Ok(())
+}

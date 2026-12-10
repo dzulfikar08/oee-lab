@@ -6,6 +6,7 @@ import type { Sql } from "./db";
 import type { LiveHub } from "./live";
 import { stats } from "./stats";
 import { checkLayout, defaultLayout } from "./layout";
+import { clickhouseEnabled, clickhouseReport, pickSource } from "./clickhouse";
 
 type Deps = { sql: Sql; hub: LiveHub; lag: () => Promise<unknown>; onDefinitionsChanged: () => void; onLayoutChanged: (revision: number) => void };
 
@@ -108,13 +109,27 @@ export function api({ sql, hub, lag, onDefinitionsChanged, onLayoutChanged }: De
     const by = q("by") === "machine" ? "machine" : "plant";
     const machine = int(q("machine"));
     const version = int(q("version"));
+    // source: postgres (hourly rollups), clickhouse (raw events), or auto by range
+    const asked = q("source") ?? "auto";
+    if (!["auto", "postgres", "clickhouse"].includes(asked)) throw bad("source must be auto, postgres or clickhouse");
+    if (asked === "clickhouse" && !clickhouseEnabled) throw bad("ClickHouse is not configured (CLICKHOUSE_URL)");
+    let source = asked === "auto" ? pickSource((Date.parse(to) - Date.parse(from)) / 864e5, by, machine) : asked;
     const t0 = performance.now();
-    const rows = await sql`
+    const pg = () => sql`
       select bucket, machine_id, run_s, unplanned_s, planned_stop_s, ideal_s, good, reject, rework,
              availability, performance, quality, oee
       from oee_report(${grain}, ${from}::timestamptz, ${to}::timestamptz, ${machine}::smallint, ${by}, ${version}::bigint)`;
+    let rows: readonly unknown[];
+    if (source === "clickhouse") {
+      try { rows = await clickhouseReport({ grain, from, to, by, machine, version }); }
+      catch (e) {
+        if (asked === "clickhouse") throw e;
+        console.error((e as Error).message, "- falling back to PostgreSQL");
+        source = "postgres"; rows = await pg();
+      }
+    } else rows = await pg();
     const [{ v }] = await sql`select coalesce(${version}::bigint, current_definition_version()) v`;
-    return c.json({ grain, from, to, by, version: v, ms: +(performance.now() - t0).toFixed(1), rows });
+    return c.json({ grain, from, to, by, version: v, source, ms: +(performance.now() - t0).toFixed(1), rows });
   });
 
   // Downtime Pareto: lost time by state, and the machines that lost the most.

@@ -94,7 +94,7 @@ export default function Oee() {
               .map((d) => ({ value: d.version, label: `As of version ${d.version}`, hint: d.reason })),
           ]}
         />
-        <span class="filters-note">{GRAINS.find((x) => x.g === grain())!.span}{trend.data ? `, query ${trend.data.ms} ms` : ""}</span>
+        <span class="filters-note">{GRAINS.find((x) => x.g === grain())!.span}{trend.data ? `, query ${trend.data.ms} ms${trend.data.source === "clickhouse" ? " (ClickHouse, raw events)" : ""}` : ""}</span>
       </div>
 
       <Show when={trend.data} fallback={<Status q={[trend]} what="the report" />}>

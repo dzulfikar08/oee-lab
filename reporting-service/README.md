@@ -1,12 +1,15 @@
 # Reporting service (platform team)
 
-Hono v5 on Bun. Consumes machine messages from NATS JetStream, owns the database
-(TimescaleDB on PostgreSQL 17) and serves the OEE API and the live stream.
+Hono v5 on Bun. Owns the database (TimescaleDB on PostgreSQL 17) and serves the OEE API and
+the live stream. The Rust ingest worker (`../ingest-worker`) writes the machine messages and
+tells this service what it committed; with `INGEST=service` this service ingests them itself.
 
 ```
 src/
   bus.ts        NATS connection; creates the JetStream streams it owns
-  ingest.ts     durable consumer: validate, write, ack, fan out; bad messages to the DLQ
+  ingest.ts     durable consumer (INGEST=service): validate, write, ack, fan out; bad messages to
+                the DLQ. followCommitted(): the same fan-out for the Rust worker's batches
+  clickhouse.ts long-range reports from ClickHouse, and which source a report goes to
   contract.ts   JSON Schema validation against ../contract (Ajv), subject parsing
   writer.ts     one-round-trip idempotent insert of a batch
   live.ts       committed lamp states: OEE_LIVE stream -> in-memory map -> SSE clients
@@ -17,7 +20,8 @@ src/
   migrate.ts    SQL migrations, master data from the asset register
 db/migrations/  schema, functions (the OEE formula lives here, once), reference data
 test/           formula, hand-checked shift, definition versioning, idempotency, power (EMS), layouts, stop reasons
-bench/          report query benchmark
+bench/          report queries (bench.ts), PostgreSQL vs ClickHouse (clickhouse.ts),
+                backlog drain (drain.ts, run by ../tools/drain-bench.sh)
 ```
 
 ## Streams
@@ -28,10 +32,12 @@ bench/          report query benchmark
 | `OEE_DLQ` | `oee.dlq.>` | 30 days | Rejected messages, reason in headers |
 | `OEE_LIVE` | `oee.live.v1.>` | last message per subject | Committed lamp states per machine and EMS reports per feeder, for live views |
 
-The ingest consumer (`reporting-ingest`) is durable with explicit acks. Messages are
-batched (up to 1,000, or 5 ms), written in one transaction, and acked only after the
-commit. If the database fails the batch is nak'd and redelivered; the primary key
-`(machine_id, ts, seq)` turns redeliveries into no-ops.
+The ingest consumers are durable: `ingest-worker` (the Rust worker, cumulative acks) and
+`reporting-ingest` (this service with `INGEST=service`, explicit acks; parallel writer lanes by
+machine, `WRITERS`, default 4). Messages are batched (up to 1,000, or 5 ms), written in one
+transaction, and acked only after the commit. If the database fails the batch is redelivered;
+the primary key `(machine_id, ts, seq)` turns redeliveries into no-ops. `clickhouse-sink` is
+the Rust worker's second consumer, for ClickHouse.
 
 ## API
 
@@ -39,7 +45,7 @@ commit. If the database fails the batch is nak'd and redelivered; the primary ke
 |---|---|
 | `GET /api/stream` | Server-sent events: `snapshot`, `state`, `power`, `reason`, `counts` (shift totals, once a second), `rollup`, `definitions`, `layout` |
 | `GET /api/live` | Current lamp state of every machine |
-| `GET /api/report?grain=hour\|shift\|day\|week\|all&from&to&by=plant\|machine&machine&version` | OEE with its components |
+| `GET /api/report?grain=hour\|shift\|day\|week\|all&from&to&by=plant\|machine&machine&version&source` | OEE with its components. `source`: `auto` (default: ClickHouse for long ranges when it is configured), `postgres`, `clickhouse` |
 | `GET /api/losses?from&to&machine&version` | Lost time by state, and the machines that lost most |
 | `GET /api/timeline?from&to&line&version` | Lamp state intervals, from raw events |
 | `GET /api/definitions` | Every definition row ever recorded, and what is valid now |

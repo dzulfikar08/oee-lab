@@ -31,7 +31,7 @@ export type ReportRow = {
   run_s: number; unplanned_s: number; planned_stop_s: number; ideal_s: number; good: number; reject: number; rework: number;
   availability: number | null; performance: number | null; quality: number | null; oee: number | null;
 };
-export type Report = { grain: Grain; from: string; to: string; by: string; version: number; ms: number; rows: ReportRow[] };
+export type Report = { grain: Grain; from: string; to: string; by: string; version: number; source?: "postgres" | "clickhouse"; ms: number; rows: ReportRow[] };
 export type Grain = "hour" | "shift" | "day" | "week" | "all";
 export type Losses = {
   byState: { state_id: number; time_class: TimeClass; seconds: number; entries: number }[];
