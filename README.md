@@ -98,6 +98,7 @@ cd reporting-service && bun bench/clickhouse.ts        # PostgreSQL vs ClickHous
 tools/drain-bench.sh 400000 "4 8"                      # backlog drain, by writer count
 tools/outbox-replay.sh 200000                          # gateway outbox replay after an outage
 tools/cfx-replay.sh 200000                             # CFX replay from RabbitMQ after an outage
+tools/broker-compare.sh                                # NATS JetStream against RabbitMQ Streams and MQTT
 cd machine-app && bun tools/burst.ts 100000            # ingest throughput
 node tools/e2e-latency.mjs                             # machine -> dashboard latency (needs Playwright; ONLY=SMT for CFX machines)
 node tools/screenshots.mjs                             # README screenshots (adds one definition)
@@ -683,6 +684,40 @@ imported in 269 s (30,000/s); without reasons, 7.55 million in 236 s through a s
 re-import is harmless; rollups for the six months took another 34 s. Runs on this laptop
 ranged from 210 s to 367 s depending on what else it was doing. One run took 417 s because the
 compression policy compressed chunks mid-import; the importer now pauses it.
+
+### NATS JetStream or RabbitMQ Streams
+
+The SMT machines brought RabbitMQ into the lab, so: could RabbitMQ (Streams for the log, its MQTT
+plugin for devices, native AMQP 1.0 for CFX) be the only broker? `tools/broker-compare.sh` runs
+the same workload on both, on this laptop, next to the running lab, with the same client
+language: [`tools/broker-bench`](tools/broker-bench/src/main.rs) (Rust: async-nats and
+rabbitmq-stream-client). K streams, one publisher per stream waiting for confirms (up to 4,096
+unconfirmed, like the gateway), one consumer per stream acknowledging every 1,000 messages
+(JetStream `AckPolicy::All` like the ingest worker; a stored offset in RabbitMQ). 1,000,000
+messages of 200 bytes, timed until the last one is consumed and acknowledged. Three runs:
+
+| | NATS JetStream 2.15 | RabbitMQ 4.2 Streams |
+|---|---:|---:|
+| 1 stream: publishes confirmed per second | 25,600–25,900 | 310,000–379,000 |
+| 1 stream: end to end per second | 25,600–25,900 | 33,100–34,400 |
+| 4 streams: publishes confirmed per second | 39,100–40,900 | 370,000–411,000 |
+| 4 streams: end to end per second | 39,100–40,900 | 106,000–108,000 |
+| Broker CPU, 1 / 4 streams | 1.5 / 3.2 cores | 0.1 / 0.4 cores |
+| MQTT intake, 24 connections, QoS 1, nothing consuming (`machine-app/tools/mqtt-intake.ts`) | 44,700–50,800 | 63,500–64,800 |
+
+- The difference is the protocol. The RabbitMQ stream client batches publishes and the server
+  confirms and delivers in chunks; a JetStream publish is one message and one confirmation. On
+  JetStream the publisher is the limit (consumers keep up); on RabbitMQ the publisher finishes in
+  under 4 s and the consumers (the Rust client delivers one message at a time) are the limit.
+- Same durability class: neither syncs to disk before confirming. RabbitMQ streams rely on the
+  page cache and replication ([docs](https://www.rabbitmq.com/docs/streams)); JetStream here
+  syncs every 2 minutes (`sync_interval`, the default).
+- Not measured: the whole lab on RabbitMQ. PostgreSQL drains 50,000–66,000 messages/s, so on
+  a real server either broker feeds the ingest faster than the database writes. What would
+  change is operations (one broker instead of two; RabbitMQ's upgrade rules and Erlang against
+  a single NATS binary, 273 MB against 44 MB of image, 177 MB against 129 MB of memory here)
+  and what would have to be rebuilt: RabbitMQ streams keep no last message per subject, so the
+  live board would read the last states from PostgreSQL at start.
 
 ## Choices made here
 

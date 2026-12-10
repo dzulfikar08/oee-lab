@@ -44,9 +44,12 @@ services:
       - "127.0.0.1:${AMQP_PORT:-5672}:5672"
       - "127.0.0.1:${RABBITMQ_UI_PORT:-15672}:15672"
     healthcheck:
+      # each check starts an Erlang VM for the CLI (a CPU spike): every 30 s once up
       test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
-      interval: 3s
-      retries: 40
+      interval: 30s
+      start_period: 60s
+      start_interval: 3s
+      retries: 5
 
   # Team "platform/reporting": consumes JetStream, owns the database and the OEE API.
   reporting:

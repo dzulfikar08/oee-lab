@@ -1,0 +1,11 @@
+[package]
+name = "broker-bench"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.105"
+async-nats = "0.53"
+futures = "0.3.34"
+rabbitmq-stream-client = "0.11.0"
+tokio = { version = "1.54.1", features = ["full"] }
