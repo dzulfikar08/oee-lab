@@ -17,9 +17,9 @@ Docker Compose.
   With the broker stopped for a minute, every buffered message arrived afterwards, none twice.
 - **Know where to go:** a layout designer to draw the hall, machines and walkways; when a lamp
   turns red the floor screen draws the walk there from maintenance, with the distance.
-- **Fast reports from rollups:** plant OEE by shift for a week in 30 ms and by day for a month
-  in 97 ms on six months of history (7.2 million events), 10 to 16× faster than computing from
-  raw events, with identical results.
+- **Fast reports from rollups:** plant OEE by shift for a week in 34 ms, by day for a month in
+  141 ms and by week for six months in 0.7 s (7.2 million raw events), 19 to 30× faster than
+  computing from raw events, with identical results.
 - **Definitions as data, facts from the right source:** changing what a lamp colour means is one
   new row with a validity date, and any report can be recomputed under any earlier version. Power
   loss is judged by the energy monitoring system, and stop reasons follow ISO 22400 and ISO 14224,
