@@ -61,10 +61,11 @@ impl Contract {
             count: v("part-count.v1.json")?,
             power: v("power-state.v1.json")?,
             reason: v("stop-reason.v1.json")?,
-            // MQTT topic oee/v1/{site}/{area}/{line}/{machine}/{kind} as a NATS subject
-            subject: Regex::new(r"^oee\.v1\.([a-z0-9-]+)\.([a-z0-9-]+)\.([a-z0-9-]+)\.([A-Z]{2,4}-[0-9]{3})\.(state|count|reason)$")?,
+            // MQTT topic oee/v1/{site}/{area}/{line}/{machine}/{kind} as a NATS subject; the server
+            // puts the partition after oee (oee.2.v1...., nats/nats.conf)
+            subject: Regex::new(r"^oee\.(?:[0-9]+\.)?v1\.([a-z0-9-]+)\.([a-z0-9-]+)\.([a-z0-9-]+)\.([A-Z]{2,4}-[0-9]{3})\.(state|count|reason)$")?,
             // EMS feeders: oee/v1/{site}/energy/ems/{feeder}/power
-            power_subject: Regex::new(r"^oee\.v1\.([a-z0-9-]+)\.energy\.([a-z0-9-]+)\.([A-Z]{2,5}-[A-Z]{2,4})\.power$")?,
+            power_subject: Regex::new(r"^oee\.(?:[0-9]+\.)?v1\.([a-z0-9-]+)\.energy\.([a-z0-9-]+)\.([A-Z]{2,5}-[A-Z]{2,4})\.power$")?,
         })
     }
 

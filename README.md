@@ -112,7 +112,7 @@ flowchart LR
   gw["edge-gateway (Rust)<br/>poll 50 ms, SQLite outbox"]
   subgraph broker["NATS 2.15"]
     mqtt["MQTT gateway :1883"]
-    ingest[("stream OEE_INGEST<br/>oee.v1.>")]
+    ingest[("streams OEE_INGEST_0..3<br/>oee.v1.> by machine")]
     dlq[("stream OEE_DLQ<br/>oee.dlq.>")]
     live[("stream OEE_LIVE<br/>last per machine")]
   end
@@ -411,8 +411,11 @@ simulator kept running): the broker accepted and acknowledged 100,000 messages i
 (28,400/s); all of them were validated, written and acked after 6.3 s, **15,800 messages/s end
 to end**, three runs within 1 %. The TypeScript ingest measured 16,550/s here, so this test is
 not limited by the ingest: watching the consumer during a burst, the broker stops delivering
-for 1 to 2 s while it is storing MQTT messages, and the ingest's connections sit idle. The
-backlog drain below measures the ingest on its own. Two things learned on the way:
+for 1 to 2 s while it is storing MQTT messages, and the ingest's connections sit idle. With
+the stream in four partitions (below), three runs: 15,800–19,000 messages/s end to end, with
+everything written 0.1–0.2 s after the last PUBACK. The ingest no longer waits; the limit is
+the broker's MQTT intake itself. The backlog drain below measures the ingest on its own. Two
+things learned on the way:
 
 - The first batcher managed 2,000/s because it queued many small batches; letting the next
   batch fill while one is being written fixed that.
@@ -425,23 +428,38 @@ backlog drain below measures the ingest on its own. Two things learned on the wa
 
 **Outbox replay** (`tools/outbox-replay.sh 200000`): the gateway restarts with 200,000
 messages waiting in its SQLite outbox (a long outage), publishes them to JetStream with up to
-4,096 unconfirmed, and the ingest writes them while the plant keeps running. Four runs:
-**the outbox was empty after 11.7–14.5 s (13,800–17,100 messages/s), and the ingest was
-caught up 0.1–0.2 s later**; gateway 0.7–0.8 cores, NATS 1.3–1.6. Same range as the MQTT
-burst, so the protocol is not what limits it:
+4,096 unconfirmed, and the ingest writes them while the plant keeps running.
 
-- Each part alone is much faster: JetStream stores 57,000 messages/s with nothing reading
-  the stream, and the ingest drains 53,000–66,000/s with nothing being stored. Run together
-  on this laptop they slow each other down. With the worker reading as messages arrive, a
-  200,000-message publish took 14.0 s instead of 3.5 s. With a plain `nats bench` consumer
-  reading instead, it took 6.8 s.
+| Stream | Outbox empty after | Messages/s, end to end | Gateway | NATS server |
+|---|---:|---:|---:|---:|
+| One stream, 4 runs | 11.7–14.5 s | 13,700–16,800 | 0.7–0.8 cores | 1.3–1.6 cores |
+| Four partitions (default), 3 runs | 7.7–8.6 s | **23,000–25,800** | 0.9–1.1 cores | 2.4–2.7 cores |
+
+The ingest was caught up 0.02–0.2 s after the outbox was empty in every run. How the split
+came about:
+
+- Each part alone was much faster than the 13,700–16,800/s together: JetStream stored
+  57,000 messages/s with nothing reading the stream, and the ingest drained 53,000–66,000/s
+  with nothing being stored. With the worker reading as messages arrived, a 200,000-message
+  publish took 14.0 s instead of 3.5 s, and NATS sat at one core: one stream's storing and
+  delivering take turns.
+- `nats bench` (in `natsio/nats-box`), a publisher and a consumer per stream: one stream
+  68,000 messages/s, four streams about 146,000/s together.
+- So the server maps `oee.v1.{site}.{area}.{line}.{machine}.{kind}` to
+  `oee.{0..3}.v1....` by a hash of the machine (or feeder) token
+  ([`nats/nats.conf`](nats/nats.conf)), and each partition is its own stream,
+  `OEE_INGEST_0..3`. One machine always lands in the same partition, so its messages stay
+  in order. Publishers, the gateway and MQTT devices alike, do not change. `OEE_INGEST` stays
+  for subjects the mapping does not match (to be dead-lettered) and the history from before
+  the split. The ingest worker, the ClickHouse sink and the TypeScript ingest read all five,
+  with acknowledgements per stream.
 - JetStream's batch publishing, one confirmation per batch, was slower: atomic batches of
   1,000 replayed at 9,300/s (the server took 0.8–1.5 s to commit each batch), and the
   fast-ingest mode published 15,600/s from Bun against 17,500/s for one-by-one publishes.
 - A longer collecting window in the ingest (20 ms instead of 5) changed nothing.
 
-At this plant's 13 messages/s, ten hours of outage is about 470,000 messages: about half a
-minute to replay.
+At this plant's 13 messages/s, ten hours of outage is about 470,000 messages: about 20 s to
+replay.
 
 **Draining a backlog** (`tools/drain-bench.sh`): messages queued in JetStream while the ingest
 is stopped (what an outage leaves behind), then drained; the full ingest path (contract check,
@@ -460,6 +478,7 @@ cores. 200,000 messages unless noted.
 | | 8, 1 run | 66,020 | 4.63 | 1.50 | 1.41 |
 | | 8, 400,000 messages, 4 runs | 53,000–65,000 | 4.1–4.8 | 1.3–1.5 | 1.1–1.4 |
 | | 8, 400,000 messages, with the ClickHouse sink running too, 2 runs | 37,000–48,000 | 3.0–3.9 | 2.2 | 1.4–1.6 |
+| Rust worker, four stream partitions (default), with the ClickHouse sink | 8, 400,000 messages, 2 runs | 44,900–56,500 | 3.6–3.7 | 1.7–1.9 | 1.4 |
 
 What each step showed:
 

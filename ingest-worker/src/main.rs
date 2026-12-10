@@ -20,7 +20,12 @@ use tracing::{error, info, warn};
 
 const MAX_BATCH: usize = 1000;
 const LINGER: Duration = Duration::from_millis(5);
-const STREAM: &str = "OEE_INGEST";
+// The stream is split in partitions (OEE_INGEST_0..n, by machine, nats/nats.conf) so the
+// server stores and delivers them in parallel; OEE_INGEST keeps what the split does not match.
+pub fn streams() -> Vec<String> {
+    let n: usize = env("PARTITIONS", "4").parse().unwrap_or(4);
+    std::iter::once("OEE_INGEST".to_string()).chain((0..n).map(|i| format!("OEE_INGEST_{i}"))).collect()
+}
 const DURABLE: &str = "ingest-worker";
 // Short: after a restart, messages the old process held come back after this, and the
 // cumulative ack waits for them (acks.rs).
@@ -30,9 +35,10 @@ pub const COMMITTED: &str = "oee.internal.committed";
 
 fn env(k: &str, d: &str) -> String { std::env::var(k).unwrap_or_else(|_| d.to_string()) }
 
-// Same lane choice as the TypeScript ingest: hash of the machine (or feeder) token.
+// Same lane choice as the TypeScript ingest: hash of the machine (or feeder) token, the
+// second-to-last one (oee[.N].v1.{site}.{area}.{line}.{machine}.{kind}).
 fn lane_of(subject: &str, n: usize) -> usize {
-    let key = subject.split('.').nth(5).unwrap_or(subject);
+    let key = subject.rsplit('.').nth(1).unwrap_or(subject);
     let h = key.bytes().fold(0i32, |h, b| h.wrapping_mul(31).wrapping_add(b as i32));
     (h as u32 as usize) % n
 }
@@ -47,20 +53,22 @@ pub async fn start_acks(stream: &jetstream::stream::Stream, durable: &str) -> Re
 
 /// A gap (a message held by an earlier process, or gone from the stream) holds the ack floor.
 /// Every 2 s while that is so: learn where the stream now starts, and ack what that frees.
-async fn unstick(s: Arc<Shared>, stream: jetstream::stream::Stream) {
+async fn unstick(s: Arc<Shared>, streams: Vec<jetstream::stream::Stream>) {
     loop {
         tokio::time::sleep(Duration::from_secs(2)).await;
-        if !s.acks.lock().unwrap().waiting() { continue }
-        let Ok(info) = stream.get_info().await else { continue };
-        let reply = { let mut a = s.acks.lock().unwrap(); a.set_first(info.state.first_sequence); a.advance() };
-        if let Some(r) = reply { let _ = s.nats.publish(r, "".into()).await; }
+        for (p, stream) in streams.iter().enumerate() {
+            if !s.acks[p].lock().unwrap().waiting() { continue }
+            let Ok(info) = stream.get_info().await else { continue };
+            let reply = { let mut a = s.acks[p].lock().unwrap(); a.set_first(info.state.first_sequence); a.advance() };
+            if let Some(r) = reply { let _ = s.nats.publish(r, "".into()).await; }
+        }
     }
 }
 
 pub fn seq_of(m: &jetstream::Message) -> u64 { m.info().map(|i| i.stream_sequence).unwrap_or(0) }
 
 struct Shared {
-    acks: Mutex<acks::Acks>,
+    acks: Vec<Mutex<acks::Acks>>,   // one per stream (partition)
     js: jetstream::Context,
     nats: async_nats::Client,
     contract: Arc<contract::Contract>,
@@ -84,13 +92,13 @@ async fn dead_letter(s: &Shared, m: &jetstream::Message, reason: &str, detail: &
     Ok(())
 }
 
-async fn flush(s: &Shared, db: &mut tokio_postgres::Client, batch: Vec<jetstream::Message>) -> Result<()> {
-    let done: Vec<_> = batch.iter().map(|m| (seq_of(m), m.reply.clone())).collect();
+async fn flush(s: &Shared, db: &mut tokio_postgres::Client, batch: Vec<(usize, jetstream::Message)>) -> Result<()> {
+    let done: Vec<_> = batch.iter().map(|(p, m)| (*p, seq_of(m), m.reply.clone())).collect();
     let now = chrono::Utc::now().timestamp_millis();
     let mut keep = Vec::with_capacity(batch.len());
     let mut msgs = Vec::with_capacity(batch.len());
     let mut dead: std::collections::HashMap<&str, u32> = Default::default();
-    for m in batch {
+    for (_, m) in batch {
         let parsed = s.contract.parse(&m.subject, &m.payload, now);
         let msg = match parsed {
             Ok(x) => x,
@@ -124,8 +132,12 @@ async fn flush(s: &Shared, db: &mut tokio_postgres::Client, batch: Vec<jetstream
             }
         }
     };
-    let ack = s.acks.lock().unwrap().done(done.into_iter());
-    if let Some(reply) = ack { s.nats.publish(reply, "".into()).await?; }
+    for (p, a) in s.acks.iter().enumerate() {
+        let mine: Vec<_> = done.iter().filter(|d| d.0 == p).map(|d| (d.1, d.2.clone())).collect();
+        if mine.is_empty() { continue }
+        let ack = a.lock().unwrap().done(mine);
+        if let Some(reply) = ack { s.nats.publish(reply, "".into()).await?; }
+    }
     if !keep.is_empty() || !dead.is_empty() {
         let mut v = serde_json::to_value(&c)?;
         v["dead"] = serde_json::to_value(&dead)?;
@@ -134,7 +146,7 @@ async fn flush(s: &Shared, db: &mut tokio_postgres::Client, batch: Vec<jetstream
     Ok(())
 }
 
-async fn lane(s: Arc<Shared>, mut rx: mpsc::Receiver<jetstream::Message>) -> Result<()> {
+async fn lane(s: Arc<Shared>, mut rx: mpsc::Receiver<(usize, jetstream::Message)>) -> Result<()> {
     let mut db = connect_db(&s.db_url).await?;
     while let Some(first) = rx.recv().await {
         let mut batch = vec![first];
@@ -163,15 +175,21 @@ async fn main() -> Result<()> {
     let lookups = writer::load_lookups(&connect_db(&db_url).await.context("database")?).await?;
 
     // The reporting service owns the streams; wait until it has created them.
-    let stream = loop {
-        match js.get_stream(STREAM).await { Ok(s) => break s, Err(e) => { warn!("waiting for {STREAM}: {e}"); tokio::time::sleep(Duration::from_secs(1)).await } }
-    };
+    let mut streams = vec![];
+    for name in crate::streams() {
+        streams.push(loop {
+            match js.get_stream(&name).await { Ok(s) => break s, Err(e) => { warn!("waiting for {name}: {e}"); tokio::time::sleep(Duration::from_secs(1)).await } }
+        });
+    }
     // Optional: the raw events also go to ClickHouse, through their own durable consumer.
     let sink = if let Some(url) = std::env::var("CLICKHOUSE_URL").ok().filter(|u| !u.is_empty()) {
         let ch = clickhouse::Client::default().with_url(url).with_database(env("CLICKHOUSE_DB", "oee"))
             .with_user(env("CLICKHOUSE_USER", "oee")).with_password(env("CLICKHOUSE_PASSWORD", "oee"));
         let (js, nats, contract, db_url) = (js.clone(), nats.clone(), contract.clone(), db_url.clone());
-        tokio::spawn(async move { if let Err(e) = sink::run(js, nats, contract, db_url, ch).await { error!("clickhouse sink stopped: {e:#}") } });
+        for stream in streams.clone() {
+            let (js, nats, contract, db_url, ch) = (js.clone(), nats.clone(), contract.clone(), db_url.clone(), ch.clone());
+            tokio::spawn(async move { if let Err(e) = sink::run(js, nats, contract, db_url, ch, stream).await { error!("clickhouse sink stopped: {e:#}") } });
+        }
         true
     } else { false };
     // INGEST=service: the reporting service ingests itself; only the ClickHouse sink runs here.
@@ -182,29 +200,34 @@ async fn main() -> Result<()> {
         return Ok(());
     }
 
-    // First start: carry on where the reporting service's own ingest acknowledged up to.
-    let deliver_policy = match stream.consumer_info(DURABLE).await {
-        Ok(_) => DeliverPolicy::All,
-        Err(_) => match stream.consumer_info(TS_DURABLE).await {
-            Ok(i) => DeliverPolicy::ByStartSequence { start_sequence: i.ack_floor.stream_sequence + 1 },
-            Err(_) => DeliverPolicy::All,
-        },
-    };
-    let cfg = pull::Config {
-        durable_name: Some(DURABLE.into()),
-        ack_policy: AckPolicy::All,
-        deliver_policy,
-        ack_wait: ACK_WAIT,
-        max_ack_pending: (MAX_BATCH * writers * 4).max(20_000) as i64,
-        max_deliver: -1,
-        ..Default::default()
-    };
-    let consumer: jetstream::consumer::PullConsumer = match stream.create_consumer(cfg.clone()).await {
-        Ok(c) => c,
-        Err(_) => stream.update_consumer(pull::Config { deliver_policy: stream.consumer_info(DURABLE).await?.config.deliver_policy, ..cfg }).await?,   // writer count changed
-    };
+    let mut consumers = vec![];
+    let mut acks = vec![];
+    for stream in &streams {
+        // First start: carry on where the reporting service's own ingest acknowledged up to.
+        let deliver_policy = match stream.consumer_info(DURABLE).await {
+            Ok(_) => DeliverPolicy::All,
+            Err(_) => match stream.consumer_info(TS_DURABLE).await {
+                Ok(i) => DeliverPolicy::ByStartSequence { start_sequence: i.ack_floor.stream_sequence + 1 },
+                Err(_) => DeliverPolicy::All,
+            },
+        };
+        let cfg = pull::Config {
+            durable_name: Some(DURABLE.into()),
+            ack_policy: AckPolicy::All,
+            deliver_policy,
+            ack_wait: ACK_WAIT,
+            max_ack_pending: (MAX_BATCH * writers * 4).max(20_000) as i64,
+            max_deliver: -1,
+            ..Default::default()
+        };
+        let consumer: jetstream::consumer::PullConsumer = match stream.create_consumer(cfg.clone()).await {
+            Ok(c) => c,
+            Err(_) => stream.update_consumer(pull::Config { deliver_policy: stream.consumer_info(DURABLE).await?.config.deliver_policy, ..cfg }).await?,   // writer count changed
+        };
+        consumers.push(consumer);
+        acks.push(Mutex::new(start_acks(stream, DURABLE).await?));
+    }
 
-    let acks = Mutex::new(start_acks(&stream, DURABLE).await?);
     let shared = Arc::new(Shared { acks, js, nats: nats.clone(), contract, lookups: RwLock::new(lookups), db_url });
     let (mut txs, mut lanes) = (vec![], vec![]);
     for _ in 0..writers {
@@ -212,20 +235,26 @@ async fn main() -> Result<()> {
         txs.push(tx);
         lanes.push(tokio::spawn(lane(shared.clone(), rx)));
     }
-    info!("ingest worker: {writers} writer lanes on {STREAM}/{DURABLE}");
-    tokio::spawn(unstick(shared.clone(), stream.clone()));
+    info!("ingest worker: {writers} writer lanes on {} streams/{DURABLE}", streams.len());
+    tokio::spawn(unstick(shared.clone(), streams.clone()));
 
-    let mut messages = consumer.stream().max_messages_per_batch(MAX_BATCH * writers.max(2) * 2).messages().await?;
+    // All partitions into the same lanes, each message tagged with its stream.
+    let mut each = vec![];
+    for (p, c) in consumers.iter().enumerate() {
+        let m = c.stream().max_messages_per_batch(MAX_BATCH * writers.max(2) * 2).messages().await?;
+        each.push(m.map(move |r| (p, r)));
+    }
+    let mut messages = futures::stream::select_all(each);
     let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     loop {
         tokio::select! {
             m = messages.next() => match m {
-                Some(Ok(m)) => {
-                    shared.acks.lock().unwrap().delivered(seq_of(&m));
+                Some((p, Ok(m))) => {
+                    shared.acks[p].lock().unwrap().delivered(seq_of(&m));
                     let i = lane_of(&m.subject, writers);
-                    if txs[i].send(m).await.is_err() { break }
+                    if txs[i].send((p, m)).await.is_err() { break }
                 }
-                Some(Err(e)) => warn!("consumer: {e}"),
+                Some((_, Err(e))) => warn!("consumer: {e}"),
                 None => break,
             },
             _ = term.recv() => break,

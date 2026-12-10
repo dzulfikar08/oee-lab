@@ -4,11 +4,11 @@ The reporting service's ingest on a multi-threaded runtime: tokio, async-nats, t
 It is the default ingest; the reporting service keeps the API, the live board and the rollups.
 
 ```
-OEE_INGEST ──durable "ingest-worker"──> contract check ──> writer lane (by machine) ──> TimescaleDB
+OEE_INGEST_0..3 ──durable "ingest-worker"──> contract check ──> writer lane (by machine) ──> TimescaleDB
                                              │ invalid                    │ after commit
                                              └──> oee.dlq.<reason>        ├──> cumulative ack
                                                                           └──> oee.internal.committed ──> reporting service
-OEE_INGEST ──durable "clickhouse-sink"──> contract check ──> ClickHouse (optional, CLICKHOUSE_URL)
+OEE_INGEST_0..3 ──durable "clickhouse-sink"──> contract check ──> ClickHouse (optional, CLICKHOUSE_URL)
 ```
 
 - **Same rules as the TypeScript ingest** (`reporting-service/src/ingest.ts`): the JSON Schemas
@@ -19,6 +19,12 @@ OEE_INGEST ──durable "clickhouse-sink"──> contract check ──> ClickHo
 - **Writer lanes.** `WRITERS` (default 8) connections; a message goes to the lane of its
   machine (or feeder), so one machine's events are written in order. A failed batch is retried
   in place until it commits.
+- **Stream partitions.** The server maps each machine's (or feeder's) subjects to one of
+  `PARTITIONS` (default 4) streams, `OEE_INGEST_0..3` ([`../nats/nats.conf`](../nats/nats.conf)),
+  so it stores and delivers them in parallel. The worker reads all of them plus `OEE_INGEST`
+  (subjects the mapping does not match, and history from before the split) into the same
+  writer lanes, and tracks acknowledgements per stream. Replaying the gateway's outbox went
+  from 13,700–16,800 to 23,000–25,800 messages/s.
 - **Cumulative acknowledgements** (`src/acks.rs`). One "ack all up to here" per batch instead
   of one ack per message. "Ack all" covers every message the server has delivered up to that
   sequence, including messages delivered to a process that has since died, so the ack only
@@ -44,6 +50,7 @@ this worker begins where the TypeScript ingest stood); a replay is a no-op in th
 | `DATABASE_URL` | `postgres://oee:oee@localhost:5433/oee` | |
 | `NATS_URL` | `nats://localhost:4222` | |
 | `WRITERS` | `8` | writer lanes (database connections) |
+| `PARTITIONS` | `4` | ingest stream partitions; must match `nats/nats.conf` |
 | `INGEST` | `external` | `service`: leave ingest to the reporting service |
 | `CLICKHOUSE_URL` | unset | e.g. `http://clickhouse:8123`; `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD`, `CLICKHOUSE_DB` |
 | `CONTRACT_DIR` | `../contract` | |

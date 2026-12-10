@@ -1,4 +1,4 @@
-// ClickHouse sink: a second durable consumer of the same stream, so the analytics copy gets
+// ClickHouse sink: a second durable consumer of the same streams, so the analytics copy gets
 // the raw events without asking PostgreSQL. Same contract check; what fails it is skipped here
 // (the PostgreSQL ingest dead-letters it). Large batches, as ClickHouse prefers, and one
 // cumulative ack per batch after the insert (acks.rs). Redeliveries and the backfill overlap are fine:
@@ -38,8 +38,10 @@ async fn insert<T: Row + Serialize + for<'a> Row<Value<'a> = T>>(ch: &clickhouse
     Ok(())
 }
 
-pub async fn run(js: jetstream::Context, nats: async_nats::Client, contract: Arc<Contract>, db_url: String, ch: clickhouse::Client) -> Result<()> {
-    let stream = js.get_stream("OEE_INGEST").await?;
+/// One sink per stream (partition), each with its own durable and acknowledgements.
+pub async fn run(_js: jetstream::Context, nats: async_nats::Client, contract: Arc<Contract>, db_url: String, ch: clickhouse::Client,
+                 stream: jetstream::stream::Stream) -> Result<()> {
+    let name = stream.get_info().await?.config.name;
     let cfg = pull::Config {
         durable_name: Some(DURABLE.into()), ack_policy: AckPolicy::All, deliver_policy: DeliverPolicy::All,
         ack_wait: crate::ACK_WAIT, max_ack_pending: (MAX_BATCH * 2) as i64, max_deliver: -1, ..Default::default()
@@ -51,7 +53,7 @@ pub async fn run(js: jetstream::Context, nats: async_nats::Client, contract: Arc
     let mut lookups: Lookups = writer::load_lookups(&db).await?;
     let mut acks = crate::start_acks(&stream, DURABLE).await?;
     let mut messages = consumer.stream().max_messages_per_batch(MAX_BATCH).messages().await?;
-    info!("clickhouse sink on OEE_INGEST/{DURABLE}");
+    info!("clickhouse sink on {name}/{DURABLE}");
     loop {
         let Some(first) = messages.next().await else { return Ok(()) };
         let mut batch = vec![first?];

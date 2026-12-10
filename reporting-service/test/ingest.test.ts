@@ -46,6 +46,9 @@ test("the contract is enforced before anything is written", () => {
   expect(bad(SUBJ, { ...state(1, "2026-02-02T00:00:00Z", "GREEN"), extra: 1 })).toBe("schema");
   expect(bad(SUBJ, { ...state(1, "2026-02-02T00:00:00Z", "GREEN"), machine: "IM-002" })).toBe("topic_mismatch");
   expect(bad("oee.v1.sg01.x.IM-001.state", state(1, "2026-02-02T00:00:00Z", "GREEN"))).toBe("bad_subject");
+  // the server's partition token (nats/nats.conf) is accepted; the machine check still applies
+  expect(bad("oee.3.v1.sg01.moulding.im-l1.IM-001.state", state(1, "2026-02-02T00:00:00Z", "GREEN"))).toBe("ok");
+  expect(bad("oee.3.v1.sg01.moulding.im-l1.IM-002.state", state(1, "2026-02-02T00:00:00Z", "GREEN"))).toBe("topic_mismatch");
   expect(bad(SUBJ, state(1, new Date(Date.now() + 3600e3).toISOString(), "GREEN"))).toBe("future_ts");
   const raw = parseMessage(SUBJ, new TextEncoder().encode("not json"));
   expect(raw.ok ? "ok" : raw.reason).toBe("bad_json");

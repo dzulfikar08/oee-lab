@@ -6,7 +6,7 @@ import { headers, type NatsConnection } from "@nats-io/transport-node";
 import type { Sql } from "./db";
 import { parseMessage, type LampState, type PartCount, type PowerState, type StopReason } from "./contract";
 import { loadLookups, resolve, writeBatch, type Lookups, type InsertedState, type InsertedPower, type InsertedReason, type InsertedCount } from "./writer";
-import { STREAMS, INGEST_DURABLE } from "./bus";
+import { INGEST_STREAMS, INGEST_DURABLE } from "./bus";
 import { stats } from "./stats";
 
 const MAX_BATCH = 1000;
@@ -16,7 +16,7 @@ const LINGER_MS = 5;   // wait this long for more messages before writing a batc
 // backend, one core.
 export const WRITERS = Math.max(1, Number(process.env.WRITERS ?? 4));
 const laneOf = (subject: string) => {
-  const key = subject.split(".")[5] ?? subject;   // oee.v1.{site}.{area}.{line}.{machine}.{kind}
+  const key = subject.split(".").at(-2) ?? subject;   // oee[.N].v1.{site}.{area}.{line}.{machine}.{kind}
   let h = 0;
   for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) | 0;
   return (h >>> 0) % WRITERS;
@@ -35,10 +35,14 @@ export async function startIngest(nc: NatsConnection, sql: Sql,
     max_ack_pending: Math.max(20_000, MAX_BATCH * WRITERS * 4),
     max_deliver: -1,
   };
-  // add() refuses a changed config (e.g. a different writer count): update the durable then.
-  try { await jsm.consumers.add(STREAMS.ingest.name, cfg); }
-  catch { await jsm.consumers.update(STREAMS.ingest.name, INGEST_DURABLE, cfg); }
-  const consumer = await js.consumers.get(STREAMS.ingest.name, INGEST_DURABLE);
+  // One durable per stream (partition). add() refuses a changed config (e.g. a different
+  // writer count): update the durable then.
+  const consumers = [];
+  for (const { name } of INGEST_STREAMS) {
+    try { await jsm.consumers.add(name, cfg); }
+    catch { await jsm.consumers.update(name, INGEST_DURABLE, cfg); }
+    consumers.push(await js.consumers.get(name, INGEST_DURABLE));
+  }
 
   let lookups: Lookups = await loadLookups(sql);
   const codeById = () => new Map([...lookups.machine].map(([c, id]) => [id, c]));
@@ -115,7 +119,7 @@ export async function startIngest(nc: NatsConnection, sql: Sql,
     })();
   };
 
-  const sub = await consumer.consume({
+  const subs = await Promise.all(consumers.map((consumer) => consumer.consume({
     max_messages: MAX_BATCH * Math.max(4, WRITERS * 2),
     callback: (m) => {
       stats.received++;
@@ -124,9 +128,9 @@ export async function startIngest(nc: NatsConnection, sql: Sql,
       if (l.buf.length >= MAX_BATCH) pump(l);
       else if (!l.timer && !l.running) l.timer = setTimeout(() => pump(l), LINGER_MS);
     },
-  });
+  })));
   return {
-    stop: async () => { await sub.close(); await Promise.all(lanes.map((l) => l.running)); },
+    stop: async () => { await Promise.all(subs.map((s) => s.close())); await Promise.all(lanes.map((l) => l.running)); },
     reloadLookups: async () => { lookups = await loadLookups(sql); codes = codeById(); },
   };
 }
@@ -134,8 +138,10 @@ export async function startIngest(nc: NatsConnection, sql: Sql,
 export async function consumerLag(nc: NatsConnection) {
   const jsm = await jetstreamManager(nc);
   // INGEST=external: the Rust worker's durable (ingest-worker/src/main.rs)
-  const i = await jsm.consumers.info(STREAMS.ingest.name, process.env.INGEST === "external" ? "ingest-worker" : INGEST_DURABLE);
-  return { pending: i.num_pending, ackPending: i.num_ack_pending, redelivered: i.num_redelivered };
+  const durable = process.env.INGEST === "external" ? "ingest-worker" : INGEST_DURABLE;
+  const all = await Promise.all(INGEST_STREAMS.map(({ name }) => jsm.consumers.info(name, durable)));
+  return { pending: all.reduce((a, i) => a + i.num_pending, 0), ackPending: all.reduce((a, i) => a + i.num_ack_pending, 0),
+           redelivered: all.reduce((a, i) => a + i.num_redelivered, 0) };
 }
 
 // Batches written by the Rust ingest worker: same rows as onCommitted gets from the ingest here.

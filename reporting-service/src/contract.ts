@@ -31,10 +31,11 @@ export type Parsed =
   | { ok: true; kind: "count"; msg: PartCount }
   | { ok: false; reason: string; detail: string };
 
-// NATS subject as converted from the MQTT topic oee/v1/{site}/{area}/{line}/{machine}/{kind}
-const SUBJECT = /^oee\.v1\.([a-z0-9-]+)\.([a-z0-9-]+)\.([a-z0-9-]+)\.([A-Z]{2,4}-[0-9]{3})\.(state|count|reason)$/;
+// NATS subject as converted from the MQTT topic oee/v1/{site}/{area}/{line}/{machine}/{kind};
+// the server puts the partition after oee (oee.2.v1...., nats/nats.conf)
+const SUBJECT = /^oee\.(?:[0-9]+\.)?v1\.([a-z0-9-]+)\.([a-z0-9-]+)\.([a-z0-9-]+)\.([A-Z]{2,4}-[0-9]{3})\.(state|count|reason)$/;
 // EMS feeders: oee/v1/{site}/energy/ems/{feeder}/power
-const POWER_SUBJECT = /^oee\.v1\.([a-z0-9-]+)\.energy\.([a-z0-9-]+)\.([A-Z]{2,5}-[A-Z]{2,4})\.power$/;
+const POWER_SUBJECT = /^oee\.(?:[0-9]+\.)?v1\.([a-z0-9-]+)\.energy\.([a-z0-9-]+)\.([A-Z]{2,5}-[A-Z]{2,4})\.power$/;
 const MAX_FUTURE_MS = 5 * 60_000;
 
 function parseJson(data: Uint8Array): { ok: true; body: unknown } | { ok: false } {

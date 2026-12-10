@@ -16,9 +16,11 @@ const MON = process.env.NATS_MON ?? "http://localhost:8222";
 
 async function consumer() {
   const j = await (await fetch(`${MON}/jsz?consumers=true`)).json();
-  const c = j.account_details?.[0]?.stream_detail?.find((s: any) => s.name === "OEE_INGEST")
-    ?.consumer_detail?.find((c: any) => c.name === (process.env.DURABLE ?? (process.env.INGEST === "service" ? "reporting-ingest" : "ingest-worker")));
-  return { pending: (c?.num_pending ?? 0) + (c?.num_ack_pending ?? 0) };
+  const durable = process.env.DURABLE ?? (process.env.INGEST === "service" ? "reporting-ingest" : "ingest-worker");
+  // every ingest stream (OEE_INGEST and its partitions OEE_INGEST_n), summed
+  const cs = (j.account_details?.[0]?.stream_detail ?? []).filter((s: any) => s.name.startsWith("OEE_INGEST"))
+    .map((s: any) => s.consumer_detail?.find((c: any) => c.name === durable)).filter(Boolean);
+  return { pending: cs.reduce((a: number, c: any) => a + c.num_pending + c.num_ack_pending, 0) };
 }
 
 if (cmd === "publish") {

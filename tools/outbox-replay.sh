@@ -23,7 +23,7 @@ cpu() { awk '/usage_usec/ {print $2}' "/sys/fs/cgroup/system.slice/docker-$1.sco
 nats=$(docker inspect -f '{{.Id}}' "$(docker compose ps -q nats)")
 gwid=$(docker inspect -f '{{.Id}}' "$gw")
 
-pending() { curl -s 'localhost:8222/jsz?consumers=true' | jq '[.account_details[0].stream_detail[] | select(.name == "OEE_INGEST")
+pending() { curl -s 'localhost:8222/jsz?consumers=true' | jq '[.account_details[0].stream_detail[] | select(.name | startswith("OEE_INGEST"))
   | .consumer_detail[] | select(.name == "ingest-worker") | .num_pending + .num_ack_pending] | add // 0'; }
 docker compose start gateway >/dev/null
 t0=$(date +%s%N)

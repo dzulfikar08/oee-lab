@@ -39,8 +39,11 @@ oee/v1/{site}/energy/ems/{feeder}/power    feeder energized or not, and why (sch
 
 No dots or spaces in any level (NATS would turn a `.` into `//`).
 
-As NATS subjects: `oee.v1.sg01.moulding.im-l1.IM-001.state`. Subscribers can use `oee.v1.>`
-for everything or `oee.v1.*.moulding.>` for one area.
+As NATS subjects: `oee.v1.sg01.moulding.im-l1.IM-001.state`, which is what publishers use.
+The server then adds a partition chosen by the machine (or feeder), so subscribers see
+`oee.2.v1.sg01.moulding.im-l1.IM-001.state` and stored messages sit in stream
+`OEE_INGEST_2` ([`../nats/nats.conf`](../nats/nats.conf)). Subscribe with `oee.*.v1.>` for
+everything or `oee.*.v1.*.moulding.>` for one area.
 
 ## Payloads
 
