@@ -206,7 +206,11 @@ So there are two kinds of change, and both leave the raw data alone:
 | Restatement | "White always meant no order" (`valid_from` in the past) | Latest reports change for the restated period; asking for the previous version still returns the old numbers |
 
 The tests check exactly this (`reporting-service/test/oee.test.ts`). The definitions screen
-shows the effect: the same 14 days of plant OEE under the previous and the latest version.
+shows the effect: the same 14 days of plant OEE, Availability and Performance under the
+previous and the latest version. In the screenshots the change is a classic OEE debate,
+"minor stops are a Performance loss, not an Availability loss", backdated a week: Availability
+rises about 5 points, Performance drops about 6, and OEE does not move, because planned time
+is the same. Days before the change are untouched.
 
 | Before | After a backdated change |
 |---|---|

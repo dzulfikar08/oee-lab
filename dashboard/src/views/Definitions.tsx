@@ -149,22 +149,37 @@ export default function Definitions() {
             <Show when={history()[0]?.recorded_by === "seed"}> No change has been added since the initial definitions yet, so both columns match.</Show>
           </p>
           <Show when={after.data && before.data} fallback={<Status q={[before, after]} what="the comparison" />}>
-            <table class="data">
-              <thead><tr><th>Day</th><th>Version {previous()}</th><th>Version {latest()}</th><th>Change</th></tr></thead>
+            <table class="data effect">
+              <thead>
+                <tr><th rowspan="2">Day</th><th colspan="2">OEE</th><th colspan="2">Availability</th><th colspan="2">Performance</th></tr>
+                <tr><th>v{previous()}</th><th>v{latest()}</th><th>v{previous()}</th><th>v{latest()}</th><th>v{previous()}</th><th>v{latest()}</th></tr>
+              </thead>
               <tbody>
                 <For each={compare()}>
                   {(r) => {
-                    const d = () => (r.after.oee ?? 0) - (r.before?.oee ?? 0);
+                    // The new value, with the change in points when there is one.
+                    const cell = (a: number | null | undefined, b: number | null | undefined) => {
+                      const d = (b ?? 0) - (a ?? 0);
+                      return (
+                        <td classList={{ changed: Math.abs(d) >= 0.0005 }}>
+                          {pct(b)}
+                          <Show when={Math.abs(d) >= 0.0005}><span class="delta">{d > 0 ? "+" : "−"}{(Math.abs(d) * 100).toFixed(1)}</span></Show>
+                        </td>
+                      );
+                    };
                     return (
                       <tr>
-                        <td>{day(r.bucket)}</td><td>{pct(r.before?.oee)}</td><td>{pct(r.after.oee)}</td>
-                        <td>{Math.abs(d()) < 0.0005 ? "same" : `${d() > 0 ? "+" : "−"}${(Math.abs(d()) * 100).toFixed(1)} pts`}</td>
+                        <td>{day(r.bucket)}</td>
+                        <td class="was">{pct(r.before?.oee)}</td>{cell(r.before?.oee, r.after.oee)}
+                        <td class="was">{pct(r.before?.availability)}</td>{cell(r.before?.availability, r.after.availability)}
+                        <td class="was">{pct(r.before?.performance)}</td>{cell(r.before?.performance, r.after.performance)}
                       </tr>
                     );
                   }}
                 </For>
               </tbody>
             </table>
+            <p class="hint">Changed values show the difference in percentage points. Moving a state between run time and losses shifts Availability against Performance; OEE only moves when planned time changes.</p>
           </Show>
         </div>
 

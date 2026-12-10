@@ -6,6 +6,7 @@ import { chromium } from "playwright";
 
 const OUT = process.argv[2] ?? "docs/screenshots";
 const SKIP_DEFS = process.argv.includes("--skip-definitions");
+const AFTER_ONLY = process.argv.includes("--definitions-after-only");
 const DASH = process.env.DASH ?? "http://localhost:8080";
 const browser = await chromium.launch();
 const errors = [];
@@ -60,12 +61,22 @@ if (!SKIP_DEFS) {
 await p.goto(`${DASH}/#/definitions`);
 await p.waitForSelector(".defs-current");
 await p.waitForTimeout(3000);
+if (!AFTER_ONLY) {
 await shot(p, "definitions-before");
+// A rule many plants debate: are minor stops an Availability loss or a Performance loss?
+await p.getByRole("radio", { name: "How a state counts" }).click();
+await p.locator(".kselect", { hasText: "State" }).locator(".kselect-trigger").click();
+await p.getByRole("option", { name: "Minor stop" }).click();
+await p.locator(".kselect", { hasText: "Counts as" }).locator(".kselect-trigger").click();
+await p.getByRole("option", { name: "Run time" }).click();
 await p.getByText("An earlier hour").click();
-await p.locator("input[type=text]").fill("White lamp means no order; no order is planned time (decided in the weekly OEE review)");
+await p.locator("input[type=text]").fill("Minor stops count as run time: they are a Performance loss, not Availability (OEE review)");
 await p.getByRole("button", { name: "Add definition" }).click();
 await p.waitForSelector(".ok");
+}
 await p.waitForTimeout(3500);
+await p.evaluate(() => window.scrollTo(0, 0));
+await p.waitForTimeout(300);
 await shot(p, "definitions-after");
 }
 
