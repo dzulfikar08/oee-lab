@@ -36,6 +36,10 @@
   dl { display: grid; grid-template-columns: auto 1fr; gap: .2rem 1rem; margin: 0; font-variant-numeric: tabular-nums; }
   dt { color: var(--text-2); }
   dd { margin: 0; }
+  .reason-form { display: flex; flex-direction: column; gap: .5rem; }
+  .reason-form label { display: flex; flex-direction: column; gap: .2rem; font-size: .85rem; color: var(--text-2); }
+  .reason-form select, .reason-form input { min-height: 40px; border: 1px solid var(--rule); border-radius: 4px; background: #f6f7f8; font: inherit; color: var(--text); padding: 0 .5rem; }
+  .reason-form select:focus-visible, .reason-form input:focus-visible { outline: 3px solid #1d6fe0; }
   .feeders { list-style: none; margin: 0 0 .75rem; padding: 0; font-size: .85rem; }
   .feeders li { display: flex; justify-content: space-between; gap: .5rem; padding: .2rem 0; border-bottom: 1px solid #edf0f2; }
   .feeders .dead { color: #b3261e; font-weight: 600; }
@@ -59,10 +63,24 @@
       <h2>Selected machine</h2>
       <div class="big"><span class="dot" id="sel-dot"></span><div><div id="sel-code" class="code">Pick a machine</div><div id="sel-since" class="hint"></div></div></div>
       <div class="buttons" id="force" aria-label="Set the lamp"></div>
-      <p class="hint">Sets the lamp now, as an operator would. The machine publishes the change over MQTT.</p>
+      <p class="hint">Sets the lamp now, as an operator would.</p>
     </section>
     <section class="card">
-      <h2>Last message published</h2>
+      <h2>Reason for this stop</h2>
+      <form id="reason-form" class="reason-form">
+        <label>Reason <select id="r-code" required></select></label>
+        <div id="r-failure" hidden>
+          <label>Failure mode (ISO 14224) <select id="r-mode"></select></label>
+          <label>Failure mechanism (ISO 14224) <select id="r-mech"></select></label>
+          <label>Failure cause, if known <select id="r-cause"><option value="">Not known yet</option></select></label>
+          <label>Part that failed <input id="r-item" maxlength="60" placeholder="Maintainable item, e.g. Hydraulic pump" /></label>
+        </div>
+        <button class="plain" type="submit" id="r-send">Send reason</button>
+        <p class="hint" id="r-status">Pick a machine that is stopped.</p>
+      </form>
+    </section>
+    <section class="card">
+      <h2 id="last-title">Last lamp change, as a contract message</h2>
       <pre id="last">nothing yet</pre>
     </section>
     <section class="card">
@@ -122,6 +140,49 @@ function paint(m) {
   }
   if (selected === m.machine) showSelected();
 }
+// ---- stop reasons (the line HMI)
+let catalogue = null;
+const lastReason = new Map();
+async function loadCatalogue() {
+  catalogue = await (await fetch("/api/catalogue")).json();
+  const opt = (sel, list, empty) => { for (const x of list) sel.append(new Option(`${x.code}, ${x.name}`, x.code)); };
+  opt(document.getElementById("r-mode"), catalogue.iso14224.failure_modes);
+  opt(document.getElementById("r-mech"), catalogue.iso14224.failure_mechanisms);
+  opt(document.getElementById("r-cause"), catalogue.iso14224.failure_causes);
+}
+function fillReasons() {
+  const m = machines.get(selected);
+  const sel = document.getElementById("r-code");
+  const status = document.getElementById("r-status");
+  sel.textContent = "";
+  const stopped = m && m.color !== "GREEN" && m.powered !== false;
+  document.getElementById("r-send").disabled = !stopped;
+  if (!m || !catalogue) return;
+  if (!stopped) { status.textContent = m.powered === false ? "No power: nothing to enter until it is back." : "Running: no stop to explain."; return; }
+  for (const r of catalogue.reasons.filter((x) => x.colors.includes(m.color))) sel.append(new Option(r.name, r.code));
+  const last = lastReason.get(selected);
+  status.textContent = last && last.stop_ts === (m.stop_ts ?? m.since) ? `Given: ${last.reason}${last.failure ? ` (${last.failure.mode} / ${last.failure.mechanism}${last.failure.cause ? " / " + last.failure.cause : ""})` : ""}` : "No reason given yet for this stop.";
+  onReasonChange();
+}
+function onReasonChange() {
+  const r = catalogue?.reasons.find((x) => x.code === document.getElementById("r-code").value);
+  const box = document.getElementById("r-failure");
+  box.hidden = !r?.failure;
+  if (r?.failure) { document.getElementById("r-mode").value = r.mode; document.getElementById("r-mech").value = r.mechanism; }
+}
+document.getElementById("r-code").onchange = onReasonChange;
+document.getElementById("reason-form").onsubmit = async (e) => {
+  e.preventDefault();
+  if (!selected) return;
+  const r = catalogue.reasons.find((x) => x.code === document.getElementById("r-code").value);
+  const body = { machine: selected, reason: r.code };
+  if (r.failure) Object.assign(body, { mode: document.getElementById("r-mode").value, mechanism: document.getElementById("r-mech").value,
+    cause: document.getElementById("r-cause").value || undefined, item: document.getElementById("r-item").value.trim() || undefined });
+  const res = await fetch("/api/reason", { method: "POST", body: JSON.stringify(body) });
+  const j = await res.json();
+  document.getElementById("r-status").textContent = res.ok ? `Sent: ${r.name}.` : j.error;
+};
+
 function select(code) {
   if (selected) tiles.get(selected)?.setAttribute("aria-pressed", "false");
   selected = code; tiles.get(code)?.setAttribute("aria-pressed", "true");
@@ -129,6 +190,7 @@ function select(code) {
 }
 function showSelected() {
   const m = machines.get(selected); if (!m) return;
+  fillReasons();
   document.getElementById("sel-dot").style.background = HEX[m.color];
   document.getElementById("sel-code").textContent = m.powered === false ? `${m.machine}, no power` : `${m.machine}, ${m.color.toLowerCase()} lamp, ${m.product ?? ""}`;
   document.getElementById("sel-since").textContent = `since ${new Date(m.since ?? m.ts).toLocaleTimeString("en-GB", { timeZone: "Asia/Singapore" })} SGT`;
@@ -169,8 +231,11 @@ function power(p) {
 
 function stats(s) {
   document.getElementById("stats").innerHTML =
-    `<dt>Broker</dt><dd>${s.broker}</dd><dt>Machines</dt><dd>${s.machines}</dd><dt>State messages</dt><dd>${s.state}</dd>` +
-    `<dt>Count messages</dt><dd>${s.count}</dd><dt>EMS messages</dt><dd>${s.power}</dd><dt>Resent (retries)</dt><dd>${s.duplicates}</dd><dt>Malformed</dt><dd>${s.malformed}</dd>`;
+    `<dt>Broker</dt><dd>${s.broker}</dd><dt>Machines</dt><dd>${s.machines}</dd>` +
+    (s.mode === "gateway" ? "" : `<dt>State messages</dt><dd>${s.state}</dd><dt>Count messages</dt><dd>${s.count}</dd>`) +
+    `<dt>Stop reasons</dt><dd>${s.reason}</dd><dt>EMS messages</dt><dd>${s.power}</dd>` +
+    (s.mode === "gateway" ? `<dt>Machines publish via</dt><dd>${s.gateway?.unreachable ? "edge gateway, not reachable" : `edge gateway (Modbus)`}</dd>` +
+      (s.gateway && !s.gateway.unreachable ? `<dt>Gateway outbox</dt><dd>${s.gateway.outbox_pending} waiting${s.gateway.connected ? "" : ", broker not reachable"}</dd><dt>PLCs answering</dt><dd>${s.gateway.machines_online} of ${s.gateway.machines}</dd><dt>Gateway messages acked</dt><dd>${s.gateway.acked}</dd>` : "") : `<dt>Resent (retries)</dt><dd>${s.duplicates}</dd>`) + `<dt>Malformed</dt><dd>${s.malformed}</dd>`;
 }
 
 (async () => {
@@ -180,11 +245,13 @@ function stats(s) {
   es.onerror = () => (document.getElementById("conn").textContent = "simulator not reachable");
   es.addEventListener("state", (e) => {
     const d = JSON.parse(e.data);
-    paint({ ...machines.get(d.machine), ...d, since: d.ts });
+    paint({ ...machines.get(d.machine), ...d, since: d.ts, stop_ts: d.ts });
     document.getElementById("last").textContent = `${d.topic}\n${JSON.stringify(d.payload, null, 1)}`;
   });
   es.addEventListener("stats", (e) => stats(JSON.parse(e.data)));
   es.addEventListener("power", (e) => power(JSON.parse(e.data)));
+  es.addEventListener("reason", (e) => { const r = JSON.parse(e.data); lastReason.set(r.machine, r); if (r.machine === selected) fillReasons(); });
+  loadCatalogue().then(fillReasons);
   setInterval(() => (document.getElementById("clock").textContent = new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Singapore" }) + " SGT"), 1000);
 })();
 </script>

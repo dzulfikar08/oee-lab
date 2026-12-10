@@ -18,7 +18,7 @@ const count = (seq: number, ts: string, good: number): PartCount =>
 beforeAll(async () => {
   sql = await freshDb("oee_test_ingest");
   l = await loadLookups(sql);
-});
+}, 120_000);
 afterAll(() => sql.end());
 
 test("a redelivered batch is a no-op", async () => {

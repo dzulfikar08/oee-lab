@@ -1,38 +1,58 @@
-// The machines, live. Each production line has an edge gateway that publishes its
-// machines' lamp changes and part counts over MQTT (QoS 1) to the plant broker.
-// A small local UI shows what the machines themselves are showing.
+// The machines, live.
+//   MODE=gateway  each machine is a PLC with a Modbus TCP register image; the Rust edge gateway
+//                 polls the registers and publishes the contract messages (the realistic set-up).
+//   MODE=direct   each line publishes its machines' messages over MQTT itself (no gateway).
+// Operators enter stop reasons on the line HMI, which publishes them over MQTT in both modes.
+// The EMS (power meters) also lives here. A small local UI shows what the machines show.
 import mqtt, { type MqttClient } from "mqtt";
-import { Counter, Machine, loadRegister, loadFeeders, topic, powerTopic, type Color, type Asset, type Cause, type Outage } from "./model";
+import { ServerTCP } from "modbus-serial";
+import { Counter, Machine, Operator, loadRegister, loadFeeders, loadCatalogue, topic, powerTopic,
+         type Color, type Asset, type Cause, type Outage } from "./model";
 
 const MQTT_URL = process.env.MQTT_URL ?? "mqtt://localhost:1883";
 const N = Number(process.env.MACHINES ?? 200);
 const LIVELY = Number(process.env.LIVELY ?? 20);       // speeds up state changes for a lively demo
-const WINDOW_MS = Number(process.env.COUNT_WINDOW_S ?? 15) * 1000;
+const MODE = (process.env.MODE ?? "direct") as "direct" | "gateway";
+const MODBUS_PORT = Number(process.env.MODBUS_PORT ?? 5020);
+// With a gateway the PLC counters tick every second and the gateway windows them.
+const WINDOW_MS = Number(process.env.COUNT_WINDOW_S ?? (MODE === "gateway" ? 1 : 15)) * 1000;
 const DUP_RATE = Number(process.env.DUP_RATE ?? 0.01); // re-publish a message now and then, like a retry
 const UI_PORT = Number(process.env.UI_PORT ?? 8081);
+const GATEWAY_STATUS_URL = process.env.GATEWAY_STATUS_URL ?? "http://localhost:8082/";
 
 const reg = await loadRegister();
 const assets = reg.machines.slice(0, N);
 const feeders = await loadFeeders();
 
-// One MQTT connection per line, like one edge gateway per line.
+// Direct mode: one MQTT connection per line, like one edge gateway per line.
 const clients = new Map<string, MqttClient>();
-for (const line of new Set(assets.map((a) => a.line))) {
-  const c = mqtt.connect(MQTT_URL, { clientId: `edge-${reg.site}-${line}`, clean: true, reconnectPeriod: 1000 });
-  c.on("error", (e) => console.error(`mqtt ${line}:`, e.message));
-  clients.set(line, c);
+if (MODE === "direct") {
+  for (const line of new Set(assets.map((a) => a.line))) {
+    const c = mqtt.connect(MQTT_URL, { clientId: `edge-${reg.site}-${line}`, clean: true, reconnectPeriod: 1000 });
+    c.on("error", (e) => console.error(`mqtt ${line}:`, e.message));
+    clients.set(line, c);
+  }
 }
-await Promise.all([...clients.values()].map((c) => new Promise<void>((r) => (c.connected ? r() : c.once("connect", () => r())))));
-console.log(`machines: ${assets.length} on ${clients.size} edge connections to ${MQTT_URL}`);
+// The operator HMI: stop reasons (and the malformed-message demo).
+const hmi = mqtt.connect(MQTT_URL, { clientId: `hmi-${reg.site}`, clean: true, reconnectPeriod: 1000 });
+await Promise.all([...clients.values(), hmi].map((c) => new Promise<void>((r) => (c.connected ? r() : c.once("connect", () => r())))));
+console.log(MODE === "direct"
+  ? `machines: ${assets.length} on ${clients.size} edge connections to ${MQTT_URL}`
+  : `machines: ${assets.length} PLCs on Modbus TCP :${MODBUS_PORT} (unit id = machine number), for the edge gateway`);
+
+const operator = new Operator(await loadCatalogue());
 
 // UI listeners (server-sent events from this process, not from the broker).
 const ui = new Set<(e: string, d: unknown) => void>();
 const tell = (e: string, d: unknown) => { for (const l of ui) l(e, d); };
-const sent = { state: 0, count: 0, duplicates: 0, malformed: 0, power: 0 };
+const sent = { state: 0, count: 0, duplicates: 0, malformed: 0, power: 0, reason: 0 };
 
 // Sequence numbers start at boot time (ms) so they keep rising across restarts.
 const bootSeq = Date.now();
-type Sim = { m: Machine; c: Counter; last: number; timer?: ReturnType<typeof setTimeout>; seq: number };
+// The PLC register image a gateway reads (see edge-gateway/README.md for the map).
+type Plc = { lamp: number; product: number; good: number; reject: number; changeTs: number; changes: number };
+type Sim = { m: Machine; c: Counter; last: number; timer?: ReturnType<typeof setTimeout>; seq: number; plc: Plc; stopTs: number; reasonSeq: number };
+const LAMP_CODE: Record<Color, number> = { OFF: 0, GREEN: 1, YELLOW: 2, RED: 3, BLUE: 4, WHITE: 5 };
 const sims = new Map<string, Sim>();
 
 // ---------------------------------------------------------------- power (the EMS side)
@@ -73,6 +93,7 @@ setInterval(emsHeartbeat, 60_000);
 
 function publish(a: Asset, kind: "state" | "count", payload: object) {
   if (!powered(a)) return;   // a machine without power says nothing
+  if (MODE === "gateway") return;   // the gateway reads the PLC instead
   const body = JSON.stringify(payload);
   const client = clients.get(a.line)!;
   client.publish(topic(a, kind), body, { qos: 1 });
@@ -83,19 +104,49 @@ function publish(a: Asset, kind: "state" | "count", payload: object) {
   sent[kind]++;
 }
 
-function publishState(s: Sim, ts: number) {
+function publishState(s: Sim, ts: number, restart = false) {
   const a = s.m.asset;
   const payload = { schema: "oee.lamp-state/1", machine: a.code, seq: ++s.seq, ts: new Date(ts).toISOString(), color: s.m.color, product: s.m.product };
+  s.plc.lamp = LAMP_CODE[s.m.color];
+  s.plc.product = Math.max(0, a.products.findIndex((p) => p.product === s.m.product));
+  s.plc.changeTs = ts;
+  s.plc.changes = (s.plc.changes + 1) & 0xffff;
+  s.stopTs = ts;
   publish(a, "state", payload);
+  if (s.m.color !== "GREEN" && !s.m.scheduleImposed && !restart) operatorEntersReason(s, ts, s.m.color);
   tell("state", { machine: a.code, color: s.m.color, product: s.m.product, ts: payload.ts, seq: payload.seq, topic: topic(a, "state"), payload, powered: true });
 }
 
 function publishCount(s: Sim) {
   return (c: { ts: number; window_s: number; product: string; good: number; reject: number }) => {
     const a = s.m.asset;
+    s.plc.good = (s.plc.good + c.good) >>> 0;
+    s.plc.reject = (s.plc.reject + c.reject) >>> 0;
     publish(a, "count", { schema: "oee.part-count/1", machine: a.code, seq: ++s.seq, ts: new Date(c.ts).toISOString(),
                           window_s: c.window_s, product: c.product, good: c.good, reject: c.reject });
   };
+}
+
+// ---------------------------------------------------------------- stop reasons (the HMI)
+function publishReason(s: Sim, stopTs: number, r: { reason: string; failure?: { mode: string; mechanism: string; cause?: string }; item?: string; note?: string }) {
+  const a = s.m.asset;
+  const payload = { schema: "oee.stop-reason/1", machine: a.code, seq: ++s.reasonSeq, ts: new Date().toISOString(),
+                    stop_ts: new Date(stopTs).toISOString(), ...r };
+  hmi.publish(topic(a, "reason"), JSON.stringify(payload), { qos: 1 });
+  sent.reason++;
+  tell("reason", payload);
+}
+// Somebody walks up a little later and picks a reason, for most stops; maintenance adds the cause later.
+function operatorEntersReason(s: Sim, stopTs: number, color: Color) {
+  const r = operator.reasonFor(s.m.asset, color, Math.random);
+  if (!r) return;
+  setTimeout(() => {
+    if (!powered(s.m.asset)) return;
+    publishReason(s, stopTs, r);
+    if (r.failure && Math.random() < 0.6)
+      setTimeout(() => publishReason(s, stopTs, { ...r, failure: { ...r.failure!, cause: operator.causeFor(Math.random) } }),
+                 (30 + Math.random() * 90) * 1000);
+  }, (3 + Math.random() * 27) * 1000 * (20 / Math.max(1, LIVELY)));
 }
 
 function schedule(s: Sim) {
@@ -113,7 +164,8 @@ function schedule(s: Sim) {
 const t0 = Date.now();
 for (const a of assets) {
   const m = new Machine(a, t0 & 0xffff, LIVELY);
-  const s: Sim = { m, c: new Counter(m, WINDOW_MS), last: t0, seq: bootSeq };
+  const s: Sim = { m, c: new Counter(m, WINDOW_MS), last: t0, seq: bootSeq, stopTs: t0, reasonSeq: bootSeq,
+                   plc: { lamp: 0, product: 0, good: 0, reject: 0, changeTs: t0, changes: 0 } };
   sims.set(a.code, s);
   m.start(t0);
   publishState(s, t0);   // on (re)connect every machine reports its current colour
@@ -141,7 +193,7 @@ function endOutage(o: Outage) {
     if (!chainOf(s.m.asset.feeder).includes(o.feeder) || !powered(s.m.asset)) continue;
     s.last = now;
     s.m.restore(now);
-    publishState(s, now);   // back online: report the current lamp, as on any reconnect
+    publishState(s, now, true);   // back online: report the current lamp, as on any reconnect
     schedule(s);
   }
   tell("power", { feeders: powerSnapshot(), emsQuiet: Date.now() < emsQuietUntil });
@@ -163,6 +215,46 @@ emsHeartbeat();
 
 const COLORS: Color[] = ["GREEN", "YELLOW", "RED", "BLUE", "WHITE", "OFF"];
 
+// The gateway's own status, fetched here and pushed to the panel with the other counters.
+let gatewayStatus: unknown = null;
+if (MODE === "gateway") setInterval(async () => {
+  try { gatewayStatus = await (await fetch(GATEWAY_STATUS_URL, { signal: AbortSignal.timeout(1000) })).json(); }
+  catch { gatewayStatus = { unreachable: true }; }
+}, 5_000);
+
+// ---------------------------------------------------------------- the PLCs, on Modbus TCP
+// Holding registers per unit (unit id = position in the asset register + 1):
+//   0 lamp (0 off, 1 green, 2 yellow, 3 red, 4 blue, 5 white)   1 product index
+//   2-3 good parts (u32)   4-5 rejects (u32)   6-9 last lamp change, ms since epoch (u64)
+//   10 lamp change counter (u16)
+// A PLC without power does not answer: exception 0x0B (gateway target failed to respond).
+const byUnit = [...sims.values()];
+if (MODE === "gateway") {
+  const words = (v: number, n: number) => {
+    const out: number[] = [];
+    let x = BigInt(Math.max(0, Math.floor(v)));
+    for (let i = 0; i < n; i++) { out.unshift(Number(x & 0xffffn)); x >>= 16n; }
+    return out;
+  };
+  new ServerTCP({
+    getMultipleHoldingRegisters: (addr: number, length: number, unitID: number) => {
+      const s = byUnit[unitID - 1];
+      if (!s) throw { modbusErrorCode: 0x0b, msg: "no such unit" };
+      if (!powered(s.m.asset)) throw { modbusErrorCode: 0x0b, msg: "no power" };
+      const p = s.plc;
+      const image = [p.lamp, p.product, ...words(p.good, 2), ...words(p.reject, 2), ...words(p.changeTs, 4), p.changes];
+      if (addr + length > image.length) throw { modbusErrorCode: 0x02, msg: "illegal address" };
+      return image.slice(addr, addr + length);
+    },
+    getHoldingRegister: (addr: number, unitID: number) => {
+      const s = byUnit[unitID - 1];
+      if (!s || !powered(s.m.asset)) throw { modbusErrorCode: 0x0b, msg: "no power" };
+      return 0;
+    },
+  } as any, { host: "0.0.0.0", port: MODBUS_PORT, unitID: 255, debug: false });
+  console.log(`Modbus TCP on :${MODBUS_PORT}`);
+}
+
 Bun.serve({
   port: UI_PORT,
   idleTimeout: 60,
@@ -172,6 +264,7 @@ Bun.serve({
       Response.json([...sims.values()].map((s) => ({
         machine: s.m.asset.code, name: s.m.asset.name, area: s.m.asset.area, line: s.m.asset.line,
         color: s.m.color, product: s.m.product, since: new Date(s.m.since).toISOString(), powered: powered(s.m.asset),
+        stop_ts: new Date(s.stopTs).toISOString(),
       }))),
     "/api/power": () => Response.json({ feeders: powerSnapshot(), emsQuiet: Date.now() < emsQuietUntil }),
     // Demo: power events, as the plant would see them.
@@ -193,7 +286,23 @@ Bun.serve({
         return Response.json({ ok: true, until: new Date(emsQuietUntil).toISOString() });
       },
     },
-    "/api/stats": () => Response.json({ ...sent, machines: sims.size, lively: LIVELY, broker: MQTT_URL }),
+    "/api/catalogue": async () => Response.json(await loadCatalogue()),
+    // The operator gives a reason for the machine's current stop.
+    "/api/reason": {
+      POST: async (req) => {
+        const b = (await req.json()) as { machine: string; reason: string; mode?: string; mechanism?: string; cause?: string; item?: string; note?: string };
+        const s = sims.get(b.machine);
+        if (!s) return Response.json({ error: "unknown machine" }, { status: 400 });
+        if (s.m.color === "GREEN") return Response.json({ error: "the machine is running: no stop to explain" }, { status: 409 });
+        publishReason(s, s.stopTs, {
+          reason: b.reason,
+          ...(b.mode && b.mechanism ? { failure: { mode: b.mode, mechanism: b.mechanism, ...(b.cause ? { cause: b.cause } : {}) } } : {}),
+          ...(b.item ? { item: b.item.slice(0, 60) } : {}), ...(b.note ? { note: b.note.slice(0, 200) } : {}),
+        });
+        return Response.json({ ok: true });
+      },
+    },
+    "/api/stats": () => Response.json({ ...sent, machines: sims.size, lively: LIVELY, broker: MQTT_URL, mode: MODE }),
     // Demo: make a machine change colour now, as if an operator pressed a button.
     "/api/force": {
       POST: async (req) => {
@@ -214,7 +323,7 @@ Bun.serve({
     "/api/malformed": {
       POST: () => {
         const a = assets[0];
-        clients.get(a.line)!.publish(topic(a, "state"),
+        (clients.get(a.line) ?? hmi).publish(topic(a, "state"),
           JSON.stringify({ schema: "oee.lamp-state/1", machine: a.code, seq: 1, ts: new Date().toISOString(), color: "PURPLE" }), { qos: 1 });
         sent.malformed++;
         return Response.json({ ok: true });
@@ -227,10 +336,10 @@ Bun.serve({
           const enc = new TextEncoder();
           send = (e, d) => ctl.enqueue(enc.encode(`event: ${e}\ndata: ${JSON.stringify(d)}\n\n`));
           ui.add(send);
-          send("stats", { ...sent, machines: sims.size, lively: LIVELY, broker: MQTT_URL });
+          send("stats", { ...sent, machines: sims.size, lively: LIVELY, broker: MQTT_URL, mode: MODE });
           send("power", { feeders: powerSnapshot(), emsQuiet: Date.now() < emsQuietUntil });
           // Publisher counters go out on the same stream every few seconds: nothing on the page polls.
-          const ka = setInterval(() => send("stats", { ...sent, machines: sims.size, lively: LIVELY, broker: MQTT_URL }), 5_000);
+          const ka = setInterval(() => send("stats", { ...sent, machines: sims.size, lively: LIVELY, broker: MQTT_URL, mode: MODE, gateway: gatewayStatus }), 5_000);
           req.signal.addEventListener("abort", () => { ui.delete(send); clearInterval(ka); });
         },
       });
@@ -242,6 +351,7 @@ console.log(`machine UI on :${UI_PORT}`);
 
 const stop = async () => {
   for (const c of clients.values()) await c.endAsync();
+  await hmi.endAsync();
   await ems.endAsync();
   process.exit(0);
 };

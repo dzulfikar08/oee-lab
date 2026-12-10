@@ -3,7 +3,7 @@
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { createQuery } from "@tanstack/solid-query";
 import { api } from "../api";
-import { useLabels, useLive, useMeta, useMachinePower, dur, time } from "../lib";
+import { useLabels, useLive, useMeta, useMachinePower, useReasons, dur, time } from "../lib";
 import { Zones, Walkways, Pois, pts } from "../layout/Plan";
 import { box, center, type Pt } from "../layout/types";
 import { buildGraph, route, walkTime } from "../layout/route";
@@ -18,6 +18,14 @@ export default function FloorMap() {
   const live = useLive();
   const labels = useLabels();
   const mpower = useMachinePower();
+  const reasons = useReasons();
+  // The reason given for a machine's current stop (a few seconds of clock skew allowed, as in the reports).
+  const reasonFor = (machineId: number, stopTs: string) => {
+    const r = reasons.data?.[machineId];
+    if (!r) return undefined;
+    const d = Date.parse(r.stop_ts) - Date.parse(stopTs);
+    return d >= -1000 && d <= 5000 ? labels().reason.get(r.reason_id) : undefined;
+  };
   const meta = useMeta();
   const [now, setNow] = createSignal(Date.now());
   const t = setInterval(() => setNow(Date.now()), 1000);
@@ -111,6 +119,9 @@ export default function FloorMap() {
                       <span class="att-code">{b.m?.code}</span>
                       <span class="att-time">{dur((now() - Date.parse(b.s.ts)) / 1000)}</span>
                       <span class="att-where">{b.m ? `${areaName(b.m.area)} line ${b.m.line.split("-l")[1]}` : ""}</span>
+                      <span class="att-reason" classList={{ none: !reasonFor(b.s.machine_id, b.s.ts) }}>
+                        {reasonFor(b.s.machine_id, b.s.ts)?.name ?? "No reason given yet"}
+                      </span>
                       <span class="att-walk">
                         {!b.pm ? "not on the map" : b.r ? `${Math.round(b.r.length)} m, ${walkTime(b.r.length)}` : "no walkway leads there"}
                       </span>

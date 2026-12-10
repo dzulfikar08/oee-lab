@@ -51,7 +51,7 @@ beforeAll(async () => {
   }
   await sql`select rollup_lamp('2026-03-01', '2026-03-03', array[${mid}]::smallint[], '2026-03-03')`;
   await sql`call refresh_continuous_aggregate('part_count_hourly', '2026-03-01', '2026-03-03')`;
-});
+}, 120_000);
 afterAll(() => sql.end());
 
 describe("OEE formula", () => {

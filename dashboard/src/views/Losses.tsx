@@ -93,6 +93,38 @@ export default function Losses() {
     const unknownS = sum((id) => id === 2);
     return { on: sum((id) => id === 1) / total, off: sum((id) => id >= 3) / total, unknown: unknownS / total, unknownS };
   });
+  // Why: the reasons operators gave, with the ISO 22400 time element each belongs to.
+  const reasonBars = createMemo(() => {
+    const l = labels();
+    const rows = (losses.data?.byReason ?? []).filter((r) => r.time_class === "unplanned_stop");
+    const byId = new Map<number, { seconds: number; entries: number }>();
+    for (const r of rows) {
+      const cur = byId.get(r.reason_id) ?? { seconds: 0, entries: 0 };
+      byId.set(r.reason_id, { seconds: cur.seconds + r.seconds, entries: cur.entries + r.entries });
+    }
+    const total = [...byId.values()].reduce((a, r) => a + r.seconds, 0);
+    return [...byId.entries()].sort((a, b) => b[1].seconds - a[1].seconds).slice(0, 12).map(([id, r]) => {
+      const rc = l.reason.get(id);
+      return {
+        key: id,
+        label: <>{rc?.name ?? "No reason given"}</>,
+        value: r.seconds,
+        text: hours(r.seconds),
+        note: `${rc ? rc.iso22400_element + ", " : ""}${pct(r.seconds / total)} of losses`,
+        muted: !rc,
+      };
+    });
+  });
+  const mechanismBars = createMemo(() =>
+    (losses.data?.byMechanism ?? []).map((r) => ({
+      key: r.mechanism ?? "none",
+      label: <>{r.mechanism ? `${r.mechanism} ${labels().mechanism.get(r.mechanism)?.name ?? ""}` : "Not coded"}</>,
+      value: r.seconds,
+      text: hours(r.seconds),
+      note: `${num(r.events)} failures`,
+    })),
+  );
+  const failureCsv = () => `/api/failures?format=csv&from=${encodeURIComponent(range().from)}&to=${encodeURIComponent(range().to)}`;
   const worst = createMemo(() =>
     (losses.data?.byMachine ?? []).map((r) => ({
       key: r.machine_id,
@@ -134,6 +166,24 @@ export default function Losses() {
           <Show when={worst().length} fallback={<p class="empty">No machine lost time in this range.</p>}>
             <Bars title="Machines with the most lost time" bars={worst()} />
           </Show>
+        </div>
+      </Show>
+
+      <Show when={losses.data}>
+        <div class="two-col reasons">
+          <Show when={reasonBars().length} fallback={<p class="empty">No stops with a reason in this range.</p>}>
+            <Bars title="Lost time by stop reason (unplanned stops)" bars={reasonBars()}
+                  caption="Reasons come from the operators. ADOT down time, AUST setup, ADET delay: ISO 22400-2 time elements." />
+          </Show>
+          <div>
+            <Show when={mechanismBars().length} fallback={<p class="empty">No failures recorded in this range.</p>}>
+              <Bars title="Failures by ISO 14224 failure mechanism" bars={mechanismBars()} />
+            </Show>
+            <p class="chart-caption">
+              <a href={failureCsv()} download="">Download the failure log</a> (CSV, one row per failure: machine, start, duration,
+              ISO 14224 failure mode, mechanism, cause and the part that failed), the input for reliability analysis and predictive maintenance.
+            </p>
+          </div>
         </div>
       </Show>
 

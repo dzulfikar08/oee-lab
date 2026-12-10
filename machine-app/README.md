@@ -1,16 +1,24 @@
 # Machine app (edge team)
 
-Simulates the plant's machines and publishes what their tower lamps and part counters do.
-It talks to the rest of the system through one thing only: MQTT messages that follow
-[`../contract`](../contract). It does not know about the database, the reports or the dashboard.
+Simulates the plant's machines, the operators at the line HMIs, and the energy monitoring
+system's meters. It talks to the rest of the system through MQTT messages that follow
+[`../contract`](../contract), and (in the default `MODE=gateway`) through Modbus TCP registers
+that the [Rust edge gateway](../edge-gateway) reads. It does not know about the database,
+the reports or the dashboard.
 
 - `src/model.ts`: one machine. A five-colour tower lamp driven by a small state model (run,
   minor stops, breakdowns, changeovers, waiting), a shift schedule per line (some lines run
   three shifts six days a week, some two shifts on weekdays, some round the clock), a speed
   and reject rate per machine. Seeded, so a machine behaves the same in history and live.
-- `src/main.ts`: live mode. One MQTT connection per line (like one edge gateway per line),
-  QoS 1, every lamp change published as it happens, part counts every 15 s. About 1 % of
-  messages are published twice on purpose, to exercise idempotent ingestion.
+- `src/main.ts`: live mode.
+  - `MODE=gateway` (default in compose): every machine is a PLC with a Modbus TCP register
+    image on port 5020 (unit id = machine number; map in the gateway's README). A PLC without
+    power answers with exception 0x0B. The edge gateway publishes.
+  - `MODE=direct`: one MQTT connection per line publishes lamp changes as they happen and part
+    counts every 15 s; about 1 % of messages twice, to exercise idempotent ingestion.
+  - Operators: for most stops someone enters a reason on the HMI a little later, published as
+    `.../reason`; for failures, maintenance adds the ISO 14224 cause afterwards. Each machine
+    has a weak spot that keeps failing (a pattern for predictive maintenance to find).
 - The EMS: the same process plays the energy monitoring system. It reports each feeder
   (utility incomer, one main panel per area) every minute and on every change, on its own
   MQTT connection. When a feeder loses power, the machines below it stop mid-state and
@@ -18,7 +26,8 @@ It talks to the rest of the system through one thing only: MQTT messages that fo
 - `src/backfill.ts`: writes months of history (machines and EMS, with utility outages,
   breaker trips and a monthly planned isolation) as NDJSON in the contract's bulk format.
 - `public/index.html`: the edge panel on port 8081. Shows each machine's lamp as the
-  simulator sees it, lets you set a lamp by hand, cut the power (utility outage, or a
+  simulator sees it, lets you set a lamp by hand, give the reason for a stop (with ISO 14224
+  failure mode, mechanism, cause and the part that failed), cut the power (utility outage, or a
   breaker trip on one panel), make the EMS stop reporting, and send a malformed message to
   test the dead-letter path. It is fed by this process's own event stream, not by the broker.
 
@@ -32,6 +41,8 @@ bun install && bun src/main.ts        # or locally, broker on localhost:1883
 | Variable | Default | |
 |---|---|---|
 | `MQTT_URL` | `mqtt://localhost:1883` | Broker |
+| `MODE` | `direct` (compose: `gateway`) | Who publishes machine data: the simulator, or the edge gateway via Modbus |
+| `MODBUS_PORT` | `5020` | PLC register image (gateway mode) |
 | `MACHINES` | `200` | How many machines from the asset register |
 | `LIVELY` | `20` | Divides state durations, so the board moves faster than a real plant |
 | `COUNT_WINDOW_S` | `15` | Part count window |

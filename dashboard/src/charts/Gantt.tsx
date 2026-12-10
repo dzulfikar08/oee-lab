@@ -4,7 +4,8 @@ import { useWidth } from "./size";
 import type { Timeline } from "../api";
 import { time, dur } from "../lib";
 
-type Labels = { color: Map<number, { hex: string; code: string }>; state: Map<number, { name: string }>; machine: Map<number, { code: string }> };
+type Labels = { color: Map<number, { hex: string; code: string }>; state: Map<number, { name: string }>; machine: Map<number, { code: string }>;
+                reason?: Map<number, { name: string }> };
 
 export function Gantt(props: { data: Timeline; labels: Labels; title: string }) {
   let box: HTMLDivElement | undefined;
@@ -71,6 +72,7 @@ export function Gantt(props: { data: Timeline; labels: Labels; title: string }) 
               <div class="tooltip-label">{props.labels.machine.get(r().machine_id)?.code}, {r().supply_id >= 3 ? "no power (EMS)" : `${props.labels.color.get(r().color_id)?.code.toLowerCase()} lamp`}{r().supply_id === 2 ? ", no EMS data" : ""}</div>
               <div class="tooltip-value">{r().state_id ? props.labels.state.get(r().state_id!)?.name : "No definition"}</div>
               <div class="tooltip-detail">{time(r().s)} to {time(r().e)}, {dur((Date.parse(r().e) - Date.parse(r().s)) / 1000)}</div>
+              <Show when={r().reason_id > 0}><div class="tooltip-detail">Reason: {props.labels.reason?.get(r().reason_id)?.name}</div></Show>
             </div>
           )}
         </Show>

@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "modbus-serial": "^8.0.25",
     "mqtt": "^5.17.0"
   },
   "devDependencies": {

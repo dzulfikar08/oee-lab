@@ -17,7 +17,11 @@ imports code from the other. If a change is needed here, both teams agree on it 
 ```
 oee/v1/{site}/{area}/{line}/{machine}/state     lamp colour changed      (schemas/lamp-state.v1.json)
 oee/v1/{site}/{area}/{line}/{machine}/count     parts made in a window   (schemas/part-count.v1.json)
+oee/v1/{site}/{area}/{line}/{machine}/reason    why a machine stopped    (schemas/stop-reason.v1.json)
 ```
+
+State and count messages come from the edge gateway (which reads the machines' PLCs); reasons
+come from the line HMI, where operators enter them.
 
 | Part | Example | Rule |
 |---|---|---|
@@ -40,7 +44,7 @@ for everything or `oee.v1.*.moulding.>` for one area.
 
 ## Payloads
 
-All three schemas are JSON Schema 2020-12 with `additionalProperties: false`. The `schema`
+All four schemas are JSON Schema 2020-12 with `additionalProperties: false`. The `schema`
 field names the payload version (`oee.lamp-state/1`, `oee.part-count/1`); a new optional
 field is a minor change and keeps the version, anything else is a new version.
 
@@ -59,6 +63,12 @@ field is a minor change and keeps the version, anything else is a new version.
   "ts": "2026-12-10T14:02:07.200+08:00", "energized": false, "cause": "UTILITY", "voltage_v": 0 }
 ```
 
+```json
+{ "schema": "oee.stop-reason/1", "machine": "IM-001", "seq": 4190, "ts": "2026-12-10T06:20:00.000+08:00",
+  "stop_ts": "2026-12-10T06:02:11.512+08:00", "reason": "F-HYD",
+  "failure": { "mode": "ELU", "mechanism": "1.1", "cause": "3.4" }, "item": "Hydraulic pump" }
+```
+
 - `color` is the raw lamp colour. It never carries a business meaning ("breakdown", "no
   order"): what a colour means is a reporting decision that changes over time.
 - `seq` rises per machine. Together with `machine` and `ts` it identifies a message.
@@ -70,6 +80,10 @@ field is a minor change and keeps the version, anything else is a new version.
   highest dead feeder. A report is trusted for 15 minutes; after that the power state is unknown.
 - A machine without power publishes nothing. When power returns it publishes its current
   colour, as on any reconnect.
+- A stop reason names its stop by `stop_ts`; the receiver attaches it to the machine's latest
+  lamp change at or before `stop_ts + 5 s`. A newer message for the same stop replaces the
+  older one. `reason` is a code from `reasons/catalogue.json`; `failure` uses ISO 14224:2016
+  codes (failure mode, failure mechanism, failure cause), and the schema accepts no others.
 - Count windows are aligned to the wall clock (every 15 s live, 5 min in history) and
   never cross an hour boundary; `ts` is the start of the window.
 
@@ -91,6 +105,13 @@ For backfills and historian exports the same messages go in a file, one per line
 ```
 
 The reporting side validates every line against the same schemas.
+
+## Stop reason catalogue
+
+`reasons/catalogue.json`: the plant's 21 stop reasons, each tied to an ISO 22400-2 time
+element (ADOT, AUST, ADET, PDOT), and for failures a default ISO 14224 failure mode and
+mechanism. It also lists the ISO 14224 codes the schemas accept. Only codes confirmed from
+public sources are included; descriptions are ours. Extend it from the standard itself.
 
 ## Asset register
 

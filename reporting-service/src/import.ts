@@ -27,6 +27,7 @@ const t0 = performance.now();
 let lamp: string[] = [];
 let count: string[] = [];
 let power: string[] = [];
+let reason: string[] = [];
 let lines = 0, rejected = 0, inserted = 0;
 let minTs = Infinity, maxTs = -Infinity;
 const reasons: Record<string, number> = {};
@@ -47,8 +48,9 @@ async function copy(table: string, cols: string, rows: string[]) {
   inserted += n;
 }
 async function flush() {
-  const a = lamp, b = count, c = power;
-  lamp = []; count = []; power = [];
+  const a = lamp, b = count, c = power, d = reason;
+  lamp = []; count = []; power = []; reason = [];
+  await copy("stop_reason", "machine_id, stop_ts, ts, seq, reason_id, failure_mode, failure_mechanism, failure_cause, item, note", d);
   await copy("power_event", "feeder_id, ts, seq, supply_id, voltage_v", c);
   await copy("lamp_event", "machine_id, ts, seq, color_id, product_id", a);
   await copy("part_count", "machine_id, ts, seq, product_id, window_s, good, reject", b);
@@ -70,6 +72,10 @@ for await (const text of console) {
     const w = p.msg;
     const supply = w.energized ? 1 : { UTILITY: 3, TRIP: 4, ISOLATED: 5, UNKNOWN: 6 }[w.cause ?? "UNKNOWN"];
     power.push(`${l.feeder.get(w.feeder)}\t${w.ts}\t${w.seq}\t${supply}\t${w.voltage_v ?? "\\N"}\n`);
+  } else if (p.kind === "reason") {
+    const r = p.msg;
+    const n = (v: string | undefined) => (v === undefined ? "\\N" : v.replace(/[\t\n\\]/g, " "));
+    reason.push(`${l.machine.get(r.machine)}\t${r.stop_ts}\t${r.ts}\t${r.seq}\t${l.reason.get(r.reason)}\t${n(r.failure?.mode)}\t${n(r.failure?.mechanism)}\t${n(r.failure?.cause)}\t${n(r.item)}\t${n(r.note)}\n`);
   } else if (p.kind === "state") {
     const s = p.msg;
     lamp.push(`${l.machine.get(s.machine)}\t${s.ts}\t${s.seq}\t${l.color.get(s.color)}\t${s.product ? l.product.get(s.product) : "\\N"}\n`);
@@ -77,7 +83,7 @@ for await (const text of console) {
     const c = p.msg;
     count.push(`${l.machine.get(c.machine)}\t${c.ts}\t${c.seq}\t${l.product.get(c.product)}\t${c.window_s}\t${c.good}\t${c.reject}\n`);
   }
-  if (lamp.length + count.length + power.length >= FLUSH) {
+  if (lamp.length + count.length + power.length + reason.length >= FLUSH) {
     await flush();
     process.stderr.write(`\r${lines} lines, ${inserted} inserted, ${((performance.now() - t0) / 1000).toFixed(0)} s`);
   }
@@ -94,7 +100,11 @@ if (lines - rejected > 0) {
   // Build lamp_hourly month by month for every machine.
   for (let a = from; a < to; a += 30 * 24 * H) {
     const b = Math.min(to, a + 30 * 24 * H);
-    await sql`select rollup_lamp(${new Date(a).toISOString()}::timestamptz, ${new Date(b).toISOString()}::timestamptz)`;
+    // the live refresher may be rebuilding the open hour: take its lock so the two never collide
+    await sql.begin(async (tx) => {
+      await tx`select pg_advisory_xact_lock(4711)`;
+      await tx`select rollup_lamp(${new Date(a).toISOString()}::timestamptz, ${new Date(b).toISOString()}::timestamptz)`;
+    });
   }
   // The open hour after the import is the live refresher's job.
   await sql`delete from rollup_dirty`;

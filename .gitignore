@@ -4,3 +4,4 @@ dist/
 *.ndjson
 *.ndjson.gz
 bench/results/*.tmp
+target/

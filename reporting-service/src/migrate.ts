@@ -34,8 +34,9 @@ export async function migrate(sql: Sql) {
     applied.push(f);
   }
   await loadAssets(sql);
-  // 006 recreated the hourly rollup with the supply dimension: rebuild it once from raw events.
-  if (applied.includes("006_power.sql") && done.size > 0) {
+  await loadReasons(sql);
+  // 006/008 recreated the hourly rollup with the supply dimension: rebuild it once from raw events.
+  if ((applied.includes("006_power.sql") || applied.includes("008_stop_reasons.sql")) && done.size > 0) {
     const [{ n }] = await sql`select rebuild_rollups() n`;
     console.log(`rebuilt lamp_hourly: ${n} rows`);
   }
@@ -88,6 +89,24 @@ export async function loadAssets(sql: Sql, file = join(CONTRACT_DIR, "assets/pla
              join machine m on m.code = x.machine join product p on p.code = x.product
              on conflict do nothing`;
     await tx`select fill_calendar('2024-01-01', now() + interval '2 years')`;
+  });
+}
+
+// Reason catalogue and the ISO 14224 code lists it refers to. Insert-only, like the assets.
+export async function loadReasons(sql: Sql, file = join(CONTRACT_DIR, "reasons/catalogue.json")) {
+  type C = { iso14224: Record<"failure_modes" | "failure_mechanisms" | "failure_causes", { code: string; name: string }[]>;
+             reasons: { code: string; name: string; element: string; failure: boolean; mode?: string; mechanism?: string }[] };
+  const c: C = await Bun.file(file).json();
+  await sql.begin(async (tx) => {
+    for (const [table, list] of [["iso14224_failure_mode", c.iso14224.failure_modes],
+                                 ["iso14224_failure_mechanism", c.iso14224.failure_mechanisms],
+                                 ["iso14224_failure_cause", c.iso14224.failure_causes]] as const)
+      await tx`insert into ${tx(table)} (code, name) select * from jsonb_to_recordset(${tx.json(list)}::jsonb) as x(code text, name text)
+               on conflict (code) do nothing`;
+    await tx`insert into reason_code (code, name, iso22400_element, is_failure, default_mode, default_mechanism)
+             select code, name, element, failure, mode, mechanism
+             from jsonb_to_recordset(${tx.json(c.reasons)}::jsonb) as x(code text, name text, element text, failure boolean, mode text, mechanism text)
+             on conflict (code) do nothing`;
   });
 }
 

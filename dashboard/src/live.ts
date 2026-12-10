@@ -4,10 +4,11 @@
 //   definitions       -> definitions and every report refetch
 import { createSignal } from "solid-js";
 import type { QueryClient } from "@tanstack/solid-query";
-import type { LiveState, LivePower } from "./api";
+import type { LiveState, LivePower, LiveReason } from "./api";
 
 export type LiveMap = Record<number, LiveState>;
 export type PowerMap = Record<number, LivePower>;   // last EMS report per feeder
+export type ReasonMap = Record<number, LiveReason>; // newest reason per machine
 
 const [status, setStatus] = createSignal<"connecting" | "live" | "down">("connecting");
 const [latency, setLatency] = createSignal<{ p50: number; p95: number; n: number } | null>(null);
@@ -55,6 +56,15 @@ export function connectLive(qc: QueryClient) {
     es.addEventListener("power", (e) => {
       const p = JSON.parse((e as MessageEvent).data) as LivePower;
       qc.setQueryData<PowerMap>(["power"], (old) => ({ ...(old ?? {}), [p.feeder_id]: p }));
+    });
+    es.addEventListener("reason-snapshot", (e) => {
+      const map: ReasonMap = {};
+      for (const r of JSON.parse((e as MessageEvent).data) as LiveReason[]) map[r.machine_id] = r;
+      qc.setQueryData(["reasons"], map);
+    });
+    es.addEventListener("reason", (e) => {
+      const r = JSON.parse((e as MessageEvent).data) as LiveReason;
+      qc.setQueryData<ReasonMap>(["reasons"], (old) => ({ ...(old ?? {}), [r.machine_id]: r }));
     });
     es.addEventListener("rollup", () => {
       // Rollups land every few seconds under load; reports at most every 15 s is plenty.

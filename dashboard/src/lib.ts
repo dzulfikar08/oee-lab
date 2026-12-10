@@ -1,7 +1,7 @@
 import { createQuery } from "@tanstack/solid-query";
 import { createMemo, createSignal } from "solid-js";
 import { api, type LiveState, type TimeClass } from "./api";
-import type { LiveMap, PowerMap } from "./live";
+import type { LiveMap, PowerMap, ReasonMap } from "./live";
 
 export const TZ = "Asia/Singapore";
 
@@ -27,6 +27,18 @@ export const usePower = () =>
       const { power } = await api.live();
       const m: PowerMap = {};
       for (const p of power) m[p.feeder_id] = p;
+      return m;
+    },
+    staleTime: Infinity,
+  }));
+
+export const useReasons = () =>
+  createQuery(() => ({
+    queryKey: ["reasons"],
+    queryFn: async () => {
+      const { reasons } = await api.live();
+      const m: ReasonMap = {};
+      for (const r of reasons) m[r.machine_id] = r;
       return m;
     },
     staleTime: Infinity,
@@ -84,9 +96,11 @@ export function useLabels() {
     const supplyState = new Map(d?.currentSupply.map((c) => [c.supply_id, c]) ?? []);
     const supply = new Map(m?.supplies.map((x) => [x.id, x]) ?? []);
     const feeder = new Map(m?.feeders.map((x) => [x.id, x]) ?? []);
+    const reason = new Map(m?.reasons.map((x) => [x.id, x]) ?? []);
+    const mechanism = new Map(m?.iso14224.mechanisms.map((x) => [x.code, x]) ?? []);
     return {
       ready: !!m && !!d,
-      color, state, machine, current, supply, feeder, supplyState,
+      color, state, machine, current, supply, feeder, supplyState, reason, mechanism,
       stateOfSupply: (supplyId: number) => state.get(supplyState.get(supplyId)?.state_id ?? -1),
       stateOfColor: (colorId: number) => state.get(current.get(colorId)?.state_id ?? -1),
       classOfColor: (colorId: number): TimeClass | undefined => current.get(colorId)?.time_class,

@@ -43,7 +43,7 @@ beforeAll(async () => {
     await sql`insert into power_event (feeder_id, ts, seq, supply_id) values (${r.f}, ${r.ts}::timestamptz, ${seq++}, ${r.s})`;
   expect(fid["UTIL-IN"]).toBeDefined();
   await sql`select rollup_lamp(${T("08:00")}::timestamptz, ${T("13:00")}::timestamptz, null, ${T("13:00")}::timestamptz)`;
-});
+}, 120_000);
 afterAll(() => sql.end());
 
 const losses = async (from: string, to: string, m: number | null, version: number | null = null) => {

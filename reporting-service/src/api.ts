@@ -47,7 +47,7 @@ export function api({ sql, hub, lag, onDefinitionsChanged, onLayoutChanged }: De
   // Everything the dashboard needs to label IDs. Cached by the client for the session.
   app.get("/meta", async (c) => {
     const [plant] = await sql`select code, timezone, day_start::text, shift_hours from plant`;
-    const [machines, colors, states, products, feeders, supplies] = await Promise.all([
+    const [machines, colors, states, products, feeders, supplies, reasons, modes, mechanisms, causes] = await Promise.all([
       sql`select m.id, m.code, m.name, l.id line_id, l.code line, a.code area, m.feeder_id
           from machine m join line l on l.id = m.line_id join area a on a.id = l.area_id order by m.id`,
       sql`select id, code, hex from lamp_color order by id`,
@@ -55,9 +55,14 @@ export function api({ sql, hub, lag, onDefinitionsChanged, onLayoutChanged }: De
       sql`select id, code, name from product order by code`,
       sql`select id, code, name, parent_id from feeder order by id`,
       sql`select id, code, name, energized from supply_status order by id`,
+      sql`select id, code, name, iso22400_element, is_failure, default_mode, default_mechanism from reason_code order by id`,
+      sql`select code, name from iso14224_failure_mode order by code`,
+      sql`select code, name from iso14224_failure_mechanism order by code`,
+      sql`select code, name from iso14224_failure_cause order by code`,
     ]);
     const [{ stale }] = await sql`select extract(epoch from ems_stale_after)::int stale from plant`;
-    return c.json({ plant: { ...plant, ems_stale_after_s: stale }, machines, colors, states, products, feeders, supplies });
+    return c.json({ plant: { ...plant, ems_stale_after_s: stale }, machines, colors, states, products, feeders, supplies,
+                     reasons, iso14224: { modes, mechanisms, causes } });
   });
 
   app.get("/calendar/now", async (c) => {
@@ -66,7 +71,7 @@ export function api({ sql, hub, lag, onDefinitionsChanged, onLayoutChanged }: De
     return c.json({ ...r, now: new Date().toISOString() });
   });
 
-  app.get("/live", (c) => c.json({ states: [...hub.states.values()], power: [...hub.power.values()] }));
+  app.get("/live", (c) => c.json({ states: [...hub.states.values()], power: [...hub.power.values()], reasons: [...hub.reasons.values()] }));
 
   // Server-sent events: snapshot first, then lamp changes, rollup and definition notices.
   app.get("/stream", (c) =>
@@ -80,6 +85,7 @@ export function api({ sql, hub, lag, onDefinitionsChanged, onLayoutChanged }: De
       stream.onAbort(() => { unsubscribe(); wake?.(); });
       await stream.writeSSE({ event: "snapshot", data: JSON.stringify([...hub.states.values()]) });
       await stream.writeSSE({ event: "power-snapshot", data: JSON.stringify([...hub.power.values()]) });
+      await stream.writeSSE({ event: "reason-snapshot", data: JSON.stringify([...hub.reasons.values()]) });
       while (!stream.aborted) {
         if (!queue.length) {
           await Promise.race([new Promise<void>((r) => (wake = r)), stream.sleep(15_000)]);
@@ -115,7 +121,7 @@ export function api({ sql, hub, lag, onDefinitionsChanged, onLayoutChanged }: De
     const { from, to } = range(q);
     const machine = int(q("machine"));
     const version = int(q("version"));
-    const [byState, byMachine, bySupply] = await Promise.all([
+    const [byState, byMachine, bySupply, byReason, byMechanism] = await Promise.all([
       sql`select state_id, time_class, seconds, entries
           from loss_by_state(${from}::timestamptz, ${to}::timestamptz, ${machine}::smallint, ${version}::bigint)`,
       sql`select lh.machine_id, sum(lh.seconds) seconds
@@ -125,8 +131,13 @@ export function api({ sql, hub, lag, onDefinitionsChanged, onLayoutChanged }: De
           where lh.hour >= ${from}::timestamptz and lh.hour < ${to}::timestamptz and d.time_class = 'unplanned_stop'
           group by 1 order by 2 desc limit 12`,
       sql`select supply_id, seconds from supply_coverage(${from}::timestamptz, ${to}::timestamptz, ${machine}::smallint)`,
+      sql`select reason_id, time_class, seconds, entries
+          from loss_by_reason(${from}::timestamptz, ${to}::timestamptz, ${machine}::smallint, ${version}::bigint)`,
+      sql`select failure_mechanism mechanism, count(*)::int events, sum(duration_s) seconds
+          from failure_events(${from}::timestamptz, ${to}::timestamptz, ${machine}::smallint)
+          group by 1 order by 3 desc`,
     ]);
-    return c.json({ from, to, byState, byMachine, bySupply });
+    return c.json({ from, to, byState, byMachine, bySupply, byReason, byMechanism });
   });
 
   app.get("/timeline", async (c) => {
@@ -141,9 +152,29 @@ export function api({ sql, hub, lag, onDefinitionsChanged, onLayoutChanged }: De
     if (!machines.length || machines.length > 60) throw bad("give a line or 1-60 machines");
     const version = int(q("version"));
     const rows = await sql`
-      select machine_id, s, e, color_id, supply_id, state_id, time_class
+      select machine_id, s, e, color_id, supply_id, reason_id, state_id, time_class
       from state_timeline(${from}::timestamptz, ${to}::timestamptz, ${machines}::smallint[], ${version}::bigint)`;
     return c.json({ from, to, machines, rows });
+  });
+
+  // Failure event log in ISO 14224 terms, for reliability analysis and predictive maintenance.
+  app.get("/failures", async (c) => {
+    const q = (k: string) => c.req.query(k);
+    const { from, to } = range(q);
+    const rows = await sql`
+      select m.code machine, a.code area, l.code line, to_json(f.stop_ts)#>>'{}' stop_start, to_json(f.stop_end)#>>'{}' stop_end,
+             round(f.duration_s)::int duration_s, rc.code reason, rc.name reason_name,
+             f.failure_mode, f.failure_mechanism, f.failure_cause, f.item, f.note
+      from failure_events(${from}::timestamptz, ${to}::timestamptz, ${int(q("machine"))}::smallint) f
+      join machine m on m.id = f.machine_id join line l on l.id = m.line_id join area a on a.id = l.area_id
+      join reason_code rc on rc.id = f.reason_id
+      order by f.stop_ts`;
+    if (q("format") !== "csv") return c.json({ from, to, rows });
+    const cols = ["machine", "area", "line", "stop_start", "stop_end", "duration_s", "reason", "reason_name",
+                  "failure_mode", "failure_mechanism", "failure_cause", "item", "note"];
+    const esc = (v: unknown) => (v === null || v === undefined ? "" : /[",\n]/.test(String(v)) ? `"${String(v).replaceAll('"', '""')}"` : String(v));
+    const body = [cols.join(","), ...rows.map((r: any) => cols.map((k) => esc(r[k])).join(","))].join("\n") + "\n";
+    return c.body(body, 200, { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="failures-${from.slice(0, 10)}-${to.slice(0, 10)}.csv"` });
   });
 
   app.get("/definitions", async (c) => {

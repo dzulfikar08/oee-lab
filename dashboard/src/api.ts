@@ -9,7 +9,13 @@ export type Meta = {
   plant: { code: string; timezone: string; day_start: string; shift_hours: number; ems_stale_after_s: number };
   machines: Machine[]; colors: Color[]; states: State[]; products: { id: number; code: string; name: string }[];
   feeders: Feeder[]; supplies: Supply[];
+  reasons: Reason[];
+  iso14224: { modes: Code[]; mechanisms: Code[]; causes: Code[] };
 };
+export type Code = { code: string; name: string };
+export type Reason = { id: number; code: string; name: string; iso22400_element: string; is_failure: boolean;
+                       default_mode: string | null; default_mechanism: string | null };
+export type LiveReason = { machine_id: number; stop_ts: string; reason_id: number };
 export type LiveState = {
   machine_id: number; machine: string; color_id: number; product_id: number | null;
   ts: string; seq: number; committed_at: string;
@@ -26,10 +32,12 @@ export type Losses = {
   byState: { state_id: number; time_class: TimeClass; seconds: number; entries: number }[];
   byMachine: { machine_id: number; seconds: number }[];
   bySupply: { supply_id: number; seconds: number }[];
+  byReason: { reason_id: number; time_class: TimeClass; seconds: number; entries: number }[];
+  byMechanism: { mechanism: string | null; events: number; seconds: number }[];
 };
 export type Timeline = {
   from: string; to: string; machines: number[];
-  rows: { machine_id: number; s: string; e: string; color_id: number; supply_id: number; state_id: number | null; time_class: TimeClass | null }[];
+  rows: { machine_id: number; s: string; e: string; color_id: number; supply_id: number; reason_id: number; state_id: number | null; time_class: TimeClass | null }[];
 };
 export type DefinitionRow = { version: number; valid_from: string; recorded_at: string; recorded_by: string; reason: string };
 export type Definitions = {
@@ -64,7 +72,7 @@ const qs = (p: Record<string, string | number | null | undefined>) =>
 export const api = {
   meta: () => req<Meta>("/api/meta"),
   now: () => req<CalendarNow>("/api/calendar/now"),
-  live: () => req<{ states: LiveState[]; power: LivePower[] }>("/api/live"),
+  live: () => req<{ states: LiveState[]; power: LivePower[]; reasons: LiveReason[] }>("/api/live"),
   report: (p: { grain: Grain; from: string; to: string; by?: "plant" | "machine"; machine?: number | null; version?: number | null }) =>
     req<Report>(`/api/report?${qs(p)}`),
   losses: (p: { from: string; to: string; machine?: number | null; version?: number | null }) => req<Losses>(`/api/losses?${qs(p)}`),

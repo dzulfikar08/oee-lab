@@ -16,7 +16,7 @@ src/
   import.ts     bulk history import (NDJSON from the machine team)
   migrate.ts    SQL migrations, master data from the asset register
 db/migrations/  schema, functions (the OEE formula lives here, once), reference data
-test/           formula, hand-checked shift, definition versioning, idempotency, power (EMS), layouts
+test/           formula, hand-checked shift, definition versioning, idempotency, power (EMS), layouts, stop reasons
 bench/          report query benchmark
 ```
 
@@ -47,6 +47,7 @@ commit. If the database fails the batch is nak'd and redelivered; the primary ke
 | `POST /api/definitions/supply-map` | `{supply_id, state_id, valid_from, reason}`: what an EMS power-loss cause means |
 | `POST /api/definitions/state-rule` | `{state_id, time_class, valid_from, reason}` |
 | `GET /api/layout`, `POST /api/layout` | Floor plan (latest revision, or one generated from the asset register); save with `{doc, note, base}`, refused if someone saved since `base` |
+| `GET /api/failures?from&to&machine&format=csv` | Failure log in ISO 14224 terms: one row per failure with duration, mode, mechanism, cause, item |
 | `GET /api/ingest/stats` | Counters, edge-to-commit latency, consumer lag |
 | `GET /api/meta`, `/api/calendar/now`, `/api/health` | Labels, current shift, health |
 

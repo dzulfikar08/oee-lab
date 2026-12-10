@@ -222,7 +222,7 @@ input[type="radio"] { accent-color: var(--text); width: 16px; height: 16px; marg
 .tooltip-value { font-weight: 600; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
 .tooltip-detail { color: var(--text-2); font-size: .82rem; }
 
-.bars .bar-row { display: grid; grid-template-columns: minmax(8rem, 12rem) 1fr 4.5rem minmax(0, 14rem); gap: .75rem; align-items: center; min-height: 30px; }
+.bars .bar-row { display: grid; grid-template-columns: minmax(8rem, 15rem) 1fr 4.5rem minmax(0, 13rem); gap: .75rem; align-items: center; min-height: 30px; }
 .bar-label { display: flex; align-items: center; gap: .45rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bar-track { height: 14px; }
 .bar-fill { height: 100%; background: var(--ink); border-radius: 0 4px 4px 0; min-width: 2px; }
@@ -405,3 +405,7 @@ button.ghost.danger { color: #ff9a9d; }
 .coverage { color: var(--text-2); margin: 0 0 1rem; }
 .swatch.hatch { background: repeating-linear-gradient(45deg, #0b0d0e 0 3px, #e5484d 3px 5px); }
 .swatch.faded { background: #34c46b; opacity: .45; }
+.two-col.reasons { margin-top: 2.25rem; }
+.chart-caption a { color: var(--text); }
+.att-reason { grid-column: 2 / -1; font-size: .85rem; color: var(--text); }
+.att-reason.none { color: var(--text-3); }

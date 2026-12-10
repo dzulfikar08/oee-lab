@@ -19,6 +19,7 @@ export const stats = {
   states: 0,
   counts: 0,
   powers: 0,
+  reasons: 0,
   duplicates: 0,
   deadLettered: 0,
   batches: 0,

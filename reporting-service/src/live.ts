@@ -5,7 +5,7 @@
 import { jetstream, DeliverPolicy } from "@nats-io/jetstream";
 import type { NatsConnection } from "@nats-io/transport-node";
 import type { Sql } from "./db";
-import type { InsertedState, InsertedPower } from "./writer";
+import type { InsertedState, InsertedPower, InsertedReason } from "./writer";
 import { STREAMS } from "./bus";
 
 export type LiveState = {
@@ -13,11 +13,13 @@ export type LiveState = {
   ts: string; seq: number; committed_at: string;
 };
 export type LivePower = { feeder_id: number; feeder: string; supply_id: number; ts: string; seq: number };
+export type LiveReason = { machine_id: number; stop_ts: string; reason_id: number };
 type Listener = (event: string, data: unknown) => void;
 
 export class LiveHub {
   readonly states = new Map<number, LiveState>();
   readonly power = new Map<number, LivePower>();   // last EMS report per feeder
+  readonly reasons = new Map<number, LiveReason>(); // newest reason per machine (for its latest stop)
   private listeners = new Set<Listener>();
 
   subscribe(l: Listener) {
@@ -67,6 +69,12 @@ export class LiveHub {
     const msgs = await c.consume();
     (async () => {
       for await (const m of msgs) {
+        if (m.subject.startsWith("oee.live.v1.reason.")) {
+          const r = m.json<LiveReason>();
+          const cur = this.reasons.get(r.machine_id);
+          if (!cur || cur.stop_ts <= r.stop_ts) { this.reasons.set(r.machine_id, r); this.broadcast("reason", r); }
+          continue;
+        }
         if (m.subject.startsWith("oee.live.v1.power.")) {
           const p = m.json<LivePower>();
           // Heartbeats are forwarded too: the dashboard uses them to know the EMS is still talking.
@@ -77,6 +85,13 @@ export class LiveHub {
         if (this.apply(s)) this.broadcast("state", s);
       }
     })();
+  }
+
+  publishReasons(nc: NatsConnection, rows: InsertedReason[], codes: Map<number, string>) {
+    for (const r of rows) {
+      const code = codes.get(r.machine_id)!;
+      nc.publish(`oee.live.v1.reason.${code}`, JSON.stringify({ machine_id: r.machine_id, stop_ts: new Date(r.stop_ts).toISOString(), reason_id: r.reason_id }));
+    }
   }
 
   publishPower(nc: NatsConnection, rows: InsertedPower[], codes: Map<number, string>) {

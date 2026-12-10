@@ -14,7 +14,7 @@ export type Register = { site: string; timezone: string; machines: Asset[] };
 export const loadRegister = async (): Promise<Register> =>
   Bun.file(join(CONTRACT_DIR, "assets/plant-sg01.json")).json();
 
-export const topic = (a: Asset, kind: "state" | "count") => `oee/v1/${a.site}/${a.area}/${a.line}/${a.code}/${kind}`;
+export const topic = (a: Asset, kind: "state" | "count" | "reason") => `oee/v1/${a.site}/${a.area}/${a.line}/${a.code}/${kind}`;
 
 // Small seeded RNG (mulberry32) so a machine behaves the same on every run.
 export function rng(seed: number) {
@@ -102,6 +102,7 @@ export class Machine {
   }
 
   private imposed = false;        // colour set by the schedule, not by the machine
+  get scheduleImposed() { return this.imposed; }
   private checked = 0;
 
   // Start at time t in a plausible state.
@@ -281,4 +282,73 @@ export function feederReading(feeders: Feeder[], outages: Outage[], feeder: stri
     if (outages.some((o) => o.feeder === f!.parent && o.from <= t && t < o.to)) return { energized: false, cause: "UNKNOWN" };
   }
   return { energized: true };
+}
+
+// ---------------------------------------------------------------- operators and stop reasons
+export type ReasonDef = { code: string; name: string; element: string; failure: boolean; mode?: string; mechanism?: string; colors: string[] };
+export type Catalogue = { reasons: ReasonDef[]; iso14224: Record<"failure_modes" | "failure_mechanisms" | "failure_causes", { code: string; name: string }[]> };
+export const loadCatalogue = async (): Promise<Catalogue> => Bun.file(join(CONTRACT_DIR, "reasons/catalogue.json")).json();
+
+// Failures that happen in each area, and the part that usually fails (ISO 14224 maintainable item).
+const AREA_FAILURES: Record<string, string[]> = {
+  moulding: ["F-HYD", "F-HEAT", "F-TOOL", "F-DRIVE"],
+  smt: ["F-SENSOR", "F-BLOCK", "F-ALIGN", "F-ELEC"],
+  assembly: ["F-WEAR", "F-DRIVE", "F-ALIGN", "F-SENSOR"],
+  test: ["F-SENSOR", "F-ELEC", "F-ALIGN"],
+  packing: ["F-DRIVE", "F-BLOCK", "F-WEAR", "F-VIB"],
+};
+const ITEMS: Record<string, string[]> = {
+  "F-HYD": ["Hydraulic pump", "Hydraulic hose", "Clamp cylinder seal"],
+  "F-HEAT": ["Barrel heater band", "Thermocouple", "Hot runner controller"],
+  "F-DRIVE": ["Servo motor", "Gearbox", "Drive belt"],
+  "F-ELEC": ["Power supply", "Contactor", "Cable harness"],
+  "F-TOOL": ["Mould insert", "Ejector pin", "Mould cooling channel"],
+  "F-WEAR": ["Gripper fingers", "Nozzle tip", "Guide rail"],
+  "F-VIB": ["Spindle bearing", "Fan", "Conveyor roller"],
+  "F-ALIGN": ["Fixture", "Placement head", "Conveyor guide"],
+  "F-BLOCK": ["Feeder", "Vacuum nozzle", "Filter"],
+  "F-SENSOR": ["Vision camera", "Proximity sensor", "Light curtain"],
+};
+const pick = <T,>(r: () => number, xs: T[]) => xs[Math.floor(r() * xs.length)];
+
+// What an operator enters for a stop, or null when nobody bothers (common for short stops).
+// Each machine has a weak spot: one failure that keeps coming back. That pattern is what a
+// predictive-maintenance model should find in the failure log.
+export class Operator {
+  private byCode: Map<string, ReasonDef>;
+  constructor(private cat: Catalogue) { this.byCode = new Map(cat.reasons.map((x) => [x.code, x])); }
+
+  weakSpot(a: Asset) {
+    const list = AREA_FAILURES[a.area] ?? ["F-DRIVE"];
+    return list[hash(a.code + "weak") % list.length];
+  }
+
+  reasonFor(a: Asset, color: Color, r: () => number): { reason: string; failure?: { mode: string; mechanism: string }; item?: string } | null {
+    const roll = r();
+    let code: string;
+    if (color === "RED") {
+      if (roll > 0.92) return null;
+      code = r() < 0.55 ? this.weakSpot(a) : pick(r, AREA_FAILURES[a.area] ?? ["F-DRIVE"]);
+    } else if (color === "YELLOW") {
+      if (roll > 0.45) return null;
+      const x = r();
+      code = x < 0.5 ? "M-JAM" : x < 0.75 ? "M-PICK" : x < 0.85 ? "M-CHECK" : x < 0.93 ? "F-BLOCK" : "F-WEAR";
+    } else if (color === "BLUE") {
+      if (roll > 0.9) return null;
+      code = r() < 0.85 ? "S-CHANGE" : "S-ADJUST";
+    } else if (color === "WHITE") {
+      if (roll > 0.7) return null;
+      const x = r();
+      code = x < 0.4 ? "D-MAT" : x < 0.7 ? "D-OPER" : x < 0.9 ? "D-FLOW" : "D-QA";
+    } else return null;
+    const d = this.byCode.get(code)!;
+    if (!d.failure) return { reason: code };
+    return { reason: code, failure: { mode: d.mode!, mechanism: d.mechanism! }, item: pick(r, ITEMS[code] ?? ["Unknown"]) };
+  }
+
+  // Maintenance closes the work order later and adds the cause (ISO 14224 Table B.3).
+  causeFor(r: () => number) {
+    const x = r();
+    return x < 0.7 ? "3.4" : x < 0.82 ? "3.3" : x < 0.92 ? "3.2" : x < 0.97 ? "2.2" : "1.2";
+  }
 }

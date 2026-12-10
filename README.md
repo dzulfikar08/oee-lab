@@ -41,15 +41,16 @@ comes from plain PostgreSQL functions and views, which Power BI or Grafana can r
 well as this dashboard does (`bi_oee_shift_machine`, `bi_oee_day_plant`, and `calendar_hour` as a
 date dimension).
 
-## Three apps, one contract
+## Separate apps, one contract
 
-To mimic three teams, the system is split into apps that share nothing but a written
+To mimic separate teams, the system is split into apps that share nothing but a written
 contract. Each has its own folder, Dockerfile, compose service and README.
 
 | Folder | Owner | What it is |
 |---|---|---|
 | [`contract/`](contract/README.md) | both | MQTT topics, NATS subjects, JSON Schemas, the asset register |
-| [`machine-app/`](machine-app/README.md) | edge team | Simulates 200 machines; publishes MQTT only; small edge panel on :8081 |
+| [`machine-app/`](machine-app/README.md) | edge team | Simulates 200 machines as PLCs on Modbus TCP, the line HMIs (stop reasons) and the EMS meters; edge panel on :8081 |
+| [`edge-gateway/`](edge-gateway/README.md) | edge team | **Rust.** Polls the PLCs, publishes the contract's MQTT messages through a disk outbox (store and forward) |
 | [`reporting-service/`](reporting-service/README.md) | platform team | Hono v5 on Bun; consumes JetStream; owns TimescaleDB; OEE API and live stream |
 | [`dashboard/`](dashboard/README.md) | floor apps team | SolidJS + TanStack Query; floor plan, OEE, losses, definitions, layout designer |
 
@@ -67,14 +68,16 @@ docker compose run --rm -T machines bun src/backfill.ts --months 6 \
 ```
 
 - Dashboard: http://localhost:8080
-- Machine edge panel: http://localhost:8081 (pick a machine, set its lamp, cut the power, silence the EMS, watch the dashboard)
+- Machine edge panel: http://localhost:8081 (pick a machine, set its lamp, give a stop reason, cut the power, silence the EMS, watch the dashboard)
+- Edge gateway status: http://localhost:8082
 - API: http://localhost:8787/api/ingest/stats
 - NATS monitoring: http://localhost:8222
 
 Tests and checks (with the stack running):
 
 ```sh
-cd reporting-service && bun install && bun test        # formula, versioning, idempotency, layouts, power
+cd reporting-service && bun install && bun test        # formula, versioning, idempotency, layouts, power, reasons
+cd edge-gateway && cargo test                          # gateway: registers, windows, outbox
 cd dashboard && bun install && bun test                # walking routes
 cd machine-app && bun install && bun tools/handcheck.ts   # hand-checked shift through MQTT
 cd reporting-service && bun bench/bench.ts             # report query benchmark
@@ -88,10 +91,12 @@ node tools/screenshots.mjs                             # README screenshots (add
 ```mermaid
 flowchart LR
   subgraph edge["machine-app (edge team)"]
-    sim["200 simulated machines<br/>24 line gateways"]
+    sim["200 simulated PLCs<br/>Modbus TCP"]
+    hmi["line HMIs<br/>stop reasons"]
     emsn["EMS meters<br/>6 feeders"]
     panel["edge panel :8081"]
   end
+  gw["edge-gateway (Rust)<br/>poll 50 ms, SQLite outbox"]
   subgraph broker["NATS 2.15"]
     mqtt["MQTT gateway :1883"]
     ingest[("stream OEE_INGEST<br/>oee.v1.>")]
@@ -106,7 +111,9 @@ flowchart LR
   db[("TimescaleDB<br/>raw hypertables<br/>hourly rollups<br/>definitions")]
   dash["dashboard :8080<br/>(floor apps team)"]
 
-  sim -- "MQTT QoS 1<br/>oee/v1/site/area/line/machine/state|count" --> mqtt --> ingest --> consumer
+  sim -- "Modbus TCP registers" --> gw
+  gw -- "MQTT QoS 1<br/>oee/v1/site/area/line/machine/state|count" --> mqtt --> ingest --> consumer
+  hmi -- ".../machine/reason" --> mqtt
   emsn -- "oee/v1/site/energy/ems/feeder/power" --> mqtt
   consumer -- "invalid" --> dlq
   consumer -- "insert ... on conflict do nothing" --> db
@@ -117,8 +124,9 @@ flowchart LR
   sim -.-> panel
 ```
 
-1. A machine changes colour. Its line gateway publishes `oee/v1/sg01/moulding/im-l1/IM-001/state`
-   with QoS 1. NATS turns the topic into the subject `oee.v1.sg01.moulding.im-l1.IM-001.state`
+1. A machine changes colour. Its PLC records the colour, the time and a change counter; the
+   edge gateway sees the counter move on its next poll (every 50 ms), writes the message to its
+   disk outbox and publishes `oee/v1/sg01/moulding/im-l1/IM-001/state` with QoS 1. NATS turns the topic into the subject `oee.v1.sg01.moulding.im-l1.IM-001.state`
    and the `OEE_INGEST` stream stores it.
 2. The reporting service's durable consumer validates it against the contract's JSON Schema,
    resolves codes to IDs, writes the batch in one transaction and only then acks. A crash
@@ -241,6 +249,58 @@ and T-junctions become nodes (`dashboard/src/layout/route.ts`, with tests).
 
 ![Layout designer](docs/screenshots/layout-editor.png)
 
+## Stop reasons, coded to standards
+
+A lamp says *that* a machine stopped; operators say *why*. Reasons are entered on the line HMI
+(the edge panel's form here) during or after the stop, and published as
+`oee/v1/{site}/{area}/{line}/{machine}/reason`. A later entry for the same stop replaces the
+earlier one; maintenance typically adds the cause after the repair.
+
+The codes follow two standards, so the history is usable for reliability engineering and
+predictive maintenance later rather than a home-made list:
+
+- **ISO 22400-2** (KPIs for manufacturing operations management): every reason belongs to one
+  time element: ADOT (actual unit down time), AUST (setup), ADET (delay) or PDOT (planned down
+  time). The OEE here is the same model: Availability = APT / PBT.
+- **ISO 14224** (reliability and maintenance data): failures carry the failure mode (e.g. `ELU`
+  external leakage, utility medium), the failure mechanism (e.g. `1.1` leakage, `2.4` wear) and,
+  once known, the failure cause (e.g. `3.4` expected wear and tear), plus the maintainable item
+  (the part that failed).
+
+The plant's catalogue (`contract/reasons/catalogue.json`) maps 21 reasons to these codes as
+defaults the operator can change; the JSON Schema only accepts codes from the standards. It
+lists only codes I could confirm from public sources (failure mechanisms 1.x, 2.x, 4.0–4.4, 5.1,
+5.3, 6.3, 6.4, causes 1.1–4.2, and the common failure modes); the instrument mechanisms (3.x)
+are left out until checked against the standard itself.
+
+Reasons never change OEE: the lamp and the EMS decide how time counts. They are a dimension
+of the hourly rollup, so the Losses page shows lost time by reason, with the share that has no
+reason (often the biggest bar, which is itself worth knowing), and failures by ISO 14224
+mechanism. **Download the failure log** gives one CSV row per failure (machine, start,
+duration, mode, mechanism, cause, part): the input a reliability or predictive-maintenance
+model needs. In the simulation each machine has a weak spot that keeps failing; that is the
+pattern such a model should find.
+
+A reason names its stop by the stop's start time. Panels and gateways do not share a clock to
+the millisecond, so a reason belongs to the machine's latest lamp change at or before
+`stop_ts + 5 s`.
+
+![Losses by reason and ISO 14224 mechanism](docs/screenshots/losses.png)
+
+## The edge gateway, in Rust
+
+The machines do not publish MQTT themselves. Like real ones, they are PLCs with a Modbus TCP
+register image (lamp, product, part counters, time of the last lamp change, a change counter),
+and an edge gateway written in Rust polls them every 50 ms, builds the contract messages and
+publishes them through a SQLite outbox. A message leaves the outbox only on the broker's
+PUBACK; after a reconnect everything unacknowledged goes out again. Details and the register
+map: [`edge-gateway/README.md`](edge-gateway/README.md).
+
+Measured with the broker **stopped for 60 seconds** while the plant kept running: 420 messages
+waited on disk, all were delivered after the broker returned, and the 564 messages the gateway
+enqueued during the test equal the 564 rows the reporting service inserted (nothing lost,
+nothing doubled). A 30-second outage drained 528 ms after the broker started.
+
 ## When the power goes off
 
 A machine that loses power stops mid-state. Its lamp goes dark, but its edge cannot publish
@@ -283,8 +343,9 @@ outage), raw and rollup agreeing, and older definition versions still giving lam
 ## The same state on both sides
 
 The machine team's edge panel (left) and the dashboard (right). ASM-004 was set to red
-on the panel; on the dashboard it turned red at the same moment and the walk to it from
-maintenance is drawn.
+on the panel (its PLC register changed, the Rust gateway picked it up); on the dashboard it
+turned red at the same moment and the walk to it from maintenance is drawn. The panel's form
+is where an operator gives the stop reason.
 
 ![Edge panel and dashboard side by side](docs/screenshots/side-by-side.png)
 
@@ -293,17 +354,20 @@ maintenance is drawn.
 
 | From | To | p50 | p95 | p99 | Samples |
 |---|---|---:|---:|---:|---:|
-| Lamp set on the machine panel | Machine repainted on the dashboard's floor plan (MutationObserver, next frame) | 31 ms | 47 ms | 62 ms | 100 |
-| Machine timestamp, every live lamp change | Event received in the browser | 16 ms | 25 ms | 34 ms | 187 |
+| Lamp set on the machine (PLC), through the Rust gateway | Machine repainted on the dashboard's floor plan (MutationObserver, next frame) | 90 ms | 144 ms | 371 ms | 100 |
+| Machine timestamp, every live lamp change, through the gateway | Event received in the browser | 74 ms | 127 ms | 152 ms | 212 |
+| Lamp set, machines publishing MQTT directly (`MACHINE_MODE=direct`) | Machine repainted on the floor plan | 31 ms | 47 ms | 62 ms | 100 |
 
-Most of the path is the 5 ms batching window in the ingest consumer and the database commit.
+With the gateway, most of the path is polling: a 50 ms poll interval and 31–36 ms to read all
+200 PLCs over 8 connections. Without it, it is the 5 ms batching window in the ingest consumer
+and the database commit.
 While a 100,000-message burst is being ingested, live changes wait behind it; a separate
 consumer for live state would avoid that (not done here).
 
 **Ingest throughput** (`machine-app/tools/burst.ts 100000`, 24 MQTT connections, QoS 1, while the
-simulator kept running): the broker accepted and acknowledged 100,000 messages in 3.5 s
-(28,800/s); all of them were validated, written and acked by the reporting service after
-6.5 s, **15,300 messages/s end to end**. During the burst the reporting service used 3 to 12 % of
+simulator kept running): the broker accepted and acknowledged 100,000 messages in 3.1 s
+(32,400/s); all of them were validated, written and acked by the reporting service after
+6.0 s, **16,550 messages/s end to end**. During the burst the reporting service used 3 to 12 % of
 one core and 80 MB of memory; PostgreSQL used one full core. Two things learned on the way:
 
 - The first batcher managed 2,000/s because it queued many small batches; letting the next
@@ -319,7 +383,7 @@ one core and 80 MB of memory; PostgreSQL used one full core. Two things learned 
 
 ![OEE per shift](docs/screenshots/oee-shift.png)
 
-![Losses: Pareto and line timeline](docs/screenshots/losses.png)
+![Line timeline: lamp states, power loss hatched](docs/screenshots/timeline.png)
 
 ## Hand-checked example
 
@@ -354,26 +418,26 @@ simulator was running live.
 - Machine: AMD Ryzen 5 PRO 4650U with Radeon Graphics, 12 threads, 31 GB RAM; database in Docker on the same laptop
 - PostgreSQL 17.12, TimescaleDB 2.32.2
 - Data: 200 machines, 2026-06-10 to 2026-12-10 (182 days)
-- Raw: 1,671,071 lamp events (37 MB compressed), 5,565,197 part counts (106 MB); rollup: 1,640,569 lamp-hours (35 MB)
+- Raw: 1,677,644 lamp events (38 MB compressed), 5,571,830 part counts (107 MB); rollup: 1,779,230 lamp-hours (301 MB)
 - Median of 7 runs after one warm-up (3 runs for the whole-history raw queries), timed from the client
 
 | Query | Rows | From rollups | From raw events | Speed-up | Max OEE difference |
 |---|---:|---:|---:|---:|---:|
-| Plant, by hour, last 24 h | 24 | 20.1 ms | 162 ms | 8× | 4.4e-16 |
-| Plant, by shift, last 7 days | 22 | 33.7 ms | 689 ms | 20× | 8.9e-16 |
-| Plant, by day, last 30 days | 31 | 140.4 ms | 1856 ms | 13× | 8.9e-16 |
-| Plant, by week, all 182 days | 27 | 469.7 ms | 16942 ms | 36× | 3.1e-15 |
-| One machine, by shift, last 7 days | 22 | 8.6 ms | 62 ms | 7× | 3.3e-16 |
-| One machine, by week, all 182 days | 27 | 35.0 ms | 719 ms | 21× | 5.6e-16 |
-| Every machine, by day, last 30 days (6,000 rows) | 6200 | 1079.6 ms |  |  |  |
-| Every machine, whole range, all 182 days | 200 | 5700.0 ms | 17428 ms | 3× | 6.0e-15 |
-| Plant, by day, last 30 days, definitions as of version 7 | 31 | 128.7 ms |  |  |  |
-| Downtime Pareto, last 7 days | 8 | 55.9 ms |  |  |  |
-| Timeline, one line (10 machines), 24 h, from raw events | 324 | 28.0 ms |  |  |  |
+| Plant, by hour, last 24 h | 24 | 13.5 ms | 281 ms | 21× | 3.3e-16 |
+| Plant, by shift, last 7 days | 22 | 33.9 ms | 867 ms | 26× | 1.1e-15 |
+| Plant, by day, last 30 days | 31 | 140.5 ms | 2627 ms | 19× | 1.4e-15 |
+| Plant, by week, all 182 days | 27 | 711.1 ms | 21502 ms | 30× | 3.5e-15 |
+| One machine, by shift, last 7 days | 22 | 15.3 ms | 105 ms | 7× | 1.1e-16 |
+| One machine, by week, all 182 days | 27 | 47.0 ms | 1842 ms | 39× | 5.6e-16 |
+| Every machine, by day, last 30 days (6,000 rows) | 6200 | 1229.0 ms |  |  |  |
+| Every machine, whole range, all 182 days | 200 | 7109.6 ms | 23311 ms | 3× | 5.4e-15 |
+| Plant, by day, last 30 days, definitions as of version 7 | 31 | 142.5 ms |  |  |  |
+| Downtime Pareto, last 7 days | 8 | 46.3 ms |  |  |  |
+| Timeline, one line (10 machines), 24 h, from raw events | 391 | 58.8 ms |  |  |  |
 
 "From raw events" runs the same report through `oee_report_raw()`, which builds state
-intervals from `lamp_event` with `lead()` and cuts them by the EMS supply intervals, for the
-whole range at query time. Both give the
+intervals from `lamp_event` with `lead()`, cuts them by the EMS supply intervals and matches
+stop reasons, for the whole range at query time. Both give the
 same OEE (the last column is the largest difference in any bucket).
 
 What made the difference, measured along the way:
@@ -390,16 +454,23 @@ What made the difference, measured along the way:
   (7.2 s vs 2.2 s for 120k rows); the ingest resolves every reference before writing instead.
 - **Compression.** Raw lamp events compress to 37 MB, part counts to 106 MB, the hourly
   rollup from 211 MB to 35 MB. It did not change query times here.
+- **Reasons matched in one sorted pass.** Attaching about a million stop reasons to their stops
+  with one indexed lookup each made the six-month rollup rebuild take 197 s; putting lamp
+  changes and reasons into one time-ordered stream with a running max brought it back to
+  about 2 s per month.
+- **Late data into compressed chunks.** Rebuilding compressed rollup chunks hit TimescaleDB's
+  default limit of 100,000 decompressed rows per transaction; the limit is lifted for this
+  database, since the refresher already bounds what it rewrites.
 - **EMS heartbeats merged early.** Feeder reports every 5 minutes are merged into runs of the
   same state before they are combined with lamp intervals, so a day of heartbeats is usually
   one interval per feeder.
 
-The slow path is per-machine reporting over long ranges (5.7 s for 200 machines × 182
+The slow path is per-machine reporting over long ranges (7.1 s for 200 machines × 182
 days). The next step would be a daily rollup per colour (a hierarchical continuous
 aggregate) used for days without a definition boundary.
 
-Bulk history: 7.55 million messages (machines and EMS) generated, validated and imported in
-236 s (32,000/s) through a staging table and `INSERT ... ON CONFLICT DO NOTHING`, so a
+Bulk history: 8.12 million messages (machines, EMS and stop reasons) generated, validated and
+imported in 269 s (30,000/s); without reasons, 7.55 million in 236 s through a staging table and `INSERT ... ON CONFLICT DO NOTHING`, so a
 re-import is harmless; rollups for the six months took another 34 s. Runs on this laptop
 ranged from 210 s to 367 s depending on what else it was doing. One run took 417 s because the
 compression policy compressed chunks mid-import; the importer now pauses it.
@@ -421,6 +492,10 @@ compression policy compressed chunks mid-import; the importer now pauses it.
   do not have. It costs a few milliseconds.
 - Power distribution: one utility incomer feeding one main panel per area; the EMS reports
   every feeder at least every 5 minutes and a report is trusted for 15 minutes.
+- Machines are PLCs read by the Rust gateway (`MACHINE_MODE=gateway`, the default); setting
+  `MACHINE_MODE=direct` makes the simulator publish MQTT itself, for comparison.
+- Stop reasons: ISO 22400-2 time elements and ISO 14224 failure coding; only codes confirmed
+  from public sources are in the catalogue.
 - No authentication, no TLS: a lab on localhost. See below.
 
 ## What I would do in production
@@ -440,10 +515,12 @@ compression policy compressed chunks mid-import; the importer now pauses it.
   ISO 13485 record controls).
 - **Operations.** Retention and tiered storage for raw data, the rollup refresh as a
   database job with monitoring, backups and restore tests, a read replica for BI tools.
-- **Language.** The services stay TypeScript: under load the database is the bottleneck, not
-  the service (see the ingest numbers). The edge gateway next to the PLCs is where I would use
-  Rust: small, long-running, predictable memory, disk buffering when the network drops.
-- **Data.** Reason codes from operators for stops (the lamp says "red", not why), planned
+- **Language.** The edge gateway is Rust (small, long-running, predictable memory, disk
+  buffering); the services stay TypeScript, because under load the database is the bottleneck,
+  not the service (see the ingest numbers). Next for the gateway: OPC UA as well as Modbus,
+  TLS and a client certificate, and an outbox size limit with an alarm.
+- **Data.** Equipment-class-specific ISO 14224 failure modes and the remaining mechanism codes
+  (from the standard itself, not public summaries), planned
   production schedules from the ERP instead of inferring "no order" from a white lamp, and
   ideal cycle times versioned the same way as the other definitions.
 

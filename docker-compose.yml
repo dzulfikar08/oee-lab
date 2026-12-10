@@ -59,12 +59,33 @@ services:
     depends_on:
       reporting: { condition: service_healthy }
 
-  # Team "edge/automation": the machines. Talks only MQTT to the broker.
+  # Team "edge/automation": the edge gateway. Polls the PLCs over Modbus TCP and publishes the
+  # contract's MQTT messages through a disk outbox (store and forward).
+  gateway:
+    restart: unless-stopped
+    build: { context: ., dockerfile: edge-gateway/Dockerfile }
+    environment:
+      MODBUS_ADDR: machines:5020
+      MQTT_HOST: nats
+      MQTT_PORT: 1883
+      POLL_MS: 50
+      CONNECTIONS: 8
+    volumes: [gwdata:/data]
+    ports: ["127.0.0.1:${GATEWAY_PORT:-8082}:8082"]
+    depends_on:
+      machines: { condition: service_started }
+      nats: { condition: service_healthy }
+
+  # Team "edge/automation": the machines (PLCs on Modbus TCP), the line HMIs (stop reasons over
+  # MQTT) and the EMS meters (power over MQTT).
   machines:
     restart: unless-stopped
     build: { context: ., dockerfile: machine-app/Dockerfile }
     environment:
       MQTT_URL: mqtt://nats:1883
+      MODE: ${MACHINE_MODE:-gateway}
+      MODBUS_PORT: 5020
+      GATEWAY_STATUS_URL: http://gateway:8082/
       MACHINES: ${MACHINES:-200}
       LIVELY: ${LIVELY:-20}
       UI_PORT: 8081
@@ -76,3 +97,4 @@ services:
 volumes:
   dbdata:
   natsdata:
+  gwdata:

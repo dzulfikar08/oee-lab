@@ -64,6 +64,10 @@ await p.waitForSelector(".bars");
 await p.getByRole("radio", { name: "Last 24 hours" }).click();
 await p.waitForTimeout(3500);
 await shot(p, "losses");
+await p.locator(".timeline").scrollIntoViewIfNeeded();
+await p.evaluate(() => window.scrollBy(0, -80));
+await p.waitForTimeout(500);
+await shot(p, "timeline");
 
 // 5. Definitions before and after a backdated change
 if (!SKIP_DEFS) {

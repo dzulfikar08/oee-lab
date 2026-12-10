@@ -4,8 +4,8 @@
 import { jetstream, jetstreamManager, AckPolicy, DeliverPolicy, type JsMsg } from "@nats-io/jetstream";
 import { headers, type NatsConnection } from "@nats-io/transport-node";
 import type { Sql } from "./db";
-import { parseMessage, type LampState, type PartCount, type PowerState } from "./contract";
-import { loadLookups, resolve, writeBatch, type Lookups, type InsertedState, type InsertedPower } from "./writer";
+import { parseMessage, type LampState, type PartCount, type PowerState, type StopReason } from "./contract";
+import { loadLookups, resolve, writeBatch, type Lookups, type InsertedState, type InsertedPower, type InsertedReason } from "./writer";
 import { STREAMS, INGEST_DURABLE } from "./bus";
 import { stats } from "./stats";
 
@@ -14,7 +14,7 @@ const LINGER_MS = 5;   // wait this long for more messages before writing a batc
 
 export async function startIngest(nc: NatsConnection, sql: Sql,
                                   onCommitted: (s: InsertedState[], codes: Map<number, string>, oldestCount: number | null,
-                                                p: InsertedPower[], feeders: Map<number, string>) => void) {
+                                                p: InsertedPower[], feeders: Map<number, string>, r: InsertedReason[]) => void) {
   const jsm = await jetstreamManager(nc);
   const js = jetstream(nc);
   await jsm.consumers.add(STREAMS.ingest.name, {
@@ -51,6 +51,7 @@ export async function startIngest(nc: NatsConnection, sql: Sql,
     const states: LampState[] = [];
     const counts: PartCount[] = [];
     const powers: PowerState[] = [];
+    const reasons: StopReason[] = [];
     const keep: JsMsg[] = [];
     for (const m of batch) {
       const p = parseMessage(m.subject, m.data);
@@ -64,12 +65,13 @@ export async function startIngest(nc: NatsConnection, sql: Sql,
       if (err) { await deadLetter(m, "unknown_reference", err); continue; }
       if (p.kind === "state") states.push(p.msg);
       else if (p.kind === "count") counts.push(p.msg);
+      else if (p.kind === "reason") reasons.push(p.msg);
       else powers.push(p.msg);
       keep.push(m);
     }
     if (!keep.length) return;
     try {
-      const r = await writeBatch(sql, lookups, states, counts, powers);
+      const r = await writeBatch(sql, lookups, states, counts, powers, reasons);
       for (const m of keep) m.ack();
       const now = Date.now();
       // Live messages only: history and test bursts carry old timestamps.
@@ -77,10 +79,11 @@ export async function startIngest(nc: NatsConnection, sql: Sql,
       stats.states += r.states.length;
       stats.counts += r.counts;
       stats.powers += r.powers.length;
+      stats.reasons += r.reasons.length;
       stats.duplicates += r.stateDuplicates + r.countDuplicates;
       stats.batches++;
       stats.lastBatchMs = performance.now() - t0;
-      onCommitted(r.states, codes, r.oldestCount, r.powers, feederById());
+      onCommitted(r.states, codes, r.oldestCount, r.powers, feederById(), r.reasons);
     } catch (e) {
       stats.dbErrors++;
       console.error("ingest batch failed, will be redelivered:", (e as Error).message);
