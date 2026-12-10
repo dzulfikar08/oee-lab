@@ -3,6 +3,7 @@
 //   rollup            -> report queries are marked stale and refetch if on screen
 //   definitions       -> definitions and every report refetch
 import { createSignal } from "solid-js";
+import { API } from "./site";
 import type { QueryClient } from "@tanstack/solid-query";
 import type { LiveState, LivePower, LiveReason, LiveCount, Counts } from "./api";
 
@@ -31,7 +32,7 @@ export function connectLive(qc: QueryClient) {
   let lastRollupInvalidate = 0;
 
   const open = () => {
-    es = new EventSource("/api/stream");
+    es = new EventSource(`${API}/stream`);
     es.onopen = () => setStatus("live");
     es.onerror = () => setStatus(es?.readyState === EventSource.CLOSED ? "down" : "connecting");
     es.addEventListener("snapshot", (e) => {

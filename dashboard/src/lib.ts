@@ -3,7 +3,10 @@ import { createMemo, createSignal } from "solid-js";
 import { api, type LiveState, type TimeClass } from "./api";
 import type { LiveMap, PowerMap, ReasonMap } from "./live";
 
-export const TZ = "Asia/Singapore";
+import { plant } from "./site";
+
+// The plant's timezone (main.tsx reads it before this module loads).
+export const TZ = plant.timezone;
 
 export const useMeta = () => createQuery(() => ({ queryKey: ["meta"], queryFn: api.meta, staleTime: Infinity }));
 export const useDefinitions = () => createQuery(() => ({ queryKey: ["definitions"], queryFn: api.definitions, staleTime: 60_000 }));
@@ -152,9 +155,10 @@ export const when = (d: string | number | Date) =>
   new Date(d).getFullYear() === new Date().getFullYear() ? dateTime(d) : `${date(d)}, ${fTime.format(new Date(d))}`;
 
 export const SHIFT_NAME = ["", "Morning", "Afternoon", "Night"];
+// Shift number in the plant's calendar: the production day starts at plant.dayStartH local time.
 export function shiftOf(d: string | number | Date) {
-  const h = Number(f({ hour: "2-digit", hour12: false }).format(new Date(d)));
-  return Math.floor(((h + 18) % 24) / 8) + 1;
+  const h = Number(f({ hour: "2-digit", hour12: false }).format(new Date(d))) % 24;
+  return Math.floor(((h - plant.dayStartH + 24) % 24) / plant.shiftHours) + 1;
 }
 
 export function bucketLabel(grain: string, b: string) {

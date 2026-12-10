@@ -4,6 +4,10 @@
 --   grain      hour | shift | day | week | all
 --   by         plant | machine         machine  one machine id, 0 for all
 --   version    definitions version, 0 for the latest
+--   site       the plant: raw events are shared tables with a site column; master data,
+--              definitions and the calendar come from the plant's own database (oee_<site> in
+--              ClickHouse, PostgreSQL tables of the plant's database). The service replaces
+--              PLANT_DB with it.
 -- Steps, as in reporting-service/db/migrations (supply_segments, machine_segments,
 -- lamp_intervals_hourly, oee_report_raw):
 --   1. EMS reports -> supply intervals per feeder (a report holds until the next one, at most
@@ -18,8 +22,8 @@ WITH
   {from:DateTime64(6, 'UTC')} AS p_from,
   {to:DateTime64(6, 'UTC')} AS p_to,
   least(p_to, {now:DateTime64(6, 'UTC')}) AS p_end,
-  (SELECT any(stale_s) FROM oee.pg_plant) AS stale_s,
-  (SELECT if({version:Int64} > 0, {version:Int64}, max(version)) FROM oee.pg_segment_class) AS ver,
+  (SELECT any(stale_s) FROM PLANT_DB.pg_plant) AS stale_s,
+  (SELECT if({version:Int64} > 0, {version:Int64}, max(version)) FROM PLANT_DB.pg_segment_class) AS ver,
 
   fiv AS (
     SELECT feeder_id, supply_id, greatest(ts, p_from) AS s, least(nxt, ts + toIntervalSecond(stale_s), p_to) AS e
@@ -27,10 +31,10 @@ WITH
       SELECT feeder_id, supply_id, ts,
              leadInFrame(ts, 1, p_to) OVER (PARTITION BY feeder_id ORDER BY ts, seq ROWS BETWEEN CURRENT ROW AND 1 FOLLOWING) AS nxt
       FROM oee.power_event
-      WHERE ts >= p_from - toIntervalSecond(stale_s) AND ts < p_to)
+      WHERE site = {site:String} AND ts >= p_from - toIntervalSecond(stale_s) AND ts < p_to)
     WHERE e > s AND e > p_from
   ),
-  chain AS (SELECT toUInt16(leaf) AS leaf, toUInt16(member) AS member, depth FROM oee.pg_feeder_chain),
+  chain AS (SELECT toUInt16(leaf) AS leaf, toUInt16(member) AS member, depth FROM PLANT_DB.pg_feeder_chain),
   leaves AS (SELECT leaf, count() AS n FROM chain GROUP BY leaf),
   pts AS (
     SELECT DISTINCT leaf, t FROM (
@@ -66,16 +70,16 @@ WITH
   ),
 
   machines AS (
-    SELECT toUInt16(id) AS machine_id, toUInt16(ifNull(feeder_id, 0)) AS leaf FROM oee.pg_machine
+    SELECT toUInt16(id) AS machine_id, toUInt16(ifNull(feeder_id, 0)) AS leaf FROM PLANT_DB.pg_machine
     WHERE {machine:Int32} = 0 OR id = {machine:Int32}
   ),
   points AS (
     -- lamp changes in the range, and the state carried in from before it (within 35 days)
     SELECT machine_id, ts AS t, 1 AS k, seq, toNullable(color_id) AS color, CAST(NULL, 'Nullable(UInt8)') AS supply
-    FROM oee.lamp_event WHERE ts >= p_from AND ts < p_to AND machine_id IN (SELECT machine_id FROM machines)
+    FROM oee.lamp_event WHERE site = {site:String} AND ts >= p_from AND ts < p_to AND machine_id IN (SELECT machine_id FROM machines)
     UNION ALL
     SELECT machine_id, p_from, 1, -1, toNullable(argMax(color_id, (ts, seq))), NULL
-    FROM oee.lamp_event WHERE ts < p_from AND ts >= p_from - INTERVAL 35 DAY AND machine_id IN (SELECT machine_id FROM machines)
+    FROM oee.lamp_event WHERE site = {site:String} AND ts < p_from AND ts >= p_from - INTERVAL 35 DAY AND machine_id IN (SELECT machine_id FROM machines)
     GROUP BY machine_id
     UNION ALL
     SELECT m.machine_id, u.t, 0, 0, NULL, toNullable(u.supply_id)
@@ -109,16 +113,16 @@ WITH
     FROM (
       SELECT h.m AS m, h.sec AS sec, d.time_class AS time_class,
              multiIf({grain:String} = 'hour', h.hour,
-                     {grain:String} = 'shift', dictGet('oee.calendar', 'shift_start', tuple(h.hour)),
-                     {grain:String} = 'day', dictGet('oee.calendar', 'day_start', tuple(h.hour)),
-                     {grain:String} = 'week', dictGet('oee.calendar', 'week_start', tuple(h.hour)),
+                     {grain:String} = 'shift', dictGet('PLANT_DB.calendar', 'shift_start', tuple(h.hour)),
+                     {grain:String} = 'day', dictGet('PLANT_DB.calendar', 'day_start', tuple(h.hour)),
+                     {grain:String} = 'week', dictGet('PLANT_DB.calendar', 'week_start', tuple(h.hour)),
                      toDateTime(p_from, 'UTC')) AS bucket,
              h.hour AS hour, d.valid_from AS vf, d.valid_to AS vt
       FROM hourly AS h
       INNER JOIN (SELECT toUInt8(color_id) AS color, toUInt8(supply_id) AS supply, time_class, valid_from, valid_to
-                  FROM oee.pg_segment_class WHERE version = ver) AS d
+                  FROM PLANT_DB.pg_segment_class WHERE version = ver) AS d
         ON d.color = h.color AND d.supply = h.supply
-      WHERE dictHas('oee.calendar', tuple(h.hour)))
+      WHERE dictHas('PLANT_DB.calendar', tuple(h.hour)))
     WHERE hour >= vf AND hour < vt
     GROUP BY bucket, m
   ),
@@ -129,14 +133,14 @@ WITH
              mp.ideal_cycle_s AS ideal, toUInt64(pc.good) AS good, toUInt64(pc.reject) AS reject, toUInt64(pc.rework) AS rework,
              toDateTime(toStartOfHour(pc.ts), 'UTC') AS hour,
              multiIf({grain:String} = 'hour', hour,
-                     {grain:String} = 'shift', dictGet('oee.calendar', 'shift_start', tuple(hour)),
-                     {grain:String} = 'day', dictGet('oee.calendar', 'day_start', tuple(hour)),
-                     {grain:String} = 'week', dictGet('oee.calendar', 'week_start', tuple(hour)),
+                     {grain:String} = 'shift', dictGet('PLANT_DB.calendar', 'shift_start', tuple(hour)),
+                     {grain:String} = 'day', dictGet('PLANT_DB.calendar', 'day_start', tuple(hour)),
+                     {grain:String} = 'week', dictGet('PLANT_DB.calendar', 'week_start', tuple(hour)),
                      toDateTime(p_from, 'UTC')) AS bucket
       FROM oee.part_count AS pc FINAL
-      INNER JOIN oee.pg_machine_product AS mp ON toUInt16(mp.machine_id) = pc.machine_id AND toUInt16(mp.product_id) = pc.product_id
-      WHERE pc.ts >= p_from AND pc.ts < p_to AND ({machine:Int32} = 0 OR pc.machine_id = {machine:Int32})
-        AND dictHas('oee.calendar', tuple(toDateTime(toStartOfHour(pc.ts), 'UTC'))))
+      INNER JOIN PLANT_DB.pg_machine_product AS mp ON toUInt16(mp.machine_id) = pc.machine_id AND toUInt16(mp.product_id) = pc.product_id
+      WHERE pc.site = {site:String} AND pc.ts >= p_from AND pc.ts < p_to AND ({machine:Int32} = 0 OR pc.machine_id = {machine:Int32})
+        AND dictHas('PLANT_DB.calendar', tuple(toDateTime(toStartOfHour(pc.ts), 'UTC'))))
     GROUP BY bucket, m
   )
 SELECT bucket, m AS machine_id, run_s, unplanned_s, planned_stop_s, ideal_s, good, reject, rework,

@@ -1,5 +1,6 @@
 // Where the time went: downtime Pareto by state, worst machines, and a line timeline.
 import { createMemo, createSignal, For, Show } from "solid-js";
+import { API } from "../site";
 import { createQuery } from "@tanstack/solid-query";
 import { api } from "../api";
 import { Bars } from "../charts/Bars";
@@ -124,7 +125,7 @@ export default function Losses() {
       note: `${num(r.events)} failures`,
     })),
   );
-  const failureCsv = () => `/api/failures?format=csv&from=${encodeURIComponent(range().from)}&to=${encodeURIComponent(range().to)}`;
+  const failureCsv = () => `${API}/failures?format=csv&from=${encodeURIComponent(range().from)}&to=${encodeURIComponent(range().to)}`;
   const worst = createMemo(() =>
     (losses.data?.byMachine ?? []).map((r) => ({
       key: r.machine_id,

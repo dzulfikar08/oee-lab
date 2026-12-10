@@ -1,6 +1,22 @@
 import postgres from "postgres";
 
-export const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://oee:oee@localhost:5433/oee";
+// One database per plant on the central PostgreSQL: oee_<site>.
+const SITE_ = process.env.SITE ?? "sg01";
+export const DATABASE_URL = process.env.DATABASE_URL ?? `postgres://oee:oee@localhost:5433/oee_${SITE_.replaceAll("-", "_")}`;
+
+// Creates the plant's database on first start (the server's maintenance database, postgres,
+// is where CREATE DATABASE runs). The schema comes from the migrations.
+export async function ensureDatabase(url = DATABASE_URL) {
+  const u = new URL(url);
+  const name = decodeURIComponent(u.pathname.slice(1));
+  if (!/^[a-z0-9_]+$/.test(name)) throw new Error(`database name must be [a-z0-9_]: ${name}`);
+  u.pathname = "/postgres";
+  const admin = postgres(u.toString(), { max: 1, onnotice: () => {} });
+  try {
+    const [row] = await admin`select 1 from pg_database where datname = ${name}`;
+    if (!row) { await admin.unsafe(`create database ${name}`); console.log(`created database ${name}`); }
+  } finally { await admin.end(); }
+}
 
 export function connect(url = DATABASE_URL, max = 10) {
   return postgres(url, {

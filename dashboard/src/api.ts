@@ -1,3 +1,4 @@
+import { API } from "./site";
 // Typed access to the reporting API. Server state lives in TanStack Query.
 export type Machine = { id: number; code: string; name: string; line_id: number; line: string; area: string; feeder_id: number | null };
 export type Feeder = { id: number; code: string; name: string; parent_id: number | null };
@@ -75,22 +76,22 @@ const qs = (p: Record<string, string | number | null | undefined>) =>
   new URLSearchParams(Object.entries(p).filter(([, v]) => v !== null && v !== undefined && v !== "").map(([k, v]) => [k, String(v)])).toString();
 
 export const api = {
-  meta: () => req<Meta>("/api/meta"),
-  now: () => req<CalendarNow>("/api/calendar/now"),
-  live: () => req<{ states: LiveState[]; power: LivePower[]; reasons: LiveReason[]; counts: Counts }>("/api/live"),
-  countboard: () => req<CountBoard>("/api/countboard"),
+  meta: () => req<Meta>(`${API}/meta`),
+  now: () => req<CalendarNow>(`${API}/calendar/now`),
+  live: () => req<{ states: LiveState[]; power: LivePower[]; reasons: LiveReason[]; counts: Counts }>(`${API}/live`),
+  countboard: () => req<CountBoard>(`${API}/countboard`),
   report: (p: { grain: Grain; from: string; to: string; by?: "plant" | "machine"; machine?: number | null; version?: number | null }) =>
-    req<Report>(`/api/report?${qs(p)}`),
-  losses: (p: { from: string; to: string; machine?: number | null; version?: number | null }) => req<Losses>(`/api/losses?${qs(p)}`),
-  timeline: (p: { from: string; to: string; line: number; version?: number | null }) => req<Timeline>(`/api/timeline?${qs(p)}`),
-  definitions: () => req<Definitions>("/api/definitions"),
-  layout: () => req<LayoutRow>("/api/layout"),
+    req<Report>(`${API}/report?${qs(p)}`),
+  losses: (p: { from: string; to: string; machine?: number | null; version?: number | null }) => req<Losses>(`${API}/losses?${qs(p)}`),
+  timeline: (p: { from: string; to: string; line: number; version?: number | null }) => req<Timeline>(`${API}/timeline?${qs(p)}`),
+  definitions: () => req<Definitions>(`${API}/definitions`),
+  layout: () => req<LayoutRow>(`${API}/layout`),
   saveLayout: (b: { doc: LayoutDoc; note: string; base: number }) =>
-    req<{ revision: number }>("/api/layout", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }),
+    req<{ revision: number }>(`${API}/layout`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }),
   addColorMap: (b: { color_id: number; state_id: number; valid_from: string; reason: string; recorded_by?: string }) =>
-    req("/api/definitions/color-map", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }),
+    req(`${API}/definitions/color-map`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }),
   addSupplyMap: (b: { supply_id: number; state_id: number; valid_from: string; reason: string; recorded_by?: string }) =>
-    req("/api/definitions/supply-map", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }),
+    req(`${API}/definitions/supply-map`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }),
   addStateRule: (b: { state_id: number; time_class: TimeClass; valid_from: string; reason: string; recorded_by?: string }) =>
-    req("/api/definitions/state-rule", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }),
+    req(`${API}/definitions/state-rule`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }),
 };

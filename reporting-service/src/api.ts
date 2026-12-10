@@ -66,6 +66,29 @@ export function api({ sql, hub, lag, onDefinitionsChanged, onLayoutChanged }: De
                      reasons, iso14224: { modes, mechanisms, causes } });
   });
 
+  // One plant at a glance, for the all-plants overview: OEE of the production day and the shift
+  // so far (each in this plant's calendar), and the machines by what their lamp means now.
+  app.get("/summary", async (c) => {
+    const [p] = await sql`select code, timezone, target_oee::float8 target_oee from plant`;
+    const [cal] = await sql`select production_date::text, shift_no, shift_start, day_start
+                            from calendar_hour where hour = date_bin('1 hour', now(), '2000-01-01')`;
+    const kpi = async (from: Date) => {
+      const [r] = await sql`select availability, performance, quality, oee, good, reject + rework as not_good
+                            from oee_report('all', ${from}::timestamptz, now(), null, 'plant', null)`;
+      return r ?? null;
+    };
+    const [day, shift, classes] = await Promise.all([
+      kpi(cal.day_start), kpi(cal.shift_start),
+      sql<{ color_id: number; time_class: string }[]>`select color_id, time_class from segment_class_asof(null)
+                                                         where supply_id = 1 and valid_to = 'infinity'`,
+    ]);
+    const cls = new Map(classes.map((r) => [r.color_id, r.time_class]));
+    const now: Record<string, number> = { running: 0, unplanned_stop: 0, planned_stop: 0, unknown: 0 };
+    for (const s of hub.states.values()) now[cls.get(s.color_id) ?? "unknown"]++;
+    const [{ machines }] = await sql`select count(*)::int machines from machine`;
+    return c.json({ plant: p, calendar: cal, day, shift, machines, now, at: new Date().toISOString() });
+  });
+
   app.get("/calendar/now", async (c) => {
     const [r] = await sql`select hour, production_date::text, shift_no, shift_start, day_start, week_start
                           from calendar_hour where hour = date_bin('1 hour', now(), '2000-01-01')`;

@@ -6,7 +6,7 @@ import { headers, type NatsConnection } from "@nats-io/transport-node";
 import type { Sql } from "./db";
 import { parseMessage, type LampState, type PartCount, type PowerState, type StopReason } from "./contract";
 import { loadLookups, resolve, writeBatch, type Lookups, type InsertedState, type InsertedPower, type InsertedReason, type InsertedCount } from "./writer";
-import { INGEST_STREAMS, INGEST_DURABLE } from "./bus";
+import { INGEST_STREAM, INGEST_DURABLE, SUBJECTS } from "./bus";
 import { stats } from "./stats";
 
 const MAX_BATCH = 1000;
@@ -16,7 +16,7 @@ const LINGER_MS = 5;   // wait this long for more messages before writing a batc
 // backend, one core.
 export const WRITERS = Math.max(1, Number(process.env.WRITERS ?? 4));
 const laneOf = (subject: string) => {
-  const key = subject.split(".").at(-2) ?? subject;   // oee[.N].v1.{site}.{area}.{line}.{machine}.{kind}
+  const key = subject.split(".").at(-2) ?? subject;   // oee.v1.{site}.{area}.{line}.{machine}.{kind}
   let h = 0;
   for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) | 0;
   return (h >>> 0) % WRITERS;
@@ -35,10 +35,10 @@ export async function startIngest(nc: NatsConnection, sql: Sql,
     max_ack_pending: Math.max(20_000, MAX_BATCH * WRITERS * 4),
     max_deliver: -1,
   };
-  // One durable per stream (partition). add() refuses a changed config (e.g. a different
-  // writer count): update the durable then.
+  // The plant's central stream. add() refuses a changed config (e.g. a different writer
+  // count): update the durable then.
   const consumers = [];
-  for (const { name } of INGEST_STREAMS) {
+  for (const { name } of [INGEST_STREAM]) {
     try { await jsm.consumers.add(name, cfg); }
     catch { await jsm.consumers.update(name, INGEST_DURABLE, cfg); }
     consumers.push(await js.consumers.get(name, INGEST_DURABLE));
@@ -54,7 +54,7 @@ export async function startIngest(nc: NatsConnection, sql: Sql,
     h.set("Oee-Error", reason);
     h.set("Oee-Error-Detail", detail.slice(0, 500));
     h.set("Oee-Original-Subject", m.subject);
-    await js.publish(`oee.dlq.${reason}`, m.data, { headers: h });
+    await js.publish(`${SUBJECTS.dlq}.${reason}`, m.data, { headers: h });
     stats.deadLettered++;
     stats.dlqByReason[reason] = (stats.dlqByReason[reason] ?? 0) + 1;
     m.ack();
@@ -139,7 +139,7 @@ export async function consumerLag(nc: NatsConnection) {
   const jsm = await jetstreamManager(nc);
   // INGEST=external: the Rust worker's durable (ingest-worker/src/main.rs)
   const durable = process.env.INGEST === "external" ? "ingest-worker" : INGEST_DURABLE;
-  const all = await Promise.all(INGEST_STREAMS.map(({ name }) => jsm.consumers.info(name, durable)));
+  const all = await Promise.all([INGEST_STREAM].map(({ name }) => jsm.consumers.info(name, durable)));
   return { pending: all.reduce((a, i) => a + i.num_pending, 0), ackPending: all.reduce((a, i) => a + i.num_ack_pending, 0),
            redelivered: all.reduce((a, i) => a + i.num_redelivered, 0) };
 }
@@ -153,7 +153,7 @@ export async function followCommitted(nc: NatsConnection, sql: Sql, onCommitted:
   const maps = () => ({ codes: new Map([...lookups.machine].map(([c, id]) => [id, c])),
                         feeders: new Map([...lookups.feeder].map(([c, id]) => [id, c])) });
   let m = maps();
-  const sub = nc.subscribe("oee.internal.committed");
+  const sub = nc.subscribe(SUBJECTS.committed);
   (async () => {
     for await (const msg of sub) {
       const n = msg.json<Notice>();

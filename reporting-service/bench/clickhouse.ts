@@ -9,7 +9,8 @@ const RUNS = arg("--runs") > 0 ? Number(process.argv[arg("--runs") + 1]) : 7;
 const PG_RAW = arg("--no-pg-raw") < 0;
 const CH_URL = process.env.CLICKHOUSE_URL ?? "http://localhost:8123";
 const CH_AUTH = "Basic " + btoa(`oee:${process.env.CLICKHOUSE_PASSWORD ?? "oee"}`);
-const REPORT = await Bun.file(new URL("../../clickhouse/oee_report.sql", import.meta.url)).text();
+const SITE = process.env.SITE ?? "sg01";
+const REPORT = (await Bun.file(new URL("../../clickhouse/oee_report.sql", import.meta.url)).text()).replaceAll("PLANT_DB", `oee_${SITE.replaceAll("-", "_")}`);
 const sql = connect(undefined, 2);
 
 const [{ lo }] = await sql`select min(ts) lo from lamp_event where ts > now() - interval '400 days'`;
@@ -24,7 +25,7 @@ const chTime = (d: string) => d.replace("T", " ").replace("Z", "");
 async function ch(p: { grain: string; from: string; by?: string; machine?: number; version?: number }) {
   const q = new URLSearchParams({
     param_from: chTime(p.from), param_to: chTime(E), param_now: chTime(now.toISOString()),
-    param_grain: p.grain, param_by: p.by ?? "plant", param_machine: String(p.machine ?? 0), param_version: String(p.version ?? 0),
+    param_site: SITE, param_grain: p.grain, param_by: p.by ?? "plant", param_machine: String(p.machine ?? 0), param_version: String(p.version ?? 0),
     default_format: "JSONEachRow", output_format_json_quote_64bit_integers: "0",
   });
   const r = await fetch(`${CH_URL}/?${q}`, { method: "POST", body: REPORT, headers: { Authorization: CH_AUTH } });

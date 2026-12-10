@@ -12,8 +12,9 @@ export type Asset = {
 };
 export type Register = { site: string; timezone: string; machines: Asset[] };
 
-export const loadRegister = async (): Promise<Register> =>
-  Bun.file(join(CONTRACT_DIR, "assets/plant-sg01.json")).json();
+// The plant this simulator plays: ASSETS, or the register of SITE (default sg01).
+export const REGISTER = process.env.ASSETS ?? join(CONTRACT_DIR, `assets/plant-${process.env.SITE ?? "sg01"}.json`);
+export const loadRegister = async (): Promise<Register> => Bun.file(REGISTER).json();
 
 export const topic = (a: Asset, kind: "state" | "count" | "reason") => `oee/v1/${a.site}/${a.area}/${a.line}/${a.code}/${kind}`;
 
@@ -233,7 +234,7 @@ export type Cause = "UTILITY" | "TRIP" | "ISOLATED";
 export type Outage = { feeder: string; from: number; to: number; cause: Cause };
 
 export const loadFeeders = async (): Promise<Feeder[]> =>
-  ((await Bun.file(join(CONTRACT_DIR, "assets/plant-sg01.json")).json()) as { feeders: Feeder[] }).feeders;
+  ((await Bun.file(REGISTER).json()) as { feeders: Feeder[] }).feeders;
 
 export const powerTopic = (site: string, feeder: string) => `oee/v1/${site}/energy/ems/${feeder}/power`;
 

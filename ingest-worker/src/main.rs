@@ -4,7 +4,8 @@
 // no-op in the database. Acknowledgements are cumulative (AckPolicy::All), one per batch, and
 // only over messages this process finished itself (acks.rs). Messages go to a writer lane by machine (or feeder), so one machine's
 // events are written in order; each lane has its own connection and runs on any core.
-// The reporting service keeps the live board: it follows oee.internal.committed.
+// One worker per plant (SITE): it reads the plant's central stream OEE_<SITE> and writes the
+// plant's database. The reporting service keeps the live board: it follows oee.internal.<site>.committed.
 mod acks;
 mod contract;
 mod sink;
@@ -21,23 +22,21 @@ use tracing::{error, info, warn};
 // Messages per database transaction (BATCH). Bigger batches spread each commit's fixed cost.
 static MAX_BATCH: std::sync::LazyLock<usize> = std::sync::LazyLock::new(|| env("BATCH", "10000").parse().unwrap_or(10_000));
 const LINGER: Duration = Duration::from_millis(5);
-// The stream is split in partitions (OEE_INGEST_0..n, by machine, nats/nats.conf) so the
-// server stores and delivers them in parallel; OEE_INGEST keeps what the split does not match.
-pub fn streams() -> Vec<String> {
-    let n: usize = env("PARTITIONS", "4").parse().unwrap_or(4);
-    std::iter::once("OEE_INGEST".to_string()).chain((0..n).map(|i| format!("OEE_INGEST_{i}"))).collect()
-}
+// The plant's site code (oee.v1.{site}....) and its central stream, which sources the plant's
+// own stream over the leaf connection (reporting-service/src/bus.ts creates it).
+pub static SITE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| env("SITE", "sg01"));
+pub fn streams() -> Vec<String> { vec![format!("OEE_{}", SITE.to_uppercase().replace('-', "_"))] }
+pub fn committed() -> String { format!("oee.internal.{}.committed", *SITE) }
 const DURABLE: &str = "ingest-worker";
 // Short: after a restart, messages the old process held come back after this, and the
 // cumulative ack waits for them (acks.rs).
 pub const ACK_WAIT: Duration = Duration::from_secs(10);
 const TS_DURABLE: &str = "reporting-ingest";   // the reporting service's own ingest
-pub const COMMITTED: &str = "oee.internal.committed";
 
 fn env(k: &str, d: &str) -> String { std::env::var(k).unwrap_or_else(|_| d.to_string()) }
 
 // Same lane choice as the TypeScript ingest: hash of the machine (or feeder) token, the
-// second-to-last one (oee[.N].v1.{site}.{area}.{line}.{machine}.{kind}).
+// second-to-last one (oee.v1.{site}.{area}.{line}.{machine}.{kind}).
 fn lane_of(subject: &str, n: usize) -> usize {
     let key = subject.rsplit('.').nth(1).unwrap_or(subject);
     let h = key.bytes().fold(0i32, |h, b| h.wrapping_mul(31).wrapping_add(b as i32));
@@ -89,7 +88,7 @@ async fn dead_letter(s: &Shared, m: &jetstream::Message, reason: &str, detail: &
     h.insert("Oee-Error", reason);
     h.insert("Oee-Error-Detail", detail.chars().take(500).collect::<String>().as_str());
     h.insert("Oee-Original-Subject", m.subject.as_str());
-    s.js.publish_with_headers(format!("oee.dlq.{reason}"), h, m.payload.clone()).await?.await?;
+    s.js.publish_with_headers(format!("oee.dlq.{}.{reason}", *SITE), h, m.payload.clone()).await?.await?;
     Ok(())
 }
 
@@ -142,7 +141,7 @@ async fn flush(s: &Shared, db: &mut tokio_postgres::Client, batch: Vec<(usize, j
     if !keep.is_empty() || !dead.is_empty() {
         let mut v = serde_json::to_value(&c)?;
         v["dead"] = serde_json::to_value(&dead)?;
-        s.nats.publish(COMMITTED, serde_json::to_vec(&v)?.into()).await?;
+        s.nats.publish(committed(), serde_json::to_vec(&v)?.into()).await?;
     }
     Ok(())
 }
@@ -168,7 +167,7 @@ async fn lane(s: Arc<Shared>, mut rx: mpsc::Receiver<(usize, jetstream::Message)
 async fn main() -> Result<()> {
     tracing_subscriber::fmt().with_target(false).init();
     let writers: usize = env("WRITERS", "8").parse::<usize>()?.max(1);
-    let db_url = env("DATABASE_URL", "postgres://oee:oee@localhost:5433/oee");
+    let db_url = env("DATABASE_URL", &format!("postgres://oee:oee@localhost:5433/oee_{}", SITE.replace('-', "_")));
     let nats = async_nats::ConnectOptions::new().name("oee-ingest-worker").retry_on_initial_connect()
         .connect(env("NATS_URL", "nats://localhost:4222")).await?;
     let js = jetstream::new(nats.clone());

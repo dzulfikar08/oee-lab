@@ -35,11 +35,20 @@ struct Stats { received: u64, published: u64, recipes: u64, ignored: u64, dead: 
 async fn main() -> Result<()> {
     tracing_subscriber::fmt().with_target(false).init();
     let reg: Register = serde_json::from_str(&std::fs::read_to_string(env("ASSETS", "../contract/assets/plant-sg01.json"))?)?;
+    let site = reg.machines.first().map(|a| a.site.clone()).unwrap_or_default();
     let by_handle: HashMap<String, Asset> = reg.machines.into_iter().filter_map(|a| a.cfx.clone().map(|h| (h, a))).collect();
 
     let nats = async_nats::ConnectOptions::new().name("oee-cfx-adapter").retry_on_initial_connect()
         .connect(env("NATS_URL", "nats://localhost:4222")).await?;
     let js = jetstream::new(nats);
+    // The plant's stream on its own NATS (leaf node, JetStream domain = site), as the gateway
+    // creates it: whoever starts first. The recipe bucket lives there too, so a WAN outage does
+    // not stop the adapter.
+    js.get_or_create_stream(jetstream::stream::Config {
+        name: "PLANT".into(), subjects: vec![format!("oee.v1.{site}.>")],
+        max_age: Duration::from_secs(7 * 24 * 3600), ..Default::default()
+    }).await.context("plant stream")?;
+    let _ = DLQ_PREFIX.set(format!("oee.dlq.{site}"));
     let kv = match js.get_key_value(RECIPES).await {
         Ok(kv) => kv,
         Err(_) => js.create_key_value(jetstream::kv::Config { bucket: RECIPES.into(), history: 1, ..Default::default() }).await?,
@@ -125,13 +134,17 @@ async fn main() -> Result<()> {
     }
 }
 
-/// Messages that cannot become contract messages go to the dead-letter stream, like the ingest's.
+static DLQ_PREFIX: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// Messages that cannot become contract messages go to the dead-letter stream, like the ingest's:
+/// oee.dlq.<site>.<reason>, stored centrally (OEE_DLQ). During a WAN outage that confirmation
+/// fails, the adapter restarts and RabbitMQ delivers again.
 async fn dead(js: &jetstream::Context, reason: &str, detail: &str, body: Vec<u8>) -> Result<jetstream::context::PublishAckFuture> {
     warn!("{reason}: {detail}");
     let mut h = async_nats::HeaderMap::new();
     h.insert("Oee-Error", reason);
     h.insert("Oee-Error-Detail", detail.chars().take(500).collect::<String>().as_str());
-    Ok(js.publish_with_headers(format!("oee.dlq.{reason}"), h, body.into()).await?)
+    Ok(js.publish_with_headers(format!("{}.{reason}", DLQ_PREFIX.get().map(String::as_str).unwrap_or("oee.dlq")), h, body.into()).await?)
 }
 
 fn log(st: &mut Stats, at: &mut Instant) {

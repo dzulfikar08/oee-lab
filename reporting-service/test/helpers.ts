@@ -4,7 +4,9 @@ import { migrate } from "../src/migrate";
 
 // Each test file gets a fresh database next to the real one.
 export async function freshDb(name: string): Promise<Sql> {
-  const admin = postgres(DATABASE_URL, { max: 1, onnotice: () => {} });
+  const maint = new URL(DATABASE_URL);
+  maint.pathname = "/postgres";   // the server's maintenance database: no plant database needed
+  const admin = postgres(maint.toString(), { max: 1, onnotice: () => {} });
   await admin.unsafe(`drop database if exists ${name} with (force)`);
   await admin.unsafe(`create database ${name}`);
   await admin.end();

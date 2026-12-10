@@ -1,0 +1,1236 @@
+{
+ "site": "mx01",
+ "timezone": "America/Monterrey",
+ "day_start": "07:00",
+ "shifts": 3,
+ "feeders": [
+  {
+   "code": "UTIL-IN",
+   "name": "Utility incomer",
+   "parent": null
+  },
+  {
+   "code": "MDP-MLD",
+   "name": "Main panel MLD (moulding)",
+   "parent": "UTIL-IN"
+  },
+  {
+   "code": "MDP-ASM",
+   "name": "Main panel ASM (assembly)",
+   "parent": "UTIL-IN"
+  },
+  {
+   "code": "MDP-PKG",
+   "name": "Main panel PKG (packing)",
+   "parent": "UTIL-IN"
+  }
+ ],
+ "products": [
+  {
+   "code": "P-101",
+   "name": "Shell, small"
+  },
+  {
+   "code": "P-102",
+   "name": "Shell, medium"
+  },
+  {
+   "code": "P-104",
+   "name": "Battery door"
+  },
+  {
+   "code": "P-302",
+   "name": "Device, model M"
+  },
+  {
+   "code": "P-304",
+   "name": "Charger"
+  },
+  {
+   "code": "P-401",
+   "name": "Retail pack"
+  },
+  {
+   "code": "P-402",
+   "name": "Service pack"
+  }
+ ],
+ "machines": [
+  {
+   "code": "IM-001",
+   "name": "Injection moulding 1",
+   "site": "mx01",
+   "area": "moulding",
+   "line": "im-l1",
+   "feeder": "MDP-MLD",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 25.2
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 27.2
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 29.2
+    }
+   ]
+  },
+  {
+   "code": "IM-002",
+   "name": "Injection moulding 2",
+   "site": "mx01",
+   "area": "moulding",
+   "line": "im-l1",
+   "feeder": "MDP-MLD",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 21.6
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 23.3
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 25
+    }
+   ]
+  },
+  {
+   "code": "IM-003",
+   "name": "Injection moulding 3",
+   "site": "mx01",
+   "area": "moulding",
+   "line": "im-l1",
+   "feeder": "MDP-MLD",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 24.5
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 26.5
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 28.4
+    }
+   ]
+  },
+  {
+   "code": "IM-004",
+   "name": "Injection moulding 4",
+   "site": "mx01",
+   "area": "moulding",
+   "line": "im-l1",
+   "feeder": "MDP-MLD",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 29.8
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 32.2
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 34.6
+    }
+   ]
+  },
+  {
+   "code": "IM-005",
+   "name": "Injection moulding 5",
+   "site": "mx01",
+   "area": "moulding",
+   "line": "im-l1",
+   "feeder": "MDP-MLD",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 26.1
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 28.2
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 30.2
+    }
+   ]
+  },
+  {
+   "code": "IM-006",
+   "name": "Injection moulding 6",
+   "site": "mx01",
+   "area": "moulding",
+   "line": "im-l1",
+   "feeder": "MDP-MLD",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 24.4
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 26.3
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 28.2
+    }
+   ]
+  },
+  {
+   "code": "IM-007",
+   "name": "Injection moulding 7",
+   "site": "mx01",
+   "area": "moulding",
+   "line": "im-l1",
+   "feeder": "MDP-MLD",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 28.4
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 30.7
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 33
+    }
+   ]
+  },
+  {
+   "code": "IM-008",
+   "name": "Injection moulding 8",
+   "site": "mx01",
+   "area": "moulding",
+   "line": "im-l1",
+   "feeder": "MDP-MLD",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 29
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 31.3
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 33.6
+    }
+   ]
+  },
+  {
+   "code": "IM-009",
+   "name": "Injection moulding 9",
+   "site": "mx01",
+   "area": "moulding",
+   "line": "im-l2",
+   "feeder": "MDP-MLD",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 18.9
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 20.4
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 21.9
+    }
+   ]
+  },
+  {
+   "code": "IM-010",
+   "name": "Injection moulding 10",
+   "site": "mx01",
+   "area": "moulding",
+   "line": "im-l2",
+   "feeder": "MDP-MLD",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 30
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 32.4
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 34.8
+    }
+   ]
+  },
+  {
+   "code": "IM-011",
+   "name": "Injection moulding 11",
+   "site": "mx01",
+   "area": "moulding",
+   "line": "im-l2",
+   "feeder": "MDP-MLD",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 20.5
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 22.2
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 23.8
+    }
+   ]
+  },
+  {
+   "code": "IM-012",
+   "name": "Injection moulding 12",
+   "site": "mx01",
+   "area": "moulding",
+   "line": "im-l2",
+   "feeder": "MDP-MLD",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 20.3
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 21.9
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 23.6
+    }
+   ]
+  },
+  {
+   "code": "IM-013",
+   "name": "Injection moulding 13",
+   "site": "mx01",
+   "area": "moulding",
+   "line": "im-l2",
+   "feeder": "MDP-MLD",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 29.9
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 32.3
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 34.7
+    }
+   ]
+  },
+  {
+   "code": "IM-014",
+   "name": "Injection moulding 14",
+   "site": "mx01",
+   "area": "moulding",
+   "line": "im-l2",
+   "feeder": "MDP-MLD",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 18.7
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 20.2
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 21.7
+    }
+   ]
+  },
+  {
+   "code": "IM-015",
+   "name": "Injection moulding 15",
+   "site": "mx01",
+   "area": "moulding",
+   "line": "im-l2",
+   "feeder": "MDP-MLD",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 22.6
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 24.4
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 26.2
+    }
+   ]
+  },
+  {
+   "code": "IM-016",
+   "name": "Injection moulding 16",
+   "site": "mx01",
+   "area": "moulding",
+   "line": "im-l2",
+   "feeder": "MDP-MLD",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 18.4
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 19.8
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 21.3
+    }
+   ]
+  },
+  {
+   "code": "IM-017",
+   "name": "Injection moulding 17",
+   "site": "mx01",
+   "area": "moulding",
+   "line": "im-l3",
+   "feeder": "MDP-MLD",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 18.9
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 20.4
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 21.9
+    }
+   ]
+  },
+  {
+   "code": "IM-018",
+   "name": "Injection moulding 18",
+   "site": "mx01",
+   "area": "moulding",
+   "line": "im-l3",
+   "feeder": "MDP-MLD",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 26.1
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 28.2
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 30.3
+    }
+   ]
+  },
+  {
+   "code": "IM-019",
+   "name": "Injection moulding 19",
+   "site": "mx01",
+   "area": "moulding",
+   "line": "im-l3",
+   "feeder": "MDP-MLD",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 29.1
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 31.4
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 33.7
+    }
+   ]
+  },
+  {
+   "code": "IM-020",
+   "name": "Injection moulding 20",
+   "site": "mx01",
+   "area": "moulding",
+   "line": "im-l3",
+   "feeder": "MDP-MLD",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 27.7
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 29.9
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 32.1
+    }
+   ]
+  },
+  {
+   "code": "IM-021",
+   "name": "Injection moulding 21",
+   "site": "mx01",
+   "area": "moulding",
+   "line": "im-l3",
+   "feeder": "MDP-MLD",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 26.9
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 29
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 31.2
+    }
+   ]
+  },
+  {
+   "code": "IM-022",
+   "name": "Injection moulding 22",
+   "site": "mx01",
+   "area": "moulding",
+   "line": "im-l3",
+   "feeder": "MDP-MLD",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 18.8
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 20.3
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 21.8
+    }
+   ]
+  },
+  {
+   "code": "IM-023",
+   "name": "Injection moulding 23",
+   "site": "mx01",
+   "area": "moulding",
+   "line": "im-l3",
+   "feeder": "MDP-MLD",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 25.4
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 27.5
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 29.5
+    }
+   ]
+  },
+  {
+   "code": "IM-024",
+   "name": "Injection moulding 24",
+   "site": "mx01",
+   "area": "moulding",
+   "line": "im-l3",
+   "feeder": "MDP-MLD",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 24
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 25.9
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 27.8
+    }
+   ]
+  },
+  {
+   "code": "ASM-001",
+   "name": "Assembly cell 1",
+   "site": "mx01",
+   "area": "assembly",
+   "line": "asm-l1",
+   "feeder": "MDP-ASM",
+   "products": [
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 30.1
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 32.5
+    }
+   ]
+  },
+  {
+   "code": "ASM-002",
+   "name": "Assembly cell 2",
+   "site": "mx01",
+   "area": "assembly",
+   "line": "asm-l1",
+   "feeder": "MDP-ASM",
+   "products": [
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 43.8
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 47.4
+    }
+   ]
+  },
+  {
+   "code": "ASM-003",
+   "name": "Assembly cell 3",
+   "site": "mx01",
+   "area": "assembly",
+   "line": "asm-l1",
+   "feeder": "MDP-ASM",
+   "products": [
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 27.4
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 29.6
+    }
+   ]
+  },
+  {
+   "code": "ASM-004",
+   "name": "Assembly cell 4",
+   "site": "mx01",
+   "area": "assembly",
+   "line": "asm-l1",
+   "feeder": "MDP-ASM",
+   "products": [
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 42.1
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 45.4
+    }
+   ]
+  },
+  {
+   "code": "ASM-005",
+   "name": "Assembly cell 5",
+   "site": "mx01",
+   "area": "assembly",
+   "line": "asm-l1",
+   "feeder": "MDP-ASM",
+   "products": [
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 28.9
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 31.2
+    }
+   ]
+  },
+  {
+   "code": "ASM-006",
+   "name": "Assembly cell 6",
+   "site": "mx01",
+   "area": "assembly",
+   "line": "asm-l1",
+   "feeder": "MDP-ASM",
+   "products": [
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 26.5
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 28.7
+    }
+   ]
+  },
+  {
+   "code": "ASM-007",
+   "name": "Assembly cell 7",
+   "site": "mx01",
+   "area": "assembly",
+   "line": "asm-l1",
+   "feeder": "MDP-ASM",
+   "products": [
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 40.3
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 43.6
+    }
+   ]
+  },
+  {
+   "code": "ASM-008",
+   "name": "Assembly cell 8",
+   "site": "mx01",
+   "area": "assembly",
+   "line": "asm-l1",
+   "feeder": "MDP-ASM",
+   "products": [
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 40.8
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 44
+    }
+   ]
+  },
+  {
+   "code": "ASM-009",
+   "name": "Assembly cell 9",
+   "site": "mx01",
+   "area": "assembly",
+   "line": "asm-l1",
+   "feeder": "MDP-ASM",
+   "products": [
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 43.3
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 46.7
+    }
+   ]
+  },
+  {
+   "code": "ASM-010",
+   "name": "Assembly cell 10",
+   "site": "mx01",
+   "area": "assembly",
+   "line": "asm-l1",
+   "feeder": "MDP-ASM",
+   "products": [
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 42.4
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 45.7
+    }
+   ]
+  },
+  {
+   "code": "ASM-011",
+   "name": "Assembly cell 11",
+   "site": "mx01",
+   "area": "assembly",
+   "line": "asm-l2",
+   "feeder": "MDP-ASM",
+   "products": [
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 42.7
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 46.1
+    }
+   ]
+  },
+  {
+   "code": "ASM-012",
+   "name": "Assembly cell 12",
+   "site": "mx01",
+   "area": "assembly",
+   "line": "asm-l2",
+   "feeder": "MDP-ASM",
+   "products": [
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 40.9
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 44.1
+    }
+   ]
+  },
+  {
+   "code": "ASM-013",
+   "name": "Assembly cell 13",
+   "site": "mx01",
+   "area": "assembly",
+   "line": "asm-l2",
+   "feeder": "MDP-ASM",
+   "products": [
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 26.7
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 28.9
+    }
+   ]
+  },
+  {
+   "code": "ASM-014",
+   "name": "Assembly cell 14",
+   "site": "mx01",
+   "area": "assembly",
+   "line": "asm-l2",
+   "feeder": "MDP-ASM",
+   "products": [
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 32.8
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 35.4
+    }
+   ]
+  },
+  {
+   "code": "ASM-015",
+   "name": "Assembly cell 15",
+   "site": "mx01",
+   "area": "assembly",
+   "line": "asm-l2",
+   "feeder": "MDP-ASM",
+   "products": [
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 29
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 31.3
+    }
+   ]
+  },
+  {
+   "code": "ASM-016",
+   "name": "Assembly cell 16",
+   "site": "mx01",
+   "area": "assembly",
+   "line": "asm-l2",
+   "feeder": "MDP-ASM",
+   "products": [
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 39.2
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 42.3
+    }
+   ]
+  },
+  {
+   "code": "ASM-017",
+   "name": "Assembly cell 17",
+   "site": "mx01",
+   "area": "assembly",
+   "line": "asm-l2",
+   "feeder": "MDP-ASM",
+   "products": [
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 33.7
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 36.4
+    }
+   ]
+  },
+  {
+   "code": "ASM-018",
+   "name": "Assembly cell 18",
+   "site": "mx01",
+   "area": "assembly",
+   "line": "asm-l2",
+   "feeder": "MDP-ASM",
+   "products": [
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 32
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 34.5
+    }
+   ]
+  },
+  {
+   "code": "ASM-019",
+   "name": "Assembly cell 19",
+   "site": "mx01",
+   "area": "assembly",
+   "line": "asm-l2",
+   "feeder": "MDP-ASM",
+   "products": [
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 41.8
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 45.1
+    }
+   ]
+  },
+  {
+   "code": "ASM-020",
+   "name": "Assembly cell 20",
+   "site": "mx01",
+   "area": "assembly",
+   "line": "asm-l2",
+   "feeder": "MDP-ASM",
+   "products": [
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 32.3
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 34.8
+    }
+   ]
+  },
+  {
+   "code": "PKG-001",
+   "name": "Packing 1",
+   "site": "mx01",
+   "area": "packing",
+   "line": "pkg-l1",
+   "feeder": "MDP-PKG",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 11.2
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 12.1
+    }
+   ]
+  },
+  {
+   "code": "PKG-002",
+   "name": "Packing 2",
+   "site": "mx01",
+   "area": "packing",
+   "line": "pkg-l1",
+   "feeder": "MDP-PKG",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 9.3
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 10.1
+    }
+   ]
+  },
+  {
+   "code": "PKG-003",
+   "name": "Packing 3",
+   "site": "mx01",
+   "area": "packing",
+   "line": "pkg-l1",
+   "feeder": "MDP-PKG",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 7.2
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 7.8
+    }
+   ]
+  },
+  {
+   "code": "PKG-004",
+   "name": "Packing 4",
+   "site": "mx01",
+   "area": "packing",
+   "line": "pkg-l1",
+   "feeder": "MDP-PKG",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 8.8
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 9.5
+    }
+   ]
+  },
+  {
+   "code": "PKG-005",
+   "name": "Packing 5",
+   "site": "mx01",
+   "area": "packing",
+   "line": "pkg-l1",
+   "feeder": "MDP-PKG",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 9.4
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 10.2
+    }
+   ]
+  },
+  {
+   "code": "PKG-006",
+   "name": "Packing 6",
+   "site": "mx01",
+   "area": "packing",
+   "line": "pkg-l1",
+   "feeder": "MDP-PKG",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 8.5
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 9.2
+    }
+   ]
+  },
+  {
+   "code": "PKG-007",
+   "name": "Packing 7",
+   "site": "mx01",
+   "area": "packing",
+   "line": "pkg-l1",
+   "feeder": "MDP-PKG",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 7.8
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 8.4
+    }
+   ]
+  },
+  {
+   "code": "PKG-008",
+   "name": "Packing 8",
+   "site": "mx01",
+   "area": "packing",
+   "line": "pkg-l1",
+   "feeder": "MDP-PKG",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 11
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 11.9
+    }
+   ]
+  },
+  {
+   "code": "PKG-009",
+   "name": "Packing 9",
+   "site": "mx01",
+   "area": "packing",
+   "line": "pkg-l2",
+   "feeder": "MDP-PKG",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 9.6
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 10.4
+    }
+   ]
+  },
+  {
+   "code": "PKG-010",
+   "name": "Packing 10",
+   "site": "mx01",
+   "area": "packing",
+   "line": "pkg-l2",
+   "feeder": "MDP-PKG",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 8.1
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 8.8
+    }
+   ]
+  },
+  {
+   "code": "PKG-011",
+   "name": "Packing 11",
+   "site": "mx01",
+   "area": "packing",
+   "line": "pkg-l2",
+   "feeder": "MDP-PKG",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 10.3
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 11.1
+    }
+   ]
+  },
+  {
+   "code": "PKG-012",
+   "name": "Packing 12",
+   "site": "mx01",
+   "area": "packing",
+   "line": "pkg-l2",
+   "feeder": "MDP-PKG",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 9.5
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 10.3
+    }
+   ]
+  },
+  {
+   "code": "PKG-013",
+   "name": "Packing 13",
+   "site": "mx01",
+   "area": "packing",
+   "line": "pkg-l2",
+   "feeder": "MDP-PKG",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 8.4
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 9.1
+    }
+   ]
+  },
+  {
+   "code": "PKG-014",
+   "name": "Packing 14",
+   "site": "mx01",
+   "area": "packing",
+   "line": "pkg-l2",
+   "feeder": "MDP-PKG",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 9.4
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 10.2
+    }
+   ]
+  },
+  {
+   "code": "PKG-015",
+   "name": "Packing 15",
+   "site": "mx01",
+   "area": "packing",
+   "line": "pkg-l2",
+   "feeder": "MDP-PKG",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 7.4
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 8
+    }
+   ]
+  },
+  {
+   "code": "PKG-016",
+   "name": "Packing 16",
+   "site": "mx01",
+   "area": "packing",
+   "line": "pkg-l2",
+   "feeder": "MDP-PKG",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 6.5
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 7
+    }
+   ]
+  }
+ ]
+}

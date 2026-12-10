@@ -44,7 +44,7 @@ async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt().with_target(false).init();
     let modbus_addr = env_s("MODBUS_ADDR", "127.0.0.1:5020");
     let nats_url = env_s("NATS_URL", "nats://127.0.0.1:4222");
-    let assets_path = env_s("ASSETS", "../contract/assets/plant-sg01.json");
+    let assets_path = env_s("ASSETS", "../contract/assets/plant-sg01.json");   // the plant's register
     let outbox_path = env_s("OUTBOX", "outbox.db");
     let poll_ms: u64 = env("POLL_MS", 100);
     let window_ms: i64 = env::<i64>("WINDOW_S", 15) * 1000;
@@ -153,6 +153,24 @@ async fn main() -> anyhow::Result<()> {
         .connect(&nats_url)
         .await?;
     let js = async_nats::jetstream::new(nc);
+    // The plant's stream on its own NATS (a leaf node with JetStream domain = site): every
+    // publish here is confirmed by it, WAN or not, and the central NATS sources it. Created by
+    // whoever starts first (this gateway, the CFX adapter). Kept 7 days; when the plant's store
+    // is full, publishes fail and the outbox holds the rows (nothing is dropped to make room).
+    {
+        let js = js.clone();
+        let site = assets.first().map(|a| a.site.clone()).unwrap_or_default();
+        tokio::spawn(async move {
+            let cfg = async_nats::jetstream::stream::Config {
+                name: "PLANT".into(), subjects: vec![format!("oee.v1.{site}.>")],
+                max_age: Duration::from_secs(7 * 24 * 3600), ..Default::default()
+            };
+            while let Err(e) = js.get_or_create_stream(cfg.clone()).await {
+                warn!("plant stream not ready: {e}");
+                tokio::time::sleep(Duration::from_secs(2)).await;
+            }
+        });
+    }
     let (ack_tx, mut ack_rx) = tokio::sync::mpsc::unbounded_channel::<i64>();
 
     // Confirmed rows leave the outbox, in batches.

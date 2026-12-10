@@ -438,3 +438,22 @@ button.ghost.danger { color: #ff9a9d; }
 .ach { flex: 1; height: 8px; background: var(--panel-2); border-radius: 2px; max-width: 9rem; }
 .ach div { height: 100%; background: var(--ink); border-radius: 2px; }
 .ach-cell span { min-width: 4.2rem; }
+
+/* Plant switcher in the header */
+.plant-pick { flex-direction: row; align-items: center; gap: .5rem; min-width: 0; }
+.plant-pick .field-label { font-size: .9rem; }
+.plant-pick .kselect-trigger { min-width: 8.5rem; }
+
+/* All plants */
+.plants { max-width: 72rem; }
+.plants h1 { font-size: 1.35rem; font-weight: 600; margin: 0 0 .3rem; }
+.plants .sub { color: var(--text-2); margin: 0 0 1.2rem; }
+.plants table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.plants th, .plants td { text-align: right; padding: .55rem .8rem; border-top: 1px solid var(--rule); white-space: nowrap; }
+.plants th:first-child, .plants td:first-child { text-align: left; }
+.plants thead th { color: var(--text-2); font-weight: 500; font-size: .9rem; border-top: 0; }
+.plants .oee { font-size: 1.35rem; font-weight: 600; }
+.plants a { color: var(--text); font-weight: 600; }
+.plants .muted { color: var(--text-3); }
+.plants .err { color: var(--loss); text-align: left; }
+.plants .note { color: var(--text-2); margin-top: 1rem; font-size: .9rem; }

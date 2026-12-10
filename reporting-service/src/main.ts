@@ -1,14 +1,17 @@
-import { connect } from "./db";
+import { connect, ensureDatabase } from "./db";
 import { migrate } from "./migrate";
 import { connectBus } from "./bus";
 import { startIngest, consumerLag, followCommitted } from "./ingest";
 import { startRollup } from "./rollup";
 import { LiveHub } from "./live";
 import { api } from "./api";
+import { ensureClickhouse } from "./clickhouse";
 
+await ensureDatabase();
 const sql = connect(undefined, 10 + Number(process.env.WRITERS ?? 4));
 await migrate(sql);
 const nc = await connectBus("reporting-service");
+await ensureClickhouse().catch((e) => console.error("ClickHouse setup failed (reports stay on PostgreSQL):", e.message));
 const hub = new LiveHub();
 await hub.seedFromDb(sql);
 await hub.seedCounts(sql);

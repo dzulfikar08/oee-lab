@@ -1,4 +1,4 @@
-// Live fan-out. The ingest publishes each committed lamp state to oee.live.v1.<machine>.
+// Live fan-out. The ingest publishes each committed lamp state to oee.live.v1.<site>.<machine>.
 // OEE_LIVE keeps the last message per machine, so this ordered consumer starts with a
 // full snapshot and then follows changes. Every dashboard connection is served from
 // this in-memory map: no database query and no polling per client.
@@ -6,7 +6,9 @@ import { jetstream, DeliverPolicy } from "@nats-io/jetstream";
 import type { NatsConnection } from "@nats-io/transport-node";
 import type { Sql } from "./db";
 import type { InsertedState, InsertedPower, InsertedReason, InsertedCount } from "./writer";
-import { STREAMS } from "./bus";
+import { STREAMS, SUBJECTS } from "./bus";
+
+const L = SUBJECTS.live;   // oee.live.v1.<site>
 
 export type LiveState = {
   machine_id: number; machine: string; color_id: number; product_id: number | null;
@@ -84,7 +86,7 @@ export class LiveHub {
     if (!this.countDirty.size) return;
     for (const id of this.countDirty) {
       const c = this.counts.get(id);
-      if (c) nc.publish(`oee.live.v1.count.${codes.get(id)}`, JSON.stringify(c));
+      if (c) nc.publish(`${L}.count.${codes.get(id)}`, JSON.stringify(c));
     }
     this.countDirty.clear();
   }
@@ -106,7 +108,7 @@ export class LiveHub {
   async follow(nc: NatsConnection) {
     const js = jetstream(nc);
     const c = await js.consumers.get(STREAMS.live.name, {
-      filter_subjects: ["oee.live.v1.>"],
+      filter_subjects: [`${L}.>`],
       deliver_policy: DeliverPolicy.LastPerSubject,
     });
     const msgs = await c.consume();
@@ -119,20 +121,20 @@ export class LiveHub {
     }, 1000);
     (async () => {
       for await (const m of msgs) {
-        if (m.subject.startsWith("oee.live.v1.count.")) {
+        if (m.subject.startsWith(`${L}.count.`)) {
           const c = m.json<LiveCount>();
           if (c.shift_start !== this.shift.start) continue;   // an earlier shift
           this.counts.set(c.machine_id, c);
           pendingCounts.set(c.machine_id, c);
           continue;
         }
-        if (m.subject.startsWith("oee.live.v1.reason.")) {
+        if (m.subject.startsWith(`${L}.reason.`)) {
           const r = m.json<LiveReason>();
           const cur = this.reasons.get(r.machine_id);
           if (!cur || cur.stop_ts <= r.stop_ts) { this.reasons.set(r.machine_id, r); this.broadcast("reason", r); }
           continue;
         }
-        if (m.subject.startsWith("oee.live.v1.power.")) {
+        if (m.subject.startsWith(`${L}.power.`)) {
           const p = m.json<LivePower>();
           // Heartbeats are forwarded too: the dashboard uses them to know the EMS is still talking.
           if (this.applyPower(p)) this.broadcast("power", p);
@@ -147,7 +149,7 @@ export class LiveHub {
   publishReasons(nc: NatsConnection, rows: InsertedReason[], codes: Map<number, string>) {
     for (const r of rows) {
       const code = codes.get(r.machine_id)!;
-      nc.publish(`oee.live.v1.reason.${code}`, JSON.stringify({ machine_id: r.machine_id, stop_ts: new Date(r.stop_ts).toISOString(), reason_id: r.reason_id }));
+      nc.publish(`${L}.reason.${code}`, JSON.stringify({ machine_id: r.machine_id, stop_ts: new Date(r.stop_ts).toISOString(), reason_id: r.reason_id }));
     }
   }
 
@@ -155,7 +157,7 @@ export class LiveHub {
     for (const r of rows) {
       const code = codes.get(r.feeder_id)!;
       const p: LivePower = { feeder_id: r.feeder_id, feeder: code, supply_id: r.supply_id, ts: new Date(r.ts).toISOString(), seq: r.seq };
-      nc.publish(`oee.live.v1.power.${code}`, JSON.stringify(p));
+      nc.publish(`${L}.power.${code}`, JSON.stringify(p));
     }
   }
 
@@ -165,7 +167,7 @@ export class LiveHub {
       const code = codes.get(r.machine_id)!;
       const s: LiveState = { machine_id: r.machine_id, machine: code, color_id: r.color_id, product_id: r.product_id,
                              ts: new Date(r.ts).toISOString(), seq: Number(r.seq), committed_at };
-      nc.publish(`oee.live.v1.${code}`, JSON.stringify(s));
+      nc.publish(`${L}.${code}`, JSON.stringify(s));
     }
   }
 }

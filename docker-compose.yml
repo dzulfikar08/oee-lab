@@ -1,21 +1,86 @@
 name: oee-lab
 
+# Many plants, one central system. Per plant, at the plant: machines, an edge gateway, a NATS
+# leaf node (the plant's own JetStream domain), and for sg01 RabbitMQ and the CFX adapter. Per
+# plant, centrally: a database (oee_<site>), an ingest worker and a reporting service. Shared
+# centrally: PostgreSQL, the NATS hub, ClickHouse and the dashboard.
+#   sg01  Singapore, 200 machines (24 SMT machines on IPC-CFX)
+#   mx01  Monterrey, 60 machines
+# Adding a plant: its asset register (contract/tools/gen-assets.ts), a copy of the four *-mx01
+# services and the two at the plant, and an entry in the dashboard's PLANTS.
+
+x-reporting: &reporting
+  restart: unless-stopped
+  build: { context: ., dockerfile: reporting-service/Dockerfile }
+  depends_on:
+    db: { condition: service_healthy }
+    nats: { condition: service_healthy }
+  healthcheck:
+    test: ["CMD", "wget", "-qO-", "http://localhost:8787/api/health"]
+    interval: 2s
+    retries: 60
+
+x-reporting-env: &reporting-env
+  NATS_URL: nats://nats:4222
+  PORT: 8787
+  WRITERS: ${WRITERS:-4}
+  INGEST: ${INGEST:-external}   # the Rust ingest worker writes; "service": this service ingests itself
+  # with the analytics profile: long-range reports from ClickHouse
+  CLICKHOUSE_URL: ${CLICKHOUSE_URL:-}
+  CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-oee}
+
+x-ingest: &ingest
+  restart: on-failure
+  build: { context: ., dockerfile: ingest-worker/Dockerfile }
+
+x-ingest-env: &ingest-env
+  NATS_URL: nats://nats:4222
+  INGEST: ${INGEST:-external}
+  WRITERS: ${WRITERS:-8}
+  PG_WRITE: ${PG_WRITE:-unnest}    # unnest | json (ingest-worker/src/writer.rs)
+  BATCH: ${BATCH:-10000}           # messages per transaction when there is a backlog
+  RUST_LOG: info
+  # with the analytics profile: also feed ClickHouse
+  CLICKHOUSE_URL: ${CLICKHOUSE_URL:-}
+  CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-oee}
+
+x-leaf: &leaf
+  restart: unless-stopped
+  image: nats:2.15-alpine
+  command: ["-c", "/etc/nats/leaf.conf"]
+  depends_on:
+    nats: { condition: service_healthy }
+  healthcheck:
+    test: ["CMD", "wget", "-qO-", "http://localhost:8222/healthz?js-enabled-only=true"]
+    interval: 2s
+    retries: 30
+
+x-gateway: &gateway
+  restart: unless-stopped
+  build: { context: ., dockerfile: edge-gateway/Dockerfile }
+
+x-machines: &machines
+  restart: unless-stopped
+  build: { context: ., dockerfile: machine-app/Dockerfile }
+
 services:
+  # ================================================================ central, shared
   db:
     restart: unless-stopped
     image: timescale/timescaledb:latest-pg17
     environment:
       POSTGRES_USER: oee
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-oee}
-      POSTGRES_DB: oee
-    command: ["postgres", "-c", "shared_buffers=1GB", "-c", "work_mem=64MB", "-c", "max_parallel_workers_per_gather=4", "-c", "timescaledb.max_background_workers=8"]
+      POSTGRES_DB: postgres          # each plant's reporting service creates oee_<site>
+    command: ["postgres", "-c", "shared_buffers=1GB", "-c", "work_mem=64MB", "-c", "max_parallel_workers_per_gather=4", "-c", "timescaledb.max_background_workers=16"]
     ports: ["127.0.0.1:${DB_PORT:-5433}:5432"]
     volumes: [dbdata:/var/lib/postgresql/data]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U oee -d oee"]
+      test: ["CMD-SHELL", "pg_isready -U oee -d postgres"]
       interval: 2s
       retries: 30
 
+  # The NATS hub: JetStream domain "hub", plants connect as leaf nodes on :7422.
   nats:
     restart: unless-stopped
     image: nats:2.15-alpine
@@ -25,17 +90,122 @@ services:
       - natsdata:/data
     ports:
       - "127.0.0.1:4222:4222"
-      - "127.0.0.1:1883:1883"
       - "127.0.0.1:8222:8222"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8222/healthz?js-enabled-only=true"]
       interval: 2s
       retries: 30
 
+  # Analytics beside PostgreSQL, all plants: raw events from the stream (each ingest's sink),
+  # each plant's master data and definitions read live from its database.
+  # Used with: docker compose --profile analytics up -d
+  clickhouse:
+    profiles: ["analytics"]
+    restart: unless-stopped
+    image: clickhouse/clickhouse-server:26.11
+    environment:
+      CLICKHOUSE_USER: oee
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-oee}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    volumes:
+      - ./clickhouse/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+      - chdata:/var/lib/clickhouse
+    ports: ["127.0.0.1:${CLICKHOUSE_PORT:-8123}:8123"]
+    ulimits: { nofile: { soft: 262144, hard: 262144 } }
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8123/ping"]
+      interval: 2s
+      retries: 30
+
+  # Team "floor apps": the dashboard. /<site>/ is a plant, / is all plants; /api/<site>/ goes
+  # to that plant's reporting service.
+  dashboard:
+    restart: unless-stopped
+    build: { context: ., dockerfile: dashboard/Dockerfile }
+    environment:
+      PLANTS: sg01=http://reporting-sg01:8787,mx01=http://reporting-mx01:8787
+    ports: ["127.0.0.1:${DASHBOARD_PORT:-8080}:8080"]
+    depends_on:
+      reporting-sg01: { condition: service_healthy }
+      reporting-mx01: { condition: service_healthy }
+
+  # ================================================================ central, per plant
+  # Team "platform/reporting": the plant's streams on the hub, its database and the OEE API.
+  reporting-sg01:
+    <<: *reporting
+    environment:
+      <<: *reporting-env
+      SITE: sg01
+      DATABASE_URL: postgres://oee:${POSTGRES_PASSWORD:-oee}@db:5432/oee_sg01
+    ports: ["127.0.0.1:${API_PORT:-8787}:8787"]
+
+  # Same team: the plant's ingest, Rust. With INGEST=service the reporting service ingests
+  # itself and this only feeds ClickHouse (or exits).
+  ingest-sg01:
+    <<: *ingest
+    environment:
+      <<: *ingest-env
+      SITE: sg01
+      DATABASE_URL: postgres://oee:${POSTGRES_PASSWORD:-oee}@db:5432/oee_sg01
+    depends_on:
+      db: { condition: service_healthy }
+      reporting-sg01: { condition: service_healthy }
+
+  reporting-mx01:
+    <<: *reporting
+    environment:
+      <<: *reporting-env
+      SITE: mx01
+      DATABASE_URL: postgres://oee:${POSTGRES_PASSWORD:-oee}@db:5432/oee_mx01
+    ports: ["127.0.0.1:${API_MX01_PORT:-8788}:8787"]
+
+  ingest-mx01:
+    <<: *ingest
+    environment:
+      <<: *ingest-env
+      SITE: mx01
+      DATABASE_URL: postgres://oee:${POSTGRES_PASSWORD:-oee}@db:5432/oee_mx01
+    depends_on:
+      db: { condition: service_healthy }
+      reporting-mx01: { condition: service_healthy }
+
+  # ================================================================ plant sg01 (Singapore)
+  # Team "edge/automation": the plant's NATS, a leaf node of the hub with its own JetStream
+  # domain. Gateway, CFX adapter and MQTT devices publish here; the hub sources stream PLANT.
+  nats-sg01:
+    <<: *leaf
+    environment: { SITE: sg01, SERVER_NAME: oee-sg01 }
+    volumes:
+      - ./nats/leaf.conf:/etc/nats/leaf.conf:ro
+      - natsdata-sg01:/data
+    ports:
+      - "127.0.0.1:4223:4222"
+      - "127.0.0.1:1883:1883"
+      - "127.0.0.1:8223:8222"
+
+  # The edge gateway: polls the PLCs over Modbus TCP and publishes the contract's messages to
+  # the plant's JetStream through a disk outbox (store and forward).
+  gateway-sg01:
+    <<: *gateway
+    environment:
+      MODBUS_ADDR: machines-sg01:5020
+      NATS_URL: nats://nats-sg01:4222
+      ASSETS: /app/contract/assets/plant-sg01.json
+      POLL_MS: 50
+      CONNECTIONS: 8
+    volumes: [gwdata:/data]
+    ports: ["127.0.0.1:${GATEWAY_PORT:-8082}:8082"]
+    depends_on:
+      machines-sg01: { condition: service_started }
+      nats-sg01: { condition: service_healthy }
+
   # The CFX landing broker for the SMT machines (IPC-CFX is AMQP 1.0, native in RabbitMQ 4).
-  rabbitmq:
+  rabbitmq-sg01:
     restart: unless-stopped
     image: rabbitmq:4.2-management-alpine
+    hostname: rabbitmq-sg01
     volumes:
       - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/90-oee.conf:ro
       - ./rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
@@ -51,135 +221,83 @@ services:
       start_interval: 3s
       retries: 5
 
-  # Team "platform/reporting": consumes JetStream, owns the database and the OEE API.
-  reporting:
-    restart: unless-stopped
-    build: { context: ., dockerfile: reporting-service/Dockerfile }
-    environment:
-      DATABASE_URL: postgres://oee:${POSTGRES_PASSWORD:-oee}@db:5432/oee
-      NATS_URL: nats://nats:4222
-      PORT: 8787
-      WRITERS: ${WRITERS:-4}
-      INGEST: ${INGEST:-external}   # the Rust ingest worker writes; "service": this service ingests itself
-      # with the analytics profile: long-range reports from ClickHouse
-      CLICKHOUSE_URL: ${CLICKHOUSE_URL:-}
-      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-oee}
-    ports: ["127.0.0.1:${API_PORT:-8787}:8787"]
-    depends_on:
-      db: { condition: service_healthy }
-      nats: { condition: service_healthy }
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:8787/api/health"]
-      interval: 2s
-      retries: 60
-
-  # Same team: the ingest, on a multi-threaded runtime (Rust). With INGEST=service the reporting
-  # service ingests itself and this only feeds ClickHouse (or exits).
-  ingest:
-    restart: on-failure
-    build: { context: ., dockerfile: ingest-worker/Dockerfile }
-    environment:
-      DATABASE_URL: postgres://oee:${POSTGRES_PASSWORD:-oee}@db:5432/oee
-      NATS_URL: nats://nats:4222
-      INGEST: ${INGEST:-external}
-      WRITERS: ${WRITERS:-8}
-      PG_WRITE: ${PG_WRITE:-unnest}    # unnest | json (ingest-worker/src/writer.rs)
-      BATCH: ${BATCH:-10000}           # messages per transaction when there is a backlog
-      RUST_LOG: info
-      # with the analytics profile: also feed ClickHouse
-      CLICKHOUSE_URL: ${CLICKHOUSE_URL:-}
-      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-oee}
-    depends_on:
-      db: { condition: service_healthy }
-      reporting: { condition: service_healthy }
-
-  # Analytics beside PostgreSQL: raw events from the stream (ingest's sink), master data and
-  # definitions read live from PostgreSQL. Used with: docker compose --profile analytics up -d
-  clickhouse:
-    profiles: ["analytics"]
-    restart: unless-stopped
-    image: clickhouse/clickhouse-server:26.11
-    environment:
-      CLICKHOUSE_USER: oee
-      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-oee}
-      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
-      PG_PASSWORD: ${POSTGRES_PASSWORD:-oee}
-    volumes:
-      - ./clickhouse/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
-      - chdata:/var/lib/clickhouse
-    ports: ["127.0.0.1:${CLICKHOUSE_PORT:-8123}:8123"]
-    ulimits: { nofile: { soft: 262144, hard: 262144 } }
-    depends_on:
-      db: { condition: service_healthy }
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:8123/ping"]
-      interval: 2s
-      retries: 30
-
-  # Team "floor apps": the dashboard. Talks only to the reporting API.
-  dashboard:
-    restart: unless-stopped
-    build: { context: ., dockerfile: dashboard/Dockerfile }
-    environment:
-      API_URL: http://reporting:8787
-    ports: ["127.0.0.1:${DASHBOARD_PORT:-8080}:8080"]
-    depends_on:
-      reporting: { condition: service_healthy }
-
-  # Team "edge/automation": the edge gateway. Polls the PLCs over Modbus TCP and publishes the
-  # contract's messages to JetStream through a disk outbox (store and forward).
-  gateway:
-    restart: unless-stopped
-    build: { context: ., dockerfile: edge-gateway/Dockerfile }
-    environment:
-      MODBUS_ADDR: machines:5020
-      NATS_URL: nats://nats:4222
-      POLL_MS: 50
-      CONNECTIONS: 8
-    volumes: [gwdata:/data]
-    ports: ["127.0.0.1:${GATEWAY_PORT:-8082}:8082"]
-    depends_on:
-      machines: { condition: service_started }
-      nats: { condition: service_healthy }
-
-  # Team "edge/automation": IPC-CFX from the SMT machines (RabbitMQ queue oee-cfx) to the
-  # contract on JetStream. A delivery is accepted only after JetStream confirms.
-  cfx-adapter:
+  # IPC-CFX from the SMT machines (RabbitMQ queue oee-cfx) to the contract on the plant's
+  # JetStream. A delivery is accepted only after JetStream confirms.
+  cfx-adapter-sg01:
     restart: unless-stopped
     build: { context: ., dockerfile: cfx-adapter/Dockerfile }
     environment:
-      AMQP_URL: amqp://oee:oee@rabbitmq:5672
+      AMQP_URL: amqp://oee:oee@rabbitmq-sg01:5672
       QUEUE: ${CFX_QUEUE:-oee-cfx}
-      NATS_URL: nats://nats:4222
+      NATS_URL: nats://nats-sg01:4222
+      ASSETS: /app/contract/assets/plant-sg01.json
       RUST_LOG: info
     depends_on:
-      rabbitmq: { condition: service_healthy }
-      reporting: { condition: service_healthy }
+      rabbitmq-sg01: { condition: service_healthy }
+      nats-sg01: { condition: service_healthy }
 
-  # Team "edge/automation": the machines (PLCs on Modbus TCP; the SMT machines are IPC-CFX
-  # endpoints on AMQP 1.0), the line HMIs (stop reasons over MQTT) and the EMS meters (power
-  # over MQTT).
-  machines:
-    restart: unless-stopped
-    build: { context: ., dockerfile: machine-app/Dockerfile }
+  # The machines (PLCs on Modbus TCP; the SMT machines are IPC-CFX endpoints on AMQP 1.0), the
+  # line HMIs (stop reasons over MQTT) and the EMS meters (power over MQTT).
+  machines-sg01:
+    <<: *machines
     environment:
-      MQTT_URL: mqtt://nats:1883
+      SITE: sg01
+      MQTT_URL: mqtt://nats-sg01:1883
       MODE: ${MACHINE_MODE:-gateway}
       MODBUS_PORT: 5020
-      GATEWAY_STATUS_URL: http://gateway:8082/
+      GATEWAY_STATUS_URL: http://gateway-sg01:8082/
       MACHINES: ${MACHINES:-200}
       LIVELY: ${LIVELY:-20}
       UI_PORT: 8081
-      CFX_URL: amqp://oee:oee@rabbitmq:5672
+      CFX_URL: amqp://oee:oee@rabbitmq-sg01:5672
     ports: ["127.0.0.1:${MACHINE_UI_PORT:-8081}:8081"]
     depends_on:
-      nats: { condition: service_healthy }
-      rabbitmq: { condition: service_healthy }
-      reporting: { condition: service_healthy }
+      nats-sg01: { condition: service_healthy }
+      rabbitmq-sg01: { condition: service_healthy }
+
+  # ================================================================ plant mx01 (Monterrey)
+  nats-mx01:
+    <<: *leaf
+    environment: { SITE: mx01, SERVER_NAME: oee-mx01 }
+    volumes:
+      - ./nats/leaf.conf:/etc/nats/leaf.conf:ro
+      - natsdata-mx01:/data
+    ports: ["127.0.0.1:8224:8222"]
+
+  gateway-mx01:
+    <<: *gateway
+    environment:
+      MODBUS_ADDR: machines-mx01:5020
+      NATS_URL: nats://nats-mx01:4222
+      ASSETS: /app/contract/assets/plant-mx01.json
+      POLL_MS: 50
+      CONNECTIONS: 4
+    volumes: [gwdata-mx01:/data]
+    ports: ["127.0.0.1:${GATEWAY_MX01_PORT:-8083}:8082"]
+    depends_on:
+      machines-mx01: { condition: service_started }
+      nats-mx01: { condition: service_healthy }
+
+  machines-mx01:
+    <<: *machines
+    environment:
+      SITE: mx01
+      MQTT_URL: mqtt://nats-mx01:1883
+      MODE: ${MACHINE_MODE:-gateway}
+      MODBUS_PORT: 5020
+      GATEWAY_STATUS_URL: http://gateway-mx01:8082/
+      LIVELY: ${LIVELY:-20}
+      UI_PORT: 8081
+    ports: ["127.0.0.1:${MACHINE_UI_MX01_PORT:-8084}:8081"]
+    depends_on:
+      nats-mx01: { condition: service_healthy }
 
 volumes:
   rabbitdata:
   dbdata:
   natsdata:
+  natsdata-sg01:
+  natsdata-mx01:
   gwdata:
+  gwdata-mx01:
   chdata:

@@ -1,7 +1,7 @@
 // Applies db/migrations/*.sql in order, then loads master data from the contract's asset register.
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { connect, type Sql } from "./db";
+import { connect, type Sql, ensureDatabase } from "./db";
 import { CONTRACT_DIR } from "./contract";
 
 const MIGRATIONS = join(import.meta.dir, "../db/migrations");
@@ -56,7 +56,7 @@ type Assets = {
 };
 
 // Idempotent: inserts what is missing, never rewrites existing rows.
-export async function loadAssets(sql: Sql, file = join(CONTRACT_DIR, "assets/plant-sg01.json")) {
+export async function loadAssets(sql: Sql, file = process.env.ASSETS ?? join(CONTRACT_DIR, `assets/plant-${process.env.SITE ?? "sg01"}.json`)) {
   const a: Assets = await Bun.file(file).json();
   await sql.begin(async (tx) => {
     await tx`insert into plant (id, code, timezone, day_start, shift_hours)
@@ -116,6 +116,7 @@ export async function loadReasons(sql: Sql, file = join(CONTRACT_DIR, "reasons/c
 }
 
 if (import.meta.main) {
+  await ensureDatabase();
   const sql = connect();
   await migrate(sql);
   await sql.end();
