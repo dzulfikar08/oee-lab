@@ -1,0 +1,198 @@
+import { Hono } from "hono";
+import { cors } from "hono/cors";
+import { streamSSE } from "hono/streaming";
+import { HTTPException } from "hono/http-exception";
+import type { Sql } from "./db";
+import type { LiveHub } from "./live";
+import { stats } from "./stats";
+
+type Deps = { sql: Sql; hub: LiveHub; lag: () => Promise<unknown>; onDefinitionsChanged: () => void };
+
+const GRAINS = new Set(["hour", "shift", "day", "week"]);
+const MAX_SPAN_DAYS = 400;
+
+const bad = (msg: string) => new HTTPException(400, { message: msg });
+const time = (v: string | undefined, name: string) => {
+  if (!v) throw bad(`${name} is required`);
+  const d = new Date(v);
+  if (Number.isNaN(+d)) throw bad(`${name} is not a date`);
+  return d.toISOString();
+};
+const int = (v: string | undefined) => {
+  if (v === undefined || v === "") return null;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 0) throw bad(`not an id: ${v}`);
+  return n;
+};
+const range = (q: (k: string) => string | undefined) => {
+  const from = time(q("from"), "from");
+  const to = time(q("to"), "to");
+  const days = (Date.parse(to) - Date.parse(from)) / 864e5;
+  if (days <= 0 || days > MAX_SPAN_DAYS) throw bad(`range must be between 0 and ${MAX_SPAN_DAYS} days`);
+  return { from, to };
+};
+
+export function api({ sql, hub, lag, onDefinitionsChanged }: Deps) {
+  const app = new Hono().basePath("/api");
+  app.use("*", cors());
+  app.onError((e, c) => {
+    if (e instanceof HTTPException) return c.json({ error: e.message }, e.status);
+    console.error(e);
+    return c.json({ error: "internal error" }, 500);
+  });
+
+  app.get("/health", (c) => c.json({ ok: true }));
+
+  // Everything the dashboard needs to label IDs. Cached by the client for the session.
+  app.get("/meta", async (c) => {
+    const [plant] = await sql`select code, timezone, day_start::text, shift_hours from plant`;
+    const [machines, colors, states, products] = await Promise.all([
+      sql`select m.id, m.code, m.name, l.id line_id, l.code line, a.code area
+          from machine m join line l on l.id = m.line_id join area a on a.id = l.area_id order by a.id, l.code, m.code`,
+      sql`select id, code, hex from lamp_color order by id`,
+      sql`select id, code, name from machine_state order by id`,
+      sql`select id, code, name from product order by code`,
+    ]);
+    return c.json({ plant, machines, colors, states, products });
+  });
+
+  app.get("/calendar/now", async (c) => {
+    const [r] = await sql`select hour, production_date::text, shift_no, shift_start, day_start, week_start
+                          from calendar_hour where hour = date_bin('1 hour', now(), '2000-01-01')`;
+    return c.json({ ...r, now: new Date().toISOString() });
+  });
+
+  app.get("/live", (c) => c.json({ states: [...hub.states.values()] }));
+
+  // Server-sent events: snapshot first, then lamp changes, rollup and definition notices.
+  app.get("/stream", (c) =>
+    streamSSE(c, async (stream) => {
+      const queue: { event: string; data: string }[] = [];
+      let wake: (() => void) | null = null;
+      const unsubscribe = hub.subscribe((event, data) => {
+        queue.push({ event, data: JSON.stringify(data) });
+        wake?.();
+      });
+      stream.onAbort(() => { unsubscribe(); wake?.(); });
+      await stream.writeSSE({ event: "snapshot", data: JSON.stringify([...hub.states.values()]) });
+      while (!stream.aborted) {
+        if (!queue.length) {
+          await Promise.race([new Promise<void>((r) => (wake = r)), stream.sleep(15_000)]);
+          wake = null;
+          if (!queue.length && !stream.aborted) await stream.write(": keep-alive\n\n");
+        }
+        while (queue.length) await stream.writeSSE(queue.shift()!);
+      }
+      unsubscribe();
+    }),
+  );
+
+  app.get("/report", async (c) => {
+    const q = (k: string) => c.req.query(k);
+    const grain = q("grain") ?? "shift";
+    if (!GRAINS.has(grain)) throw bad("grain must be hour, shift, day or week");
+    const { from, to } = range(q);
+    const by = q("by") === "machine" ? "machine" : "plant";
+    const machine = int(q("machine"));
+    const version = int(q("version"));
+    const t0 = performance.now();
+    const rows = await sql`
+      select bucket, machine_id, run_s, unplanned_s, planned_stop_s, ideal_s, good, reject,
+             availability, performance, quality, oee
+      from oee_report(${grain}, ${from}::timestamptz, ${to}::timestamptz, ${machine}::smallint, ${by}, ${version}::bigint)`;
+    const [{ v }] = await sql`select coalesce(${version}::bigint, current_definition_version()) v`;
+    return c.json({ grain, from, to, by, version: v, ms: +(performance.now() - t0).toFixed(1), rows });
+  });
+
+  // Downtime Pareto: lost time by state, and the machines that lost the most.
+  app.get("/losses", async (c) => {
+    const q = (k: string) => c.req.query(k);
+    const { from, to } = range(q);
+    const machine = int(q("machine"));
+    const version = int(q("version"));
+    const [byState, byMachine] = await Promise.all([
+      sql`select state_id, time_class, seconds, entries
+          from loss_by_state(${from}::timestamptz, ${to}::timestamptz, ${machine}::smallint, ${version}::bigint)`,
+      sql`select lh.machine_id, sum(lh.seconds) seconds
+          from lamp_hourly lh
+          join color_class_asof(${version}::bigint) d
+            on d.color_id = lh.color_id and lh.hour >= d.valid_from and lh.hour < d.valid_to
+          where lh.hour >= ${from}::timestamptz and lh.hour < ${to}::timestamptz and d.time_class = 'unplanned_stop'
+          group by 1 order by 2 desc limit 12`,
+    ]);
+    return c.json({ from, to, byState, byMachine });
+  });
+
+  app.get("/timeline", async (c) => {
+    const q = (k: string) => c.req.query(k);
+    const { from, to } = range(q);
+    if ((Date.parse(to) - Date.parse(from)) / 864e5 > 8) throw bad("timeline range is limited to 8 days");
+    const line = int(q("line"));
+    const ids = (q("machines") ?? "").split(",").filter(Boolean).map((x) => int(x)!);
+    const machines = line !== null
+      ? (await sql`select id from machine where line_id = ${line} order by code`).map((r) => r.id as number)
+      : ids;
+    if (!machines.length || machines.length > 60) throw bad("give a line or 1-60 machines");
+    const version = int(q("version"));
+    const rows = await sql`
+      select machine_id, s, e, color_id, state_id, time_class
+      from state_timeline(${from}::timestamptz, ${to}::timestamptz, ${machines}::smallint[], ${version}::bigint)`;
+    return c.json({ from, to, machines, rows });
+  });
+
+  app.get("/definitions", async (c) => {
+    const [colorMap, stateRules, current] = await Promise.all([
+      sql`select version, color_id, state_id, valid_from, recorded_at, recorded_by, reason from color_state_map order by version`,
+      sql`select version, state_id, time_class, valid_from, recorded_at, recorded_by, reason from state_oee_rule order by version`,
+      sql`select color_id, state_id, time_class from color_class_asof(null) where now() >= valid_from and now() < valid_to`,
+    ]);
+    const [{ v }] = await sql`select current_definition_version() v`;
+    return c.json({ version: v, colorMap, stateRules, current });
+  });
+
+  const validFrom = (v: unknown) => {
+    const d = new Date(String(v));
+    if (Number.isNaN(+d)) throw bad("valid_from is not a date");
+    if (d.getTime() % 3_600_000 !== 0) throw bad("valid_from must be on the hour");
+    return d.toISOString();
+  };
+  const text = (v: unknown, name: string) => {
+    if (typeof v !== "string" || !v.trim() || v.length > 300) throw bad(`${name} is required (max 300 characters)`);
+    return v.trim();
+  };
+
+  app.post("/definitions/color-map", async (c) => {
+    const b = await c.req.json<{ color_id: number; state_id: number; valid_from: string; reason: string; recorded_by?: string }>();
+    const [row] = await sql`
+      insert into color_state_map (color_id, state_id, valid_from, recorded_by, reason)
+      values (${int(String(b.color_id))}, ${int(String(b.state_id))}, ${validFrom(b.valid_from)}::timestamptz,
+              ${text(b.recorded_by ?? "dashboard", "recorded_by")}, ${text(b.reason, "reason")})
+      returning *`;
+    onDefinitionsChanged();
+    return c.json(row, 201);
+  });
+
+  app.post("/definitions/state-rule", async (c) => {
+    const b = await c.req.json<{ state_id: number; time_class: string; valid_from: string; reason: string; recorded_by?: string }>();
+    if (!["running", "unplanned_stop", "planned_stop"].includes(b.time_class)) throw bad("time_class is not valid");
+    const [row] = await sql`
+      insert into state_oee_rule (state_id, time_class, valid_from, recorded_by, reason)
+      values (${int(String(b.state_id))}, ${b.time_class}::time_class, ${validFrom(b.valid_from)}::timestamptz,
+              ${text(b.recorded_by ?? "dashboard", "recorded_by")}, ${text(b.reason, "reason")})
+      returning *`;
+    onDefinitionsChanged();
+    return c.json(row, 201);
+  });
+
+  app.get("/ingest/stats", async (c) => {
+    const { edgeToCommitMs, ...rest } = stats;
+    return c.json({
+      ...rest,
+      edgeToCommitMs: { p50: edgeToCommitMs.pct(50), p95: edgeToCommitMs.pct(95), p99: edgeToCommitMs.pct(99), n: edgeToCommitMs.n },
+      consumer: await lag().catch(() => null),
+      sseClients: hub.clients,
+    });
+  });
+
+  return app;
+}

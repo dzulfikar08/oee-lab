@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://oee-lab.local/contract/part-count.v1.json",
+  "title": "Part count delta, v1",
+  "description": "Parts made in one counting window. Published at the end of each window while parts are produced. Edges align windows to the wall clock (e.g. every 15 s or 5 min) so a window never crosses an hour boundary. Topic: oee/v1/{site}/{area}/{line}/{machine}/count",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "machine",
+    "seq",
+    "ts",
+    "window_s",
+    "product",
+    "good",
+    "reject"
+  ],
+  "properties": {
+    "schema": {
+      "const": "oee.part-count/1"
+    },
+    "machine": {
+      "type": "string",
+      "pattern": "^[A-Z]{2,4}-[0-9]{3}$"
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "ts": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Start of the counting window."
+    },
+    "window_s": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3600,
+      "description": "Length of the counting window in seconds."
+    },
+    "product": {
+      "type": "string",
+      "pattern": "^P-[0-9]{3}$"
+    },
+    "good": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000
+    },
+    "reject": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000
+    }
+  }
+}

@@ -1,0 +1,42 @@
+import { connect } from "./db";
+import { migrate } from "./migrate";
+import { connectBus } from "./bus";
+import { startIngest, consumerLag } from "./ingest";
+import { startRollup } from "./rollup";
+import { LiveHub } from "./live";
+import { api } from "./api";
+
+const sql = connect();
+await migrate(sql);
+const nc = await connectBus("reporting-service");
+const hub = new LiveHub();
+await hub.seedFromDb(sql);
+await hub.follow(nc);
+
+const rollup = startRollup(sql, (rows, ms) => hub.broadcast("rollup", { rows, ms: Math.round(ms), at: new Date().toISOString() }));
+const ingest = await startIngest(nc, sql, (states, codes) => {
+  hub.publishCommitted(nc, states, codes);
+  rollup.poke(5000);
+});
+
+const app = api({
+  sql, hub,
+  lag: () => consumerLag(nc),
+  onDefinitionsChanged: () => hub.broadcast("definitions", { at: new Date().toISOString() }),
+});
+
+const port = Number(process.env.PORT ?? 8787);
+const server = Bun.serve({ port, fetch: app.fetch, idleTimeout: 60 });
+console.log(`reporting service on :${port}`);
+
+const shutdown = async () => {
+  console.log("shutting down");
+  rollup.stop();
+  await ingest.stop();
+  await nc.drain();
+  server.stop();
+  await sql.end();
+  process.exit(0);
+};
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);

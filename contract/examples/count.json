@@ -1,0 +1,2 @@
+{ "topic": "oee/v1/sg01/moulding/im-l1/IM-001/count",
+  "payload": { "schema": "oee.part-count/1", "machine": "IM-001", "seq": 4183, "ts": "2026-12-10T06:00:00.000+08:00", "window_s": 300, "product": "P-101", "good": 11, "reject": 0 } }

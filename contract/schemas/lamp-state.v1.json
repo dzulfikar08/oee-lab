@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://oee-lab.local/contract/lamp-state.v1.json",
+  "title": "Tower lamp state change, v1",
+  "description": "Published by a machine every time its tower lamp changes colour, and once on (re)connect with the current colour. Topic: oee/v1/{site}/{area}/{line}/{machine}/state",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "machine", "seq", "ts", "color"],
+  "properties": {
+    "schema": { "const": "oee.lamp-state/1" },
+    "machine": { "type": "string", "pattern": "^[A-Z]{2,4}-[0-9]{3}$", "description": "Asset code from the plant asset register. Must match the topic." },
+    "seq": { "type": "integer", "minimum": 0, "description": "Per-machine sequence number assigned by the edge. With machine and ts it is the idempotency key." },
+    "ts": { "type": "string", "format": "date-time", "description": "When the lamp changed, edge clock, RFC 3339 with offset." },
+    "color": { "enum": ["GREEN", "YELLOW", "RED", "BLUE", "WHITE", "OFF"], "description": "Raw lamp colour. Never a business meaning: what a colour means is decided by the reporting side." },
+    "product": { "type": "string", "pattern": "^P-[0-9]{3}$", "description": "Product currently loaded, if the machine knows it." }
+  }
+}

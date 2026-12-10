@@ -1,0 +1,26 @@
+{
+  "name": "oee-reporting-service",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bun src/main.ts",
+    "migrate": "bun src/migrate.ts",
+    "import": "bun src/import.ts",
+    "test": "bun test",
+    "bench": "bun bench/bench.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hono/bun": "^1.0.1",
+    "@nats-io/jetstream": "^3.5.0",
+    "@nats-io/transport-node": "^3.5.0",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "hono": "5.0.0",
+    "postgres": "^4.3.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

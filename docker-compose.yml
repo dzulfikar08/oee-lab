@@ -1,0 +1,73 @@
+name: oee-lab
+
+services:
+  db:
+    image: timescale/timescaledb:latest-pg17
+    environment:
+      POSTGRES_USER: oee
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-oee}
+      POSTGRES_DB: oee
+    command: ["postgres", "-c", "shared_buffers=1GB", "-c", "work_mem=64MB", "-c", "max_parallel_workers_per_gather=4", "-c", "timescaledb.max_background_workers=8"]
+    ports: ["127.0.0.1:${DB_PORT:-5433}:5432"]
+    volumes: [dbdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U oee -d oee"]
+      interval: 2s
+      retries: 30
+
+  nats:
+    image: nats:2.15-alpine
+    command: ["-c", "/etc/nats/nats.conf"]
+    volumes:
+      - ./nats/nats.conf:/etc/nats/nats.conf:ro
+      - natsdata:/data
+    ports:
+      - "127.0.0.1:4222:4222"
+      - "127.0.0.1:1883:1883"
+      - "127.0.0.1:8222:8222"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8222/healthz?js-enabled-only=true"]
+      interval: 2s
+      retries: 30
+
+  # Team "platform/reporting": consumes JetStream, owns the database and the OEE API.
+  reporting:
+    build: ./reporting-service
+    environment:
+      DATABASE_URL: postgres://oee:${POSTGRES_PASSWORD:-oee}@db:5432/oee
+      NATS_URL: nats://nats:4222
+      PORT: 8787
+    ports: ["127.0.0.1:${API_PORT:-8787}:8787"]
+    depends_on:
+      db: { condition: service_healthy }
+      nats: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8787/api/health"]
+      interval: 2s
+      retries: 60
+
+  # Team "floor apps": the dashboard. Talks only to the reporting API.
+  dashboard:
+    build: ./dashboard
+    environment:
+      API_URL: http://reporting:8787
+    ports: ["127.0.0.1:${DASHBOARD_PORT:-8080}:8080"]
+    depends_on:
+      reporting: { condition: service_healthy }
+
+  # Team "edge/automation": the machines. Talks only MQTT to the broker.
+  machines:
+    build: ./machine-app
+    environment:
+      MQTT_URL: mqtt://nats:1883
+      MACHINES: ${MACHINES:-200}
+      LIVELY: ${LIVELY:-20}
+      UI_PORT: 8081
+    ports: ["127.0.0.1:${MACHINE_UI_PORT:-8081}:8081"]
+    depends_on:
+      nats: { condition: service_healthy }
+      reporting: { condition: service_healthy }
+
+volumes:
+  dbdata:
+  natsdata:

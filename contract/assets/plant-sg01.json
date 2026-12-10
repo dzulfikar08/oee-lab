@@ -1,0 +1,4678 @@
+{
+ "site": "sg01",
+ "timezone": "Asia/Singapore",
+ "day_start": "06:00",
+ "shifts": 3,
+ "products": [
+  {
+   "code": "P-101",
+   "name": "Shell, small"
+  },
+  {
+   "code": "P-102",
+   "name": "Shell, medium"
+  },
+  {
+   "code": "P-103",
+   "name": "Faceplate"
+  },
+  {
+   "code": "P-104",
+   "name": "Battery door"
+  },
+  {
+   "code": "P-201",
+   "name": "Main board A"
+  },
+  {
+   "code": "P-202",
+   "name": "Main board B"
+  },
+  {
+   "code": "P-203",
+   "name": "Charger board"
+  },
+  {
+   "code": "P-301",
+   "name": "Device, model S"
+  },
+  {
+   "code": "P-302",
+   "name": "Device, model M"
+  },
+  {
+   "code": "P-303",
+   "name": "Device, model L"
+  },
+  {
+   "code": "P-304",
+   "name": "Charger"
+  },
+  {
+   "code": "P-401",
+   "name": "Retail pack"
+  },
+  {
+   "code": "P-402",
+   "name": "Service pack"
+  }
+ ],
+ "machines": [
+  {
+   "code": "IM-001",
+   "name": "Injection moulding 1",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l1",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 23
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 24.8
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 26.7
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 28.5
+    }
+   ]
+  },
+  {
+   "code": "IM-002",
+   "name": "Injection moulding 2",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l1",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 22.2
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 24
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 25.8
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 27.6
+    }
+   ]
+  },
+  {
+   "code": "IM-003",
+   "name": "Injection moulding 3",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l1",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 27
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 29.1
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 31.3
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 33.5
+    }
+   ]
+  },
+  {
+   "code": "IM-004",
+   "name": "Injection moulding 4",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l1",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 24.4
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 26.3
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 28.3
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 30.2
+    }
+   ]
+  },
+  {
+   "code": "IM-005",
+   "name": "Injection moulding 5",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l1",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 25
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 27
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 29
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 31
+    }
+   ]
+  },
+  {
+   "code": "IM-006",
+   "name": "Injection moulding 6",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l1",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 24.3
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 26.2
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 28.2
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 30.1
+    }
+   ]
+  },
+  {
+   "code": "IM-007",
+   "name": "Injection moulding 7",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l1",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 22.3
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 24
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 25.8
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 27.6
+    }
+   ]
+  },
+  {
+   "code": "IM-008",
+   "name": "Injection moulding 8",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l1",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 17.8
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 19.2
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 20.7
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 22.1
+    }
+   ]
+  },
+  {
+   "code": "IM-009",
+   "name": "Injection moulding 9",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l2",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 16.6
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 17.9
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 19.2
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 20.6
+    }
+   ]
+  },
+  {
+   "code": "IM-010",
+   "name": "Injection moulding 10",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l2",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 18.7
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 20.2
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 21.7
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 23.2
+    }
+   ]
+  },
+  {
+   "code": "IM-011",
+   "name": "Injection moulding 11",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l2",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 19.4
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 21
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 22.6
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 24.1
+    }
+   ]
+  },
+  {
+   "code": "IM-012",
+   "name": "Injection moulding 12",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l2",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 28
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 30.2
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 32.4
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 34.7
+    }
+   ]
+  },
+  {
+   "code": "IM-013",
+   "name": "Injection moulding 13",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l2",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 24.5
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 26.5
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 28.4
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 30.4
+    }
+   ]
+  },
+  {
+   "code": "IM-014",
+   "name": "Injection moulding 14",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l2",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 24.1
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 26
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 27.9
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 29.8
+    }
+   ]
+  },
+  {
+   "code": "IM-015",
+   "name": "Injection moulding 15",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l2",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 20.3
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 22
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 23.6
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 25.2
+    }
+   ]
+  },
+  {
+   "code": "IM-016",
+   "name": "Injection moulding 16",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l2",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 19.1
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 20.6
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 22.1
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 23.7
+    }
+   ]
+  },
+  {
+   "code": "IM-017",
+   "name": "Injection moulding 17",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l3",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 17.3
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 18.6
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 20
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 21.4
+    }
+   ]
+  },
+  {
+   "code": "IM-018",
+   "name": "Injection moulding 18",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l3",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 26.8
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 28.9
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 31.1
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 33.2
+    }
+   ]
+  },
+  {
+   "code": "IM-019",
+   "name": "Injection moulding 19",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l3",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 26.2
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 28.3
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 30.4
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 32.5
+    }
+   ]
+  },
+  {
+   "code": "IM-020",
+   "name": "Injection moulding 20",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l3",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 26.1
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 28.2
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 30.2
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 32.3
+    }
+   ]
+  },
+  {
+   "code": "IM-021",
+   "name": "Injection moulding 21",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l3",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 21.4
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 23.1
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 24.8
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 26.6
+    }
+   ]
+  },
+  {
+   "code": "IM-022",
+   "name": "Injection moulding 22",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l3",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 19.4
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 20.9
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 22.5
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 24
+    }
+   ]
+  },
+  {
+   "code": "IM-023",
+   "name": "Injection moulding 23",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l3",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 26.1
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 28.2
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 30.3
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 32.4
+    }
+   ]
+  },
+  {
+   "code": "IM-024",
+   "name": "Injection moulding 24",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l3",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 16.5
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 17.9
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 19.2
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 20.5
+    }
+   ]
+  },
+  {
+   "code": "IM-025",
+   "name": "Injection moulding 25",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l4",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 25.2
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 27.2
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 29.2
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 31.2
+    }
+   ]
+  },
+  {
+   "code": "IM-026",
+   "name": "Injection moulding 26",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l4",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 27.6
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 29.8
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 32
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 34.2
+    }
+   ]
+  },
+  {
+   "code": "IM-027",
+   "name": "Injection moulding 27",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l4",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 25.7
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 27.7
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 29.8
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 31.8
+    }
+   ]
+  },
+  {
+   "code": "IM-028",
+   "name": "Injection moulding 28",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l4",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 17.4
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 18.8
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 20.2
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 21.6
+    }
+   ]
+  },
+  {
+   "code": "IM-029",
+   "name": "Injection moulding 29",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l4",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 20
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 21.6
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 23.3
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 24.9
+    }
+   ]
+  },
+  {
+   "code": "IM-030",
+   "name": "Injection moulding 30",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l4",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 23.8
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 25.7
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 27.6
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 29.5
+    }
+   ]
+  },
+  {
+   "code": "IM-031",
+   "name": "Injection moulding 31",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l4",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 16.7
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 18
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 19.3
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 20.7
+    }
+   ]
+  },
+  {
+   "code": "IM-032",
+   "name": "Injection moulding 32",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l4",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 19.2
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 20.8
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 22.3
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 23.8
+    }
+   ]
+  },
+  {
+   "code": "IM-033",
+   "name": "Injection moulding 33",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l5",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 22.1
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 23.8
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 25.6
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 27.4
+    }
+   ]
+  },
+  {
+   "code": "IM-034",
+   "name": "Injection moulding 34",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l5",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 25.2
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 27.2
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 29.3
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 31.3
+    }
+   ]
+  },
+  {
+   "code": "IM-035",
+   "name": "Injection moulding 35",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l5",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 19.3
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 20.8
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 22.3
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 23.9
+    }
+   ]
+  },
+  {
+   "code": "IM-036",
+   "name": "Injection moulding 36",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l5",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 22.2
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 24
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 25.8
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 27.5
+    }
+   ]
+  },
+  {
+   "code": "IM-037",
+   "name": "Injection moulding 37",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l5",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 16
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 17.3
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 18.6
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 19.9
+    }
+   ]
+  },
+  {
+   "code": "IM-038",
+   "name": "Injection moulding 38",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l5",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 22.9
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 24.8
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 26.6
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 28.4
+    }
+   ]
+  },
+  {
+   "code": "IM-039",
+   "name": "Injection moulding 39",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l5",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 22.7
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 24.5
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 26.3
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 28.1
+    }
+   ]
+  },
+  {
+   "code": "IM-040",
+   "name": "Injection moulding 40",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l5",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 23.8
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 25.7
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 27.6
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 29.5
+    }
+   ]
+  },
+  {
+   "code": "IM-041",
+   "name": "Injection moulding 41",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l6",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 24.4
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 26.4
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 28.3
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 30.3
+    }
+   ]
+  },
+  {
+   "code": "IM-042",
+   "name": "Injection moulding 42",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l6",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 26.2
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 28.3
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 30.4
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 32.5
+    }
+   ]
+  },
+  {
+   "code": "IM-043",
+   "name": "Injection moulding 43",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l6",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 25.8
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 27.8
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 29.9
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 31.9
+    }
+   ]
+  },
+  {
+   "code": "IM-044",
+   "name": "Injection moulding 44",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l6",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 18.8
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 20.3
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 21.8
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 23.3
+    }
+   ]
+  },
+  {
+   "code": "IM-045",
+   "name": "Injection moulding 45",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l6",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 26
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 28.1
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 30.2
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 32.3
+    }
+   ]
+  },
+  {
+   "code": "IM-046",
+   "name": "Injection moulding 46",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l6",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 21.1
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 22.8
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 24.5
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 26.2
+    }
+   ]
+  },
+  {
+   "code": "IM-047",
+   "name": "Injection moulding 47",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l6",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 27
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 29.2
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 31.3
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 33.5
+    }
+   ]
+  },
+  {
+   "code": "IM-048",
+   "name": "Injection moulding 48",
+   "site": "sg01",
+   "area": "moulding",
+   "line": "im-l6",
+   "products": [
+    {
+     "product": "P-101",
+     "nominal_cycle_s": 17.7
+    },
+    {
+     "product": "P-102",
+     "nominal_cycle_s": 19.1
+    },
+    {
+     "product": "P-103",
+     "nominal_cycle_s": 20.5
+    },
+    {
+     "product": "P-104",
+     "nominal_cycle_s": 21.9
+    }
+   ]
+  },
+  {
+   "code": "SMT-001",
+   "name": "SMT placement 1",
+   "site": "sg01",
+   "area": "smt",
+   "line": "smt-l1",
+   "products": [
+    {
+     "product": "P-201",
+     "nominal_cycle_s": 60
+    },
+    {
+     "product": "P-202",
+     "nominal_cycle_s": 64.8
+    },
+    {
+     "product": "P-203",
+     "nominal_cycle_s": 69.6
+    }
+   ]
+  },
+  {
+   "code": "SMT-002",
+   "name": "SMT placement 2",
+   "site": "sg01",
+   "area": "smt",
+   "line": "smt-l1",
+   "products": [
+    {
+     "product": "P-201",
+     "nominal_cycle_s": 45.5
+    },
+    {
+     "product": "P-202",
+     "nominal_cycle_s": 49.2
+    },
+    {
+     "product": "P-203",
+     "nominal_cycle_s": 52.8
+    }
+   ]
+  },
+  {
+   "code": "SMT-003",
+   "name": "SMT placement 3",
+   "site": "sg01",
+   "area": "smt",
+   "line": "smt-l1",
+   "products": [
+    {
+     "product": "P-201",
+     "nominal_cycle_s": 38.5
+    },
+    {
+     "product": "P-202",
+     "nominal_cycle_s": 41.5
+    },
+    {
+     "product": "P-203",
+     "nominal_cycle_s": 44.6
+    }
+   ]
+  },
+  {
+   "code": "SMT-004",
+   "name": "SMT placement 4",
+   "site": "sg01",
+   "area": "smt",
+   "line": "smt-l1",
+   "products": [
+    {
+     "product": "P-201",
+     "nominal_cycle_s": 50.7
+    },
+    {
+     "product": "P-202",
+     "nominal_cycle_s": 54.8
+    },
+    {
+     "product": "P-203",
+     "nominal_cycle_s": 58.8
+    }
+   ]
+  },
+  {
+   "code": "SMT-005",
+   "name": "SMT placement 5",
+   "site": "sg01",
+   "area": "smt",
+   "line": "smt-l1",
+   "products": [
+    {
+     "product": "P-201",
+     "nominal_cycle_s": 38.7
+    },
+    {
+     "product": "P-202",
+     "nominal_cycle_s": 41.8
+    },
+    {
+     "product": "P-203",
+     "nominal_cycle_s": 44.9
+    }
+   ]
+  },
+  {
+   "code": "SMT-006",
+   "name": "SMT placement 6",
+   "site": "sg01",
+   "area": "smt",
+   "line": "smt-l1",
+   "products": [
+    {
+     "product": "P-201",
+     "nominal_cycle_s": 42
+    },
+    {
+     "product": "P-202",
+     "nominal_cycle_s": 45.4
+    },
+    {
+     "product": "P-203",
+     "nominal_cycle_s": 48.7
+    }
+   ]
+  },
+  {
+   "code": "SMT-007",
+   "name": "SMT placement 7",
+   "site": "sg01",
+   "area": "smt",
+   "line": "smt-l2",
+   "products": [
+    {
+     "product": "P-201",
+     "nominal_cycle_s": 62.4
+    },
+    {
+     "product": "P-202",
+     "nominal_cycle_s": 67.4
+    },
+    {
+     "product": "P-203",
+     "nominal_cycle_s": 72.3
+    }
+   ]
+  },
+  {
+   "code": "SMT-008",
+   "name": "SMT placement 8",
+   "site": "sg01",
+   "area": "smt",
+   "line": "smt-l2",
+   "products": [
+    {
+     "product": "P-201",
+     "nominal_cycle_s": 44.3
+    },
+    {
+     "product": "P-202",
+     "nominal_cycle_s": 47.8
+    },
+    {
+     "product": "P-203",
+     "nominal_cycle_s": 51.3
+    }
+   ]
+  },
+  {
+   "code": "SMT-009",
+   "name": "SMT placement 9",
+   "site": "sg01",
+   "area": "smt",
+   "line": "smt-l2",
+   "products": [
+    {
+     "product": "P-201",
+     "nominal_cycle_s": 46.5
+    },
+    {
+     "product": "P-202",
+     "nominal_cycle_s": 50.2
+    },
+    {
+     "product": "P-203",
+     "nominal_cycle_s": 53.9
+    }
+   ]
+  },
+  {
+   "code": "SMT-010",
+   "name": "SMT placement 10",
+   "site": "sg01",
+   "area": "smt",
+   "line": "smt-l2",
+   "products": [
+    {
+     "product": "P-201",
+     "nominal_cycle_s": 54
+    },
+    {
+     "product": "P-202",
+     "nominal_cycle_s": 58.3
+    },
+    {
+     "product": "P-203",
+     "nominal_cycle_s": 62.6
+    }
+   ]
+  },
+  {
+   "code": "SMT-011",
+   "name": "SMT placement 11",
+   "site": "sg01",
+   "area": "smt",
+   "line": "smt-l2",
+   "products": [
+    {
+     "product": "P-201",
+     "nominal_cycle_s": 57.1
+    },
+    {
+     "product": "P-202",
+     "nominal_cycle_s": 61.6
+    },
+    {
+     "product": "P-203",
+     "nominal_cycle_s": 66.2
+    }
+   ]
+  },
+  {
+   "code": "SMT-012",
+   "name": "SMT placement 12",
+   "site": "sg01",
+   "area": "smt",
+   "line": "smt-l2",
+   "products": [
+    {
+     "product": "P-201",
+     "nominal_cycle_s": 53.2
+    },
+    {
+     "product": "P-202",
+     "nominal_cycle_s": 57.5
+    },
+    {
+     "product": "P-203",
+     "nominal_cycle_s": 61.7
+    }
+   ]
+  },
+  {
+   "code": "SMT-013",
+   "name": "SMT placement 13",
+   "site": "sg01",
+   "area": "smt",
+   "line": "smt-l3",
+   "products": [
+    {
+     "product": "P-201",
+     "nominal_cycle_s": 59
+    },
+    {
+     "product": "P-202",
+     "nominal_cycle_s": 63.7
+    },
+    {
+     "product": "P-203",
+     "nominal_cycle_s": 68.4
+    }
+   ]
+  },
+  {
+   "code": "SMT-014",
+   "name": "SMT placement 14",
+   "site": "sg01",
+   "area": "smt",
+   "line": "smt-l3",
+   "products": [
+    {
+     "product": "P-201",
+     "nominal_cycle_s": 53.8
+    },
+    {
+     "product": "P-202",
+     "nominal_cycle_s": 58.1
+    },
+    {
+     "product": "P-203",
+     "nominal_cycle_s": 62.4
+    }
+   ]
+  },
+  {
+   "code": "SMT-015",
+   "name": "SMT placement 15",
+   "site": "sg01",
+   "area": "smt",
+   "line": "smt-l3",
+   "products": [
+    {
+     "product": "P-201",
+     "nominal_cycle_s": 54.1
+    },
+    {
+     "product": "P-202",
+     "nominal_cycle_s": 58.4
+    },
+    {
+     "product": "P-203",
+     "nominal_cycle_s": 62.8
+    }
+   ]
+  },
+  {
+   "code": "SMT-016",
+   "name": "SMT placement 16",
+   "site": "sg01",
+   "area": "smt",
+   "line": "smt-l3",
+   "products": [
+    {
+     "product": "P-201",
+     "nominal_cycle_s": 40.3
+    },
+    {
+     "product": "P-202",
+     "nominal_cycle_s": 43.5
+    },
+    {
+     "product": "P-203",
+     "nominal_cycle_s": 46.8
+    }
+   ]
+  },
+  {
+   "code": "SMT-017",
+   "name": "SMT placement 17",
+   "site": "sg01",
+   "area": "smt",
+   "line": "smt-l3",
+   "products": [
+    {
+     "product": "P-201",
+     "nominal_cycle_s": 45
+    },
+    {
+     "product": "P-202",
+     "nominal_cycle_s": 48.6
+    },
+    {
+     "product": "P-203",
+     "nominal_cycle_s": 52.2
+    }
+   ]
+  },
+  {
+   "code": "SMT-018",
+   "name": "SMT placement 18",
+   "site": "sg01",
+   "area": "smt",
+   "line": "smt-l3",
+   "products": [
+    {
+     "product": "P-201",
+     "nominal_cycle_s": 40.1
+    },
+    {
+     "product": "P-202",
+     "nominal_cycle_s": 43.3
+    },
+    {
+     "product": "P-203",
+     "nominal_cycle_s": 46.5
+    }
+   ]
+  },
+  {
+   "code": "SMT-019",
+   "name": "SMT placement 19",
+   "site": "sg01",
+   "area": "smt",
+   "line": "smt-l4",
+   "products": [
+    {
+     "product": "P-201",
+     "nominal_cycle_s": 61.4
+    },
+    {
+     "product": "P-202",
+     "nominal_cycle_s": 66.3
+    },
+    {
+     "product": "P-203",
+     "nominal_cycle_s": 71.2
+    }
+   ]
+  },
+  {
+   "code": "SMT-020",
+   "name": "SMT placement 20",
+   "site": "sg01",
+   "area": "smt",
+   "line": "smt-l4",
+   "products": [
+    {
+     "product": "P-201",
+     "nominal_cycle_s": 63.4
+    },
+    {
+     "product": "P-202",
+     "nominal_cycle_s": 68.4
+    },
+    {
+     "product": "P-203",
+     "nominal_cycle_s": 73.5
+    }
+   ]
+  },
+  {
+   "code": "SMT-021",
+   "name": "SMT placement 21",
+   "site": "sg01",
+   "area": "smt",
+   "line": "smt-l4",
+   "products": [
+    {
+     "product": "P-201",
+     "nominal_cycle_s": 44.2
+    },
+    {
+     "product": "P-202",
+     "nominal_cycle_s": 47.8
+    },
+    {
+     "product": "P-203",
+     "nominal_cycle_s": 51.3
+    }
+   ]
+  },
+  {
+   "code": "SMT-022",
+   "name": "SMT placement 22",
+   "site": "sg01",
+   "area": "smt",
+   "line": "smt-l4",
+   "products": [
+    {
+     "product": "P-201",
+     "nominal_cycle_s": 59.2
+    },
+    {
+     "product": "P-202",
+     "nominal_cycle_s": 63.9
+    },
+    {
+     "product": "P-203",
+     "nominal_cycle_s": 68.6
+    }
+   ]
+  },
+  {
+   "code": "SMT-023",
+   "name": "SMT placement 23",
+   "site": "sg01",
+   "area": "smt",
+   "line": "smt-l4",
+   "products": [
+    {
+     "product": "P-201",
+     "nominal_cycle_s": 43.8
+    },
+    {
+     "product": "P-202",
+     "nominal_cycle_s": 47.3
+    },
+    {
+     "product": "P-203",
+     "nominal_cycle_s": 50.8
+    }
+   ]
+  },
+  {
+   "code": "SMT-024",
+   "name": "SMT placement 24",
+   "site": "sg01",
+   "area": "smt",
+   "line": "smt-l4",
+   "products": [
+    {
+     "product": "P-201",
+     "nominal_cycle_s": 49
+    },
+    {
+     "product": "P-202",
+     "nominal_cycle_s": 52.9
+    },
+    {
+     "product": "P-203",
+     "nominal_cycle_s": 56.8
+    }
+   ]
+  },
+  {
+   "code": "ASM-001",
+   "name": "Assembly cell 1",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l1",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 25.4
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 27.5
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 29.5
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 31.5
+    }
+   ]
+  },
+  {
+   "code": "ASM-002",
+   "name": "Assembly cell 2",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l1",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 24.5
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 26.5
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 28.4
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 30.4
+    }
+   ]
+  },
+  {
+   "code": "ASM-003",
+   "name": "Assembly cell 3",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l1",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 26.9
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 29.1
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 31.2
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 33.4
+    }
+   ]
+  },
+  {
+   "code": "ASM-004",
+   "name": "Assembly cell 4",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l1",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 31.1
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 33.6
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 36.1
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 38.6
+    }
+   ]
+  },
+  {
+   "code": "ASM-005",
+   "name": "Assembly cell 5",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l1",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 34.9
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 37.6
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 40.4
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 43.2
+    }
+   ]
+  },
+  {
+   "code": "ASM-006",
+   "name": "Assembly cell 6",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l1",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 43.9
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 47.4
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 50.9
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 54.4
+    }
+   ]
+  },
+  {
+   "code": "ASM-007",
+   "name": "Assembly cell 7",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l1",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 32.5
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 35.1
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 37.7
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 40.3
+    }
+   ]
+  },
+  {
+   "code": "ASM-008",
+   "name": "Assembly cell 8",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l1",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 31.6
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 34.1
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 36.6
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 39.2
+    }
+   ]
+  },
+  {
+   "code": "ASM-009",
+   "name": "Assembly cell 9",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l1",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 31.1
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 33.6
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 36.1
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 38.6
+    }
+   ]
+  },
+  {
+   "code": "ASM-010",
+   "name": "Assembly cell 10",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l1",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 36.6
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 39.5
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 42.4
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 45.4
+    }
+   ]
+  },
+  {
+   "code": "ASM-011",
+   "name": "Assembly cell 11",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l2",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 32.3
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 34.9
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 37.5
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 40.1
+    }
+   ]
+  },
+  {
+   "code": "ASM-012",
+   "name": "Assembly cell 12",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l2",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 24.5
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 26.4
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 28.4
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 30.3
+    }
+   ]
+  },
+  {
+   "code": "ASM-013",
+   "name": "Assembly cell 13",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l2",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 39.1
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 42.3
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 45.4
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 48.5
+    }
+   ]
+  },
+  {
+   "code": "ASM-014",
+   "name": "Assembly cell 14",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l2",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 32.6
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 35.3
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 37.9
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 40.5
+    }
+   ]
+  },
+  {
+   "code": "ASM-015",
+   "name": "Assembly cell 15",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l2",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 40.6
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 43.8
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 47.1
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 50.3
+    }
+   ]
+  },
+  {
+   "code": "ASM-016",
+   "name": "Assembly cell 16",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l2",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 27.4
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 29.6
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 31.8
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 34
+    }
+   ]
+  },
+  {
+   "code": "ASM-017",
+   "name": "Assembly cell 17",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l2",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 37.6
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 40.7
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 43.7
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 46.7
+    }
+   ]
+  },
+  {
+   "code": "ASM-018",
+   "name": "Assembly cell 18",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l2",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 34.6
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 37.4
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 40.1
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 42.9
+    }
+   ]
+  },
+  {
+   "code": "ASM-019",
+   "name": "Assembly cell 19",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l2",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 39.3
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 42.4
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 45.6
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 48.7
+    }
+   ]
+  },
+  {
+   "code": "ASM-020",
+   "name": "Assembly cell 20",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l2",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 36.6
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 39.5
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 42.4
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 45.4
+    }
+   ]
+  },
+  {
+   "code": "ASM-021",
+   "name": "Assembly cell 21",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l3",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 33.7
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 36.4
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 39.1
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 41.8
+    }
+   ]
+  },
+  {
+   "code": "ASM-022",
+   "name": "Assembly cell 22",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l3",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 32.4
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 34.9
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 37.5
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 40.1
+    }
+   ]
+  },
+  {
+   "code": "ASM-023",
+   "name": "Assembly cell 23",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l3",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 28.7
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 31
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 33.3
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 35.6
+    }
+   ]
+  },
+  {
+   "code": "ASM-024",
+   "name": "Assembly cell 24",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l3",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 24.2
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 26.2
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 28.1
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 30
+    }
+   ]
+  },
+  {
+   "code": "ASM-025",
+   "name": "Assembly cell 25",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l3",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 30.6
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 33
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 35.5
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 37.9
+    }
+   ]
+  },
+  {
+   "code": "ASM-026",
+   "name": "Assembly cell 26",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l3",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 34.8
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 37.6
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 40.4
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 43.2
+    }
+   ]
+  },
+  {
+   "code": "ASM-027",
+   "name": "Assembly cell 27",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l3",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 29.8
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 32.2
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 34.6
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 36.9
+    }
+   ]
+  },
+  {
+   "code": "ASM-028",
+   "name": "Assembly cell 28",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l3",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 43.8
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 47.3
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 50.8
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 54.3
+    }
+   ]
+  },
+  {
+   "code": "ASM-029",
+   "name": "Assembly cell 29",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l3",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 40.5
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 43.7
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 47
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 50.2
+    }
+   ]
+  },
+  {
+   "code": "ASM-030",
+   "name": "Assembly cell 30",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l3",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 35.9
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 38.8
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 41.7
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 44.5
+    }
+   ]
+  },
+  {
+   "code": "ASM-031",
+   "name": "Assembly cell 31",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l4",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 26
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 28
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 30.1
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 32.2
+    }
+   ]
+  },
+  {
+   "code": "ASM-032",
+   "name": "Assembly cell 32",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l4",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 43.1
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 46.5
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 50
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 53.4
+    }
+   ]
+  },
+  {
+   "code": "ASM-033",
+   "name": "Assembly cell 33",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l4",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 35.7
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 38.6
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 41.4
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 44.3
+    }
+   ]
+  },
+  {
+   "code": "ASM-034",
+   "name": "Assembly cell 34",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l4",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 35.9
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 38.8
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 41.7
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 44.5
+    }
+   ]
+  },
+  {
+   "code": "ASM-035",
+   "name": "Assembly cell 35",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l4",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 26.5
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 28.6
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 30.7
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 32.9
+    }
+   ]
+  },
+  {
+   "code": "ASM-036",
+   "name": "Assembly cell 36",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l4",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 25.9
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 28
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 30.1
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 32.1
+    }
+   ]
+  },
+  {
+   "code": "ASM-037",
+   "name": "Assembly cell 37",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l4",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 40.6
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 43.9
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 47.1
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 50.4
+    }
+   ]
+  },
+  {
+   "code": "ASM-038",
+   "name": "Assembly cell 38",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l4",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 37.4
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 40.4
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 43.4
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 46.4
+    }
+   ]
+  },
+  {
+   "code": "ASM-039",
+   "name": "Assembly cell 39",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l4",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 33.3
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 36
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 38.6
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 41.3
+    }
+   ]
+  },
+  {
+   "code": "ASM-040",
+   "name": "Assembly cell 40",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l4",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 39.6
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 42.8
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 45.9
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 49.1
+    }
+   ]
+  },
+  {
+   "code": "ASM-041",
+   "name": "Assembly cell 41",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l5",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 36.9
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 39.8
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 42.8
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 45.7
+    }
+   ]
+  },
+  {
+   "code": "ASM-042",
+   "name": "Assembly cell 42",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l5",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 41.3
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 44.6
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 48
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 51.3
+    }
+   ]
+  },
+  {
+   "code": "ASM-043",
+   "name": "Assembly cell 43",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l5",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 30.7
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 33.2
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 35.7
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 38.1
+    }
+   ]
+  },
+  {
+   "code": "ASM-044",
+   "name": "Assembly cell 44",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l5",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 26.6
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 28.7
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 30.8
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 32.9
+    }
+   ]
+  },
+  {
+   "code": "ASM-045",
+   "name": "Assembly cell 45",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l5",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 33.1
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 35.8
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 38.4
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 41.1
+    }
+   ]
+  },
+  {
+   "code": "ASM-046",
+   "name": "Assembly cell 46",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l5",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 25.4
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 27.4
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 29.4
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 31.4
+    }
+   ]
+  },
+  {
+   "code": "ASM-047",
+   "name": "Assembly cell 47",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l5",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 42.1
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 45.5
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 48.8
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 52.2
+    }
+   ]
+  },
+  {
+   "code": "ASM-048",
+   "name": "Assembly cell 48",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l5",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 30.9
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 33.3
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 35.8
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 38.3
+    }
+   ]
+  },
+  {
+   "code": "ASM-049",
+   "name": "Assembly cell 49",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l5",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 38.2
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 41.2
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 44.3
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 47.3
+    }
+   ]
+  },
+  {
+   "code": "ASM-050",
+   "name": "Assembly cell 50",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l5",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 34.2
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 36.9
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 39.6
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 42.4
+    }
+   ]
+  },
+  {
+   "code": "ASM-051",
+   "name": "Assembly cell 51",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l6",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 25.4
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 27.4
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 29.4
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 31.4
+    }
+   ]
+  },
+  {
+   "code": "ASM-052",
+   "name": "Assembly cell 52",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l6",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 25.8
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 27.9
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 29.9
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 32
+    }
+   ]
+  },
+  {
+   "code": "ASM-053",
+   "name": "Assembly cell 53",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l6",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 34.8
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 37.6
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 40.3
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 43.1
+    }
+   ]
+  },
+  {
+   "code": "ASM-054",
+   "name": "Assembly cell 54",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l6",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 33
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 35.6
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 38.2
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 40.9
+    }
+   ]
+  },
+  {
+   "code": "ASM-055",
+   "name": "Assembly cell 55",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l6",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 43
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 46.5
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 49.9
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 53.3
+    }
+   ]
+  },
+  {
+   "code": "ASM-056",
+   "name": "Assembly cell 56",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l6",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 24.6
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 26.6
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 28.5
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 30.5
+    }
+   ]
+  },
+  {
+   "code": "ASM-057",
+   "name": "Assembly cell 57",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l6",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 43
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 46.4
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 49.8
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 53.3
+    }
+   ]
+  },
+  {
+   "code": "ASM-058",
+   "name": "Assembly cell 58",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l6",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 42.7
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 46.1
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 49.5
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 53
+    }
+   ]
+  },
+  {
+   "code": "ASM-059",
+   "name": "Assembly cell 59",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l6",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 36.2
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 39.1
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 42
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 44.9
+    }
+   ]
+  },
+  {
+   "code": "ASM-060",
+   "name": "Assembly cell 60",
+   "site": "sg01",
+   "area": "assembly",
+   "line": "asm-l6",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 36.4
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 39.3
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 42.3
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 45.2
+    }
+   ]
+  },
+  {
+   "code": "TST-001",
+   "name": "Test station 1",
+   "site": "sg01",
+   "area": "test",
+   "line": "tst-l1",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 26.4
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 28.5
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 30.6
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 32.7
+    }
+   ]
+  },
+  {
+   "code": "TST-002",
+   "name": "Test station 2",
+   "site": "sg01",
+   "area": "test",
+   "line": "tst-l1",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 25.4
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 27.4
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 29.4
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 31.5
+    }
+   ]
+  },
+  {
+   "code": "TST-003",
+   "name": "Test station 3",
+   "site": "sg01",
+   "area": "test",
+   "line": "tst-l1",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 26.3
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 28.4
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 30.5
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 32.6
+    }
+   ]
+  },
+  {
+   "code": "TST-004",
+   "name": "Test station 4",
+   "site": "sg01",
+   "area": "test",
+   "line": "tst-l1",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 21.7
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 23.4
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 25.2
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 26.9
+    }
+   ]
+  },
+  {
+   "code": "TST-005",
+   "name": "Test station 5",
+   "site": "sg01",
+   "area": "test",
+   "line": "tst-l1",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 21.5
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 23.2
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 25
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 26.7
+    }
+   ]
+  },
+  {
+   "code": "TST-006",
+   "name": "Test station 6",
+   "site": "sg01",
+   "area": "test",
+   "line": "tst-l1",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 19.5
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 21.1
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 22.6
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 24.2
+    }
+   ]
+  },
+  {
+   "code": "TST-007",
+   "name": "Test station 7",
+   "site": "sg01",
+   "area": "test",
+   "line": "tst-l1",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 23.3
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 25.2
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 27
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 28.9
+    }
+   ]
+  },
+  {
+   "code": "TST-008",
+   "name": "Test station 8",
+   "site": "sg01",
+   "area": "test",
+   "line": "tst-l1",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 33.9
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 36.6
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 39.3
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 42
+    }
+   ]
+  },
+  {
+   "code": "TST-009",
+   "name": "Test station 9",
+   "site": "sg01",
+   "area": "test",
+   "line": "tst-l2",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 28.2
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 30.4
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 32.7
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 34.9
+    }
+   ]
+  },
+  {
+   "code": "TST-010",
+   "name": "Test station 10",
+   "site": "sg01",
+   "area": "test",
+   "line": "tst-l2",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 21.7
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 23.4
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 25.2
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 26.9
+    }
+   ]
+  },
+  {
+   "code": "TST-011",
+   "name": "Test station 11",
+   "site": "sg01",
+   "area": "test",
+   "line": "tst-l2",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 29.2
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 31.6
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 33.9
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 36.2
+    }
+   ]
+  },
+  {
+   "code": "TST-012",
+   "name": "Test station 12",
+   "site": "sg01",
+   "area": "test",
+   "line": "tst-l2",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 22.6
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 24.4
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 26.2
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 28
+    }
+   ]
+  },
+  {
+   "code": "TST-013",
+   "name": "Test station 13",
+   "site": "sg01",
+   "area": "test",
+   "line": "tst-l2",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 29.3
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 31.7
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 34
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 36.4
+    }
+   ]
+  },
+  {
+   "code": "TST-014",
+   "name": "Test station 14",
+   "site": "sg01",
+   "area": "test",
+   "line": "tst-l2",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 32.2
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 34.7
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 37.3
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 39.9
+    }
+   ]
+  },
+  {
+   "code": "TST-015",
+   "name": "Test station 15",
+   "site": "sg01",
+   "area": "test",
+   "line": "tst-l2",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 22.1
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 23.9
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 25.7
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 27.4
+    }
+   ]
+  },
+  {
+   "code": "TST-016",
+   "name": "Test station 16",
+   "site": "sg01",
+   "area": "test",
+   "line": "tst-l2",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 19
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 20.5
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 22.1
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 23.6
+    }
+   ]
+  },
+  {
+   "code": "TST-017",
+   "name": "Test station 17",
+   "site": "sg01",
+   "area": "test",
+   "line": "tst-l3",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 26.7
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 28.9
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 31
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 33.2
+    }
+   ]
+  },
+  {
+   "code": "TST-018",
+   "name": "Test station 18",
+   "site": "sg01",
+   "area": "test",
+   "line": "tst-l3",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 30.3
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 32.7
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 35.1
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 37.5
+    }
+   ]
+  },
+  {
+   "code": "TST-019",
+   "name": "Test station 19",
+   "site": "sg01",
+   "area": "test",
+   "line": "tst-l3",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 28.3
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 30.5
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 32.8
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 35
+    }
+   ]
+  },
+  {
+   "code": "TST-020",
+   "name": "Test station 20",
+   "site": "sg01",
+   "area": "test",
+   "line": "tst-l3",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 21.9
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 23.6
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 25.4
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 27.1
+    }
+   ]
+  },
+  {
+   "code": "TST-021",
+   "name": "Test station 21",
+   "site": "sg01",
+   "area": "test",
+   "line": "tst-l3",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 30.2
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 32.6
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 35.1
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 37.5
+    }
+   ]
+  },
+  {
+   "code": "TST-022",
+   "name": "Test station 22",
+   "site": "sg01",
+   "area": "test",
+   "line": "tst-l3",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 33
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 35.7
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 38.3
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 41
+    }
+   ]
+  },
+  {
+   "code": "TST-023",
+   "name": "Test station 23",
+   "site": "sg01",
+   "area": "test",
+   "line": "tst-l3",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 20.7
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 22.4
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 24
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 25.7
+    }
+   ]
+  },
+  {
+   "code": "TST-024",
+   "name": "Test station 24",
+   "site": "sg01",
+   "area": "test",
+   "line": "tst-l3",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 18.5
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 20
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 21.5
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 23
+    }
+   ]
+  },
+  {
+   "code": "TST-025",
+   "name": "Test station 25",
+   "site": "sg01",
+   "area": "test",
+   "line": "tst-l4",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 21.9
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 23.6
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 25.4
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 27.1
+    }
+   ]
+  },
+  {
+   "code": "TST-026",
+   "name": "Test station 26",
+   "site": "sg01",
+   "area": "test",
+   "line": "tst-l4",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 20.9
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 22.6
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 24.2
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 25.9
+    }
+   ]
+  },
+  {
+   "code": "TST-027",
+   "name": "Test station 27",
+   "site": "sg01",
+   "area": "test",
+   "line": "tst-l4",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 25.2
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 27.2
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 29.3
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 31.3
+    }
+   ]
+  },
+  {
+   "code": "TST-028",
+   "name": "Test station 28",
+   "site": "sg01",
+   "area": "test",
+   "line": "tst-l4",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 21.9
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 23.6
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 25.4
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 27.1
+    }
+   ]
+  },
+  {
+   "code": "TST-029",
+   "name": "Test station 29",
+   "site": "sg01",
+   "area": "test",
+   "line": "tst-l4",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 30.3
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 32.7
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 35.2
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 37.6
+    }
+   ]
+  },
+  {
+   "code": "TST-030",
+   "name": "Test station 30",
+   "site": "sg01",
+   "area": "test",
+   "line": "tst-l4",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 22.2
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 24
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 25.7
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 27.5
+    }
+   ]
+  },
+  {
+   "code": "TST-031",
+   "name": "Test station 31",
+   "site": "sg01",
+   "area": "test",
+   "line": "tst-l4",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 18.9
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 20.4
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 21.9
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 23.4
+    }
+   ]
+  },
+  {
+   "code": "TST-032",
+   "name": "Test station 32",
+   "site": "sg01",
+   "area": "test",
+   "line": "tst-l4",
+   "products": [
+    {
+     "product": "P-301",
+     "nominal_cycle_s": 21.2
+    },
+    {
+     "product": "P-302",
+     "nominal_cycle_s": 22.9
+    },
+    {
+     "product": "P-303",
+     "nominal_cycle_s": 24.6
+    },
+    {
+     "product": "P-304",
+     "nominal_cycle_s": 26.3
+    }
+   ]
+  },
+  {
+   "code": "PKG-001",
+   "name": "Packing 1",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l1",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 8.1
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 8.7
+    }
+   ]
+  },
+  {
+   "code": "PKG-002",
+   "name": "Packing 2",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l1",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 6.3
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 6.8
+    }
+   ]
+  },
+  {
+   "code": "PKG-003",
+   "name": "Packing 3",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l1",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 10.9
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 11.8
+    }
+   ]
+  },
+  {
+   "code": "PKG-004",
+   "name": "Packing 4",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l1",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 6.1
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 6.5
+    }
+   ]
+  },
+  {
+   "code": "PKG-005",
+   "name": "Packing 5",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l1",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 11.2
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 12.1
+    }
+   ]
+  },
+  {
+   "code": "PKG-006",
+   "name": "Packing 6",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l1",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 6.4
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 6.9
+    }
+   ]
+  },
+  {
+   "code": "PKG-007",
+   "name": "Packing 7",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l1",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 10.2
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 11
+    }
+   ]
+  },
+  {
+   "code": "PKG-008",
+   "name": "Packing 8",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l1",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 7.2
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 7.7
+    }
+   ]
+  },
+  {
+   "code": "PKG-009",
+   "name": "Packing 9",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l1",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 10.7
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 11.5
+    }
+   ]
+  },
+  {
+   "code": "PKG-010",
+   "name": "Packing 10",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l2",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 7.9
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 8.5
+    }
+   ]
+  },
+  {
+   "code": "PKG-011",
+   "name": "Packing 11",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l2",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 8.3
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 8.9
+    }
+   ]
+  },
+  {
+   "code": "PKG-012",
+   "name": "Packing 12",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l2",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 9.3
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 10
+    }
+   ]
+  },
+  {
+   "code": "PKG-013",
+   "name": "Packing 13",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l2",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 8.6
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 9.2
+    }
+   ]
+  },
+  {
+   "code": "PKG-014",
+   "name": "Packing 14",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l2",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 10.2
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 11
+    }
+   ]
+  },
+  {
+   "code": "PKG-015",
+   "name": "Packing 15",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l2",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 10.3
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 11.2
+    }
+   ]
+  },
+  {
+   "code": "PKG-016",
+   "name": "Packing 16",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l2",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 10
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 10.8
+    }
+   ]
+  },
+  {
+   "code": "PKG-017",
+   "name": "Packing 17",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l2",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 8.5
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 9.1
+    }
+   ]
+  },
+  {
+   "code": "PKG-018",
+   "name": "Packing 18",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l2",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 7.9
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 8.5
+    }
+   ]
+  },
+  {
+   "code": "PKG-019",
+   "name": "Packing 19",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l3",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 9.6
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 10.4
+    }
+   ]
+  },
+  {
+   "code": "PKG-020",
+   "name": "Packing 20",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l3",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 10.8
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 11.6
+    }
+   ]
+  },
+  {
+   "code": "PKG-021",
+   "name": "Packing 21",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l3",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 11.5
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 12.4
+    }
+   ]
+  },
+  {
+   "code": "PKG-022",
+   "name": "Packing 22",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l3",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 8.4
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 9
+    }
+   ]
+  },
+  {
+   "code": "PKG-023",
+   "name": "Packing 23",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l3",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 6.3
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 6.8
+    }
+   ]
+  },
+  {
+   "code": "PKG-024",
+   "name": "Packing 24",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l3",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 6.4
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 7
+    }
+   ]
+  },
+  {
+   "code": "PKG-025",
+   "name": "Packing 25",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l3",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 11.3
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 12.3
+    }
+   ]
+  },
+  {
+   "code": "PKG-026",
+   "name": "Packing 26",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l3",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 9.3
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 10.1
+    }
+   ]
+  },
+  {
+   "code": "PKG-027",
+   "name": "Packing 27",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l3",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 9.4
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 10.2
+    }
+   ]
+  },
+  {
+   "code": "PKG-028",
+   "name": "Packing 28",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l4",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 11.4
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 12.3
+    }
+   ]
+  },
+  {
+   "code": "PKG-029",
+   "name": "Packing 29",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l4",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 10.9
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 11.8
+    }
+   ]
+  },
+  {
+   "code": "PKG-030",
+   "name": "Packing 30",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l4",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 11
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 11.9
+    }
+   ]
+  },
+  {
+   "code": "PKG-031",
+   "name": "Packing 31",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l4",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 11.2
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 12.1
+    }
+   ]
+  },
+  {
+   "code": "PKG-032",
+   "name": "Packing 32",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l4",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 6.3
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 6.8
+    }
+   ]
+  },
+  {
+   "code": "PKG-033",
+   "name": "Packing 33",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l4",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 8.4
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 9
+    }
+   ]
+  },
+  {
+   "code": "PKG-034",
+   "name": "Packing 34",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l4",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 8.4
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 9.1
+    }
+   ]
+  },
+  {
+   "code": "PKG-035",
+   "name": "Packing 35",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l4",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 6.2
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 6.7
+    }
+   ]
+  },
+  {
+   "code": "PKG-036",
+   "name": "Packing 36",
+   "site": "sg01",
+   "area": "packing",
+   "line": "pkg-l4",
+   "products": [
+    {
+     "product": "P-401",
+     "nominal_cycle_s": 8.8
+    },
+    {
+     "product": "P-402",
+     "nominal_cycle_s": 9.5
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,2 @@
+{ "topic": "oee/v1/sg01/moulding/im-l1/IM-001/state",
+  "payload": { "schema": "oee.lamp-state/1", "machine": "IM-001", "seq": 4182, "ts": "2026-12-10T06:02:11.512+08:00", "color": "RED", "product": "P-101" } }
