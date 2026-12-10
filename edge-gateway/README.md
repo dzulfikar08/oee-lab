@@ -20,7 +20,7 @@ the system. The reporting service stays TypeScript; there the database is the bo
 - **Lamp changes.** Each PLC keeps a change counter and the time of the last change. When the
   counter moves, the gateway publishes the colour with the PLC's own timestamp, not the poll
   time. On (re)connect it publishes the current colour, as the contract asks.
-- **Part counts.** Counters are cumulative in the PLC. The gateway turns them into counts per
+- **Part counts.** Good, scrap and rework counters (ISO 22400 GQ, SQ, RQ) are cumulative in the PLC. The gateway turns them into counts per
   15-second window aligned to the wall clock; a product change closes the window early. A
   counter that goes backwards was reset (PLC restart); one that passes 2³² wraps.
 - **A PLC that does not answer** (exception, timeout) is reported as nothing at all: whether it
@@ -39,9 +39,10 @@ the system. The reporting service stays TypeScript; there the database is the bo
 | 0 | Lamp: 0 off, 1 green, 2 yellow, 3 red, 4 blue, 5 white |
 | 1 | Product index into the machine's product list |
 | 2–3 | Good parts, u32 |
-| 4–5 | Rejects, u32 |
+| 4–5 | Scrap, u32 |
 | 6–9 | Last lamp change, ms since epoch, u64 |
 | 10 | Lamp change counter, u16 |
+| 11–12 | Rework, u32 |
 
 ## Measured
 
@@ -66,8 +67,8 @@ behind. `autoincrement` fixed it; a test now covers it.
 
 ```sh
 docker compose up -d gateway                    # with the stack
-cargo test                                      # 9 tests: register parsing, change detection,
-                                                # windows, counter reset/wrap, offline, outbox
+cargo test                                      # 10 tests: register parsing, change detection,
+                                                # windows, rework, counter reset/wrap, offline, outbox
 MODBUS_ADDR=127.0.0.1:5020 MQTT_HOST=127.0.0.1 cargo run --release
 curl localhost:8082/                            # status: outbox, PLCs answering, published, acked
 ```

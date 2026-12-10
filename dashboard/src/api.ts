@@ -16,6 +16,11 @@ export type Code = { code: string; name: string };
 export type Reason = { id: number; code: string; name: string; iso22400_element: string; is_failure: boolean;
                        default_mode: string | null; default_mechanism: string | null };
 export type LiveReason = { machine_id: number; stop_ts: string; reason_id: number };
+// Current shift totals per machine (ISO 22400: good GQ, scrap SQ, rework RQ)
+export type LiveCount = { machine_id: number; shift_start: string; good: number; reject: number; rework: number };
+export type Counts = { shift_start: string; shift_end: string; items: LiveCount[] };
+export type CountBoard = { shift_start: string; shift_end: string; shift_no: number; production_date: string; target_oee: number;
+                           machines: { machine_id: number; run_s: number; planned_s: number; ideal_cycle_s: number }[] };
 export type LiveState = {
   machine_id: number; machine: string; color_id: number; product_id: number | null;
   ts: string; seq: number; committed_at: string;
@@ -23,7 +28,7 @@ export type LiveState = {
 export type TimeClass = "running" | "unplanned_stop" | "planned_stop";
 export type ReportRow = {
   bucket: string; machine_id: number | null;
-  run_s: number; unplanned_s: number; planned_stop_s: number; ideal_s: number; good: number; reject: number;
+  run_s: number; unplanned_s: number; planned_stop_s: number; ideal_s: number; good: number; reject: number; rework: number;
   availability: number | null; performance: number | null; quality: number | null; oee: number | null;
 };
 export type Report = { grain: Grain; from: string; to: string; by: string; version: number; ms: number; rows: ReportRow[] };
@@ -72,7 +77,8 @@ const qs = (p: Record<string, string | number | null | undefined>) =>
 export const api = {
   meta: () => req<Meta>("/api/meta"),
   now: () => req<CalendarNow>("/api/calendar/now"),
-  live: () => req<{ states: LiveState[]; power: LivePower[]; reasons: LiveReason[] }>("/api/live"),
+  live: () => req<{ states: LiveState[]; power: LivePower[]; reasons: LiveReason[]; counts: Counts }>("/api/live"),
+  countboard: () => req<CountBoard>("/api/countboard"),
   report: (p: { grain: Grain; from: string; to: string; by?: "plant" | "machine"; machine?: number | null; version?: number | null }) =>
     req<Report>(`/api/report?${qs(p)}`),
   losses: (p: { from: string; to: string; machine?: number | null; version?: number | null }) => req<Losses>(`/api/losses?${qs(p)}`),

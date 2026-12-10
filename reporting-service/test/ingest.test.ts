@@ -77,3 +77,21 @@ test("layouts are validated before they are saved", async () => {
   expect(await checkLayout(sql, { ...doc, width: 5 })).toMatch(/width/);
   expect(await checkLayout(sql, { ...doc, extra: 1 })).toMatch(/additional/);
 });
+
+test("rework is its own quantity and a quality loss (ISO 22400: quality = GQ / PQ)", async () => {
+  // One window: 90 good, 4 scrap, 6 rework => PQ 100, quality 0.90, scrap ratio 0.04, rework ratio 0.06
+  const r = await writeBatch(sql, l, [], [{ schema: "oee.part-count/1", machine: "IM-002", seq: 1, ts: "2026-03-05T01:00:00Z",
+    window_s: 300, product: "P-101", good: 90, reject: 4, rework: 6 } as PartCount]);
+  expect(r.countRows).toEqual([{ machine_id: (await sql`select id from machine where code = 'IM-002'`)[0].id,
+    ts: new Date("2026-03-05T01:00:00Z"), good: 90, reject: 4, rework: 6 }]);
+  // a v1 message without rework still works (the field is optional)
+  await writeBatch(sql, l, [], [{ schema: "oee.part-count/1", machine: "IM-002", seq: 2, ts: "2026-03-05T01:05:00Z",
+    window_s: 300, product: "P-101", good: 10, reject: 0 } as PartCount]);
+  await sql`insert into lamp_event (machine_id, ts, seq, color_id) select id, '2026-03-05T01:00:00Z', 1, 1 from machine where code = 'IM-002'`;
+  await sql`select rollup_lamp('2026-03-05T01:00:00Z', '2026-03-05T02:00:00Z', null, '2026-03-05T02:00:00Z')`;
+  await sql`call refresh_continuous_aggregate('part_count_hourly', '2026-03-05', '2026-03-06')`;
+  const [row] = await sql`select good, reject, rework, quality from oee_report('hour', '2026-03-05T01:00:00Z', '2026-03-05T02:00:00Z',
+                            (select id from machine where code = 'IM-002'), 'plant')`;
+  expect([row.good, row.reject, row.rework]).toEqual([100, 4, 6]);
+  expect(row.quality).toBeCloseTo(100 / 110, 12);
+});

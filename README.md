@@ -162,7 +162,7 @@ erDiagram
   power_event ||--o{ lamp_hourly : "supply status"
 
   lamp_event { smallint machine_id PK; timestamptz ts PK; bigint seq PK; smallint color_id; smallint product_id }
-  part_count { smallint machine_id PK; timestamptz ts PK; bigint seq PK; smallint product_id; int window_s; int good; int reject }
+  part_count { smallint machine_id PK; timestamptz ts PK; bigint seq PK; smallint product_id; int window_s; int good; int reject; int rework }
   color_state_map { bigint version PK; smallint color_id; smallint state_id; timestamptz valid_from; text reason }
   state_oee_rule { bigint version PK; smallint state_id; time_class time_class; timestamptz valid_from; text reason }
   lamp_hourly { smallint machine_id PK; timestamptz hour PK; smallint color_id PK; smallint supply_id PK; float seconds; int entries }
@@ -195,8 +195,8 @@ are a plain sum, so they are a continuous aggregate.
 ```
 planned time  = run time + unplanned stops          (planned stops are excluded)
 Availability  = run time / planned time
-Performance   = Σ(parts × ideal cycle time) / run time
-Quality       = good / (good + reject)
+Performance   = Σ(produced × ideal cycle time) / run time      (produced = good + scrap + rework)
+Quality       = good / produced                                (ISO 22400: GQ / PQ)
 OEE           = A × P × Q                            (= Σ good × ideal cycle / planned time)
 ```
 
@@ -248,6 +248,28 @@ draws anything. Routes are shortest paths on a graph built from the walkways, wh
 and T-junctions become nodes (`dashboard/src/layout/route.ts`, with tests).
 
 ![Layout designer](docs/screenshots/layout-editor.png)
+
+## Count board: good, scrap and rework, live
+
+For the people on the line the question is simpler than OEE: are we on target this shift, and
+how much is scrap or rework? The **Counts** view is the electronic count board: per line (and
+per machine, one click further) for the current shift, the target to date, good parts, the
+difference, how much of the target is achieved, scrap, rework and the quality ratio.
+
+![Count board](docs/screenshots/counts.png)
+
+- **Quantities follow ISO 22400-2:** good (GQ, right the first time), scrap (SQ) and rework (RQ);
+  produced quantity PQ = GQ + SQ + RQ; quality ratio = GQ / PQ. A reworked part counts as a
+  quality loss in OEE even if it is good later. Rework travels from the PLC (its own counter
+  register) through the gateway and the contract (an optional `rework` field) to the rollups.
+- **Target to date** = planned production time so far ÷ ideal cycle × target OEE (60 %, a plant
+  setting). Good quantity equals OEE × planned time ÷ ideal cycle, so this is what the plan
+  expects by now; planned time comes from the rollups, so it already follows the definitions
+  and the EMS (no target is set for time without power or without orders, if those are planned).
+  A plant with a production schedule would take the planned quantity from the ERP instead.
+- **Live:** the reporting service keeps running totals for the shift, seeded from the database
+  at start and at every shift change, updated on every committed count, and pushed to the
+  browsers once a second. Counts arrive per 15-second window from the gateway.
 
 ## Stop reasons, coded to standards
 

@@ -32,6 +32,12 @@ await p.waitForTimeout(1500);
 await shot(p, "floor");
 await p.getByRole("radio", { name: "Map" }).click();
 
+// 1c. Count board
+await p.goto(`${DASH}/#/counts`);
+await p.waitForSelector(".cb-table");
+await p.waitForTimeout(3000);
+await shot(p, "counts");
+
 // 1a. A breaker trip on the assembly panel: that hall goes dark and the EMS banner names it.
 await fetch(`${MACH}/api/outage`, { method: "POST", body: JSON.stringify({ feeder: "MDP-ASM", cause: "TRIP", minutes: 2 }) });
 await p.goto(`${DASH}/#/floor`);

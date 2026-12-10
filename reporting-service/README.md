@@ -37,7 +37,7 @@ commit. If the database fails the batch is nak'd and redelivered; the primary ke
 
 | | |
 |---|---|
-| `GET /api/stream` | Server-sent events: `snapshot`, `state`, `rollup`, `definitions` |
+| `GET /api/stream` | Server-sent events: `snapshot`, `state`, `power`, `reason`, `counts` (shift totals, once a second), `rollup`, `definitions`, `layout` |
 | `GET /api/live` | Current lamp state of every machine |
 | `GET /api/report?grain=hour\|shift\|day\|week\|all&from&to&by=plant\|machine&machine&version` | OEE with its components |
 | `GET /api/losses?from&to&machine&version` | Lost time by state, and the machines that lost most |
@@ -47,6 +47,7 @@ commit. If the database fails the batch is nak'd and redelivered; the primary ke
 | `POST /api/definitions/supply-map` | `{supply_id, state_id, valid_from, reason}`: what an EMS power-loss cause means |
 | `POST /api/definitions/state-rule` | `{state_id, time_class, valid_from, reason}` |
 | `GET /api/layout`, `POST /api/layout` | Floor plan (latest revision, or one generated from the asset register); save with `{doc, note, base}`, refused if someone saved since `base` |
+| `GET /api/countboard` | Current shift: per machine, planned time so far and the ideal cycle of the product it is making (live counts come over the stream) |
 | `GET /api/failures?from&to&machine&format=csv` | Failure log in ISO 14224 terms: one row per failure with duration, mode, mechanism, cause, item |
 | `GET /api/ingest/stats` | Counters, edge-to-commit latency, consumer lag |
 | `GET /api/meta`, `/api/calendar/now`, `/api/health` | Labels, current shift, health |

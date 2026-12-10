@@ -71,7 +71,8 @@ export function api({ sql, hub, lag, onDefinitionsChanged, onLayoutChanged }: De
     return c.json({ ...r, now: new Date().toISOString() });
   });
 
-  app.get("/live", (c) => c.json({ states: [...hub.states.values()], power: [...hub.power.values()], reasons: [...hub.reasons.values()] }));
+  app.get("/live", (c) => c.json({ states: [...hub.states.values()], power: [...hub.power.values()], reasons: [...hub.reasons.values()],
+                                   counts: { shift_start: hub.shift.start, shift_end: hub.shift.end, items: [...hub.counts.values()] } }));
 
   // Server-sent events: snapshot first, then lamp changes, rollup and definition notices.
   app.get("/stream", (c) =>
@@ -86,6 +87,7 @@ export function api({ sql, hub, lag, onDefinitionsChanged, onLayoutChanged }: De
       await stream.writeSSE({ event: "snapshot", data: JSON.stringify([...hub.states.values()]) });
       await stream.writeSSE({ event: "power-snapshot", data: JSON.stringify([...hub.power.values()]) });
       await stream.writeSSE({ event: "reason-snapshot", data: JSON.stringify([...hub.reasons.values()]) });
+      await stream.writeSSE({ event: "counts-snapshot", data: JSON.stringify({ shift_start: hub.shift.start, shift_end: hub.shift.end, items: [...hub.counts.values()] }) });
       while (!stream.aborted) {
         if (!queue.length) {
           await Promise.race([new Promise<void>((r) => (wake = r)), stream.sleep(15_000)]);
@@ -108,7 +110,7 @@ export function api({ sql, hub, lag, onDefinitionsChanged, onLayoutChanged }: De
     const version = int(q("version"));
     const t0 = performance.now();
     const rows = await sql`
-      select bucket, machine_id, run_s, unplanned_s, planned_stop_s, ideal_s, good, reject,
+      select bucket, machine_id, run_s, unplanned_s, planned_stop_s, ideal_s, good, reject, rework,
              availability, performance, quality, oee
       from oee_report(${grain}, ${from}::timestamptz, ${to}::timestamptz, ${machine}::smallint, ${by}, ${version}::bigint)`;
     const [{ v }] = await sql`select coalesce(${version}::bigint, current_definition_version()) v`;
@@ -155,6 +157,26 @@ export function api({ sql, hub, lag, onDefinitionsChanged, onLayoutChanged }: De
       select machine_id, s, e, color_id, supply_id, reason_id, state_id, time_class
       from state_timeline(${from}::timestamptz, ${to}::timestamptz, ${machines}::smallint[], ${version}::bigint)`;
     return c.json({ from, to, machines, rows });
+  });
+
+  // Count board: per machine, how much planned production time the shift has had so far and the
+  // ideal cycle of the product it is making now, so the target to date can be worked out. The
+  // counts themselves come live over the stream.
+  app.get("/countboard", async (c) => {
+    const [cal] = await sql`select shift_start, shift_start + interval '8 hours' shift_end, shift_no, production_date::text
+                            from calendar_hour where hour = date_bin('1 hour', now(), '2000-01-01')`;
+    const [{ target }] = await sql`select target_oee::float8 target from plant`;
+    const rows = await sql`
+      select m.id machine_id, coalesce(r.run_s, 0) run_s, coalesce(r.run_s + r.unplanned_s, 0) planned_s,
+             coalesce(mp.ideal_cycle_s, dflt.ideal_cycle_s)::float8 ideal_cycle_s
+      from machine m
+      left join oee_report('all', ${cal.shift_start}::timestamptz, ${cal.shift_end}::timestamptz, null, 'machine') r on r.machine_id = m.id
+      left join lateral (select product_id from lamp_event e where e.machine_id = m.id and e.product_id is not null
+                         order by ts desc limit 1) cur on true
+      left join machine_product mp on mp.machine_id = m.id and mp.product_id = cur.product_id
+      left join lateral (select min(ideal_cycle_s) ideal_cycle_s from machine_product x where x.machine_id = m.id) dflt on true
+      order by m.id`;
+    return c.json({ ...cal, target_oee: target, machines: rows });
   });
 
   // Failure event log in ISO 14224 terms, for reliability analysis and predictive maintenance.

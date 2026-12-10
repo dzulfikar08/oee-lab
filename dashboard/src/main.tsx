@@ -15,6 +15,7 @@ const Oee = lazy(() => import("./views/Oee"));
 const Losses = lazy(() => import("./views/Losses"));
 const Definitions = lazy(() => import("./views/Definitions"));
 const LayoutEditor = lazy(() => import("./views/LayoutEditor"));
+const CountBoard = lazy(() => import("./views/CountBoard"));
 
 const qc = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1, staleTime: 30_000 } },
@@ -23,6 +24,7 @@ connectLive(qc);
 
 const ROUTES = [
   { path: "floor", label: "Floor" },
+  { path: "counts", label: "Counts" },
   { path: "oee", label: "OEE" },
   { path: "losses", label: "Losses" },
   { path: "definitions", label: "Definitions" },
@@ -66,6 +68,7 @@ function App() {
       <main>
         <Switch>
           <Match when={route() === "floor"}><Floor /></Match>
+          <Match when={route() === "counts"}><CountBoard /></Match>
           <Match when={route() === "oee"}><Oee /></Match>
           <Match when={route() === "losses"}><Losses /></Match>
           <Match when={route() === "definitions"}><Definitions /></Match>

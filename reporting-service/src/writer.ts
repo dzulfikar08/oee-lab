@@ -23,6 +23,7 @@ export async function loadLookups(sql: Sql): Promise<Lookups> {
   return { reason: map(r), feeder: map(f), machine: map(m), color: map(c), product: map(p) };
 }
 
+export type InsertedCount = { machine_id: number; ts: Date; good: number; reject: number; rework: number };
 export type InsertedReason = { machine_id: number; stop_ts: Date; reason_id: number };
 export type InsertedPower = { feeder_id: number; ts: Date; seq: number; supply_id: number };
 export type InsertedState = { machine_id: number; ts: Date; seq: number; color_id: number; product_id: number | null };
@@ -31,6 +32,7 @@ export type WriteResult = {
   states: InsertedState[];      // only rows that were new (duplicates are not returned)
   powers: InsertedPower[];
   reasons: InsertedReason[];
+  countRows: InsertedCount[];
   stateDuplicates: number;
   counts: number;
   countDuplicates: number;
@@ -71,7 +73,7 @@ export async function writeBatch(sql: Sql, l: Lookups, states: LampState[], coun
   }));
   const c = counts.map((m) => ({
     machine_id: l.machine.get(m.machine), ts: m.ts, seq: m.seq, product_id: l.product.get(m.product),
-    window_s: m.window_s, good: m.good, reject: m.reject,
+    window_s: m.window_s, good: m.good, reject: m.reject, rework: m.rework ?? 0,
   }));
   // One round trip: insert both, mark the touched hours dirty for the lamp rollup.
   const rows = await sql<{ k: string; machine_id: number; ts: Date; seq: number; color_id: number; product_id: number | null }[]>`
@@ -98,11 +100,11 @@ export async function writeBatch(sql: Sql, l: Lookups, states: LampState[], coun
       returning machine_id, ts, seq, color_id, product_id
     ),
     c as (
-      insert into part_count (machine_id, ts, seq, product_id, window_s, good, reject)
+      insert into part_count (machine_id, ts, seq, product_id, window_s, good, reject, rework)
       select * from jsonb_to_recordset(${sql.json(c)}::jsonb)
-        as x(machine_id smallint, ts timestamptz, seq bigint, product_id smallint, window_s int, good int, reject int)
+        as x(machine_id smallint, ts timestamptz, seq bigint, product_id smallint, window_s int, good int, reject int, rework int)
       on conflict do nothing
-      returning 1
+      returning machine_id, ts, good, reject, rework
     ),
     d as (
       insert into rollup_dirty (machine_id, hour)
@@ -118,7 +120,8 @@ export async function writeBatch(sql: Sql, l: Lookups, states: LampState[], coun
     )
     select 's' as k, machine_id, ts, seq, color_id, product_id from s
     union all
-    select 'c', count(*)::int, null, null, null, null from c
+    -- each new count row comes back, for the live count board (good, reject, rework in the spare columns)
+    select 'c', machine_id, ts, good, reject, rework from c
     union all
     select 'p', feeder_id, ts, seq, supply_id, null from p
     union all
@@ -126,11 +129,14 @@ export async function writeBatch(sql: Sql, l: Lookups, states: LampState[], coun
   const inserted = rows.filter((r) => r.k === "s").map(({ k, ...r }) => r);
   const insertedReasons = rows.filter((r) => r.k === "r").map((r) => ({ machine_id: r.machine_id, stop_ts: r.ts, reason_id: r.color_id }));
   const insertedPower = rows.filter((r) => r.k === "p").map((r) => ({ feeder_id: r.machine_id, ts: r.ts, seq: Number(r.seq), supply_id: r.color_id }));
-  const countRows = rows.find((r) => r.k === "c")?.machine_id ?? 0;
+  const countRowsList = rows.filter((r) => r.k === "c").map((r) => ({
+    machine_id: r.machine_id, ts: r.ts, good: Number(r.seq), reject: r.color_id, rework: Number(r.product_id ?? 0) }));
+  const countRows = countRowsList.length;
   return {
     states: inserted,
     powers: insertedPower,
     reasons: insertedReasons,
+    countRows: countRowsList,
     stateDuplicates: states.length - inserted.length,
     counts: countRows,
     countDuplicates: counts.length - countRows + (powers.length - insertedPower.length) + (reasons.length - insertedReasons.length),

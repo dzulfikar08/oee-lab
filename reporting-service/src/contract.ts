@@ -16,7 +16,7 @@ const validators = {
 };
 
 export type LampState = { schema: "oee.lamp-state/1"; machine: string; seq: number; ts: string; color: string; product?: string };
-export type PartCount = { schema: "oee.part-count/1"; machine: string; seq: number; ts: string; product: string; window_s: number; good: number; reject: number };
+export type PartCount = { schema: "oee.part-count/1"; machine: string; seq: number; ts: string; product: string; window_s: number; good: number; reject: number; rework?: number };
 
 export type PowerState = { schema: "oee.power-state/1"; feeder: string; seq: number; ts: string; energized: boolean;
                            cause?: "UTILITY" | "TRIP" | "ISOLATED" | "UNKNOWN"; voltage_v?: number };

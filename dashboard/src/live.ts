@@ -4,7 +4,7 @@
 //   definitions       -> definitions and every report refetch
 import { createSignal } from "solid-js";
 import type { QueryClient } from "@tanstack/solid-query";
-import type { LiveState, LivePower, LiveReason } from "./api";
+import type { LiveState, LivePower, LiveReason, LiveCount, Counts } from "./api";
 
 export type LiveMap = Record<number, LiveState>;
 export type PowerMap = Record<number, LivePower>;   // last EMS report per feeder
@@ -65,6 +65,17 @@ export function connectLive(qc: QueryClient) {
     es.addEventListener("reason", (e) => {
       const r = JSON.parse((e as MessageEvent).data) as LiveReason;
       qc.setQueryData<ReasonMap>(["reasons"], (old) => ({ ...(old ?? {}), [r.machine_id]: r }));
+    });
+    // Count board: the shift's totals, then changed totals once a second.
+    es.addEventListener("counts-snapshot", (e) => qc.setQueryData(["counts"], JSON.parse((e as MessageEvent).data) as Counts));
+    es.addEventListener("counts", (e) => {
+      const changed = JSON.parse((e as MessageEvent).data) as LiveCount[];
+      qc.setQueryData<Counts>(["counts"], (old) => {
+        if (!old) return old;
+        const items = new Map(old.items.map((c) => [c.machine_id, c]));
+        for (const c of changed) if (c.shift_start === old.shift_start) items.set(c.machine_id, c);
+        return { ...old, items: [...items.values()] };
+      });
     });
     es.addEventListener("rollup", () => {
       // Rollups land every few seconds under load; reports at most every 15 s is plenty.

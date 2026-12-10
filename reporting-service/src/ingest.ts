@@ -5,7 +5,7 @@ import { jetstream, jetstreamManager, AckPolicy, DeliverPolicy, type JsMsg } fro
 import { headers, type NatsConnection } from "@nats-io/transport-node";
 import type { Sql } from "./db";
 import { parseMessage, type LampState, type PartCount, type PowerState, type StopReason } from "./contract";
-import { loadLookups, resolve, writeBatch, type Lookups, type InsertedState, type InsertedPower, type InsertedReason } from "./writer";
+import { loadLookups, resolve, writeBatch, type Lookups, type InsertedState, type InsertedPower, type InsertedReason, type InsertedCount } from "./writer";
 import { STREAMS, INGEST_DURABLE } from "./bus";
 import { stats } from "./stats";
 
@@ -14,7 +14,7 @@ const LINGER_MS = 5;   // wait this long for more messages before writing a batc
 
 export async function startIngest(nc: NatsConnection, sql: Sql,
                                   onCommitted: (s: InsertedState[], codes: Map<number, string>, oldestCount: number | null,
-                                                p: InsertedPower[], feeders: Map<number, string>, r: InsertedReason[]) => void) {
+                                                p: InsertedPower[], feeders: Map<number, string>, r: InsertedReason[], c: InsertedCount[]) => void) {
   const jsm = await jetstreamManager(nc);
   const js = jetstream(nc);
   await jsm.consumers.add(STREAMS.ingest.name, {
@@ -83,7 +83,7 @@ export async function startIngest(nc: NatsConnection, sql: Sql,
       stats.duplicates += r.stateDuplicates + r.countDuplicates;
       stats.batches++;
       stats.lastBatchMs = performance.now() - t0;
-      onCommitted(r.states, codes, r.oldestCount, r.powers, feederById(), r.reasons);
+      onCommitted(r.states, codes, r.oldestCount, r.powers, feederById(), r.reasons, r.countRows);
     } catch (e) {
       stats.dbErrors++;
       console.error("ingest batch failed, will be redelivered:", (e as Error).message);

@@ -126,13 +126,13 @@ export default function Oee() {
         </div>
         <Show when={showTable()}>
           <table class="data">
-            <thead><tr><th>Period</th><th>OEE</th><th>Availability</th><th>Performance</th><th>Quality</th><th>Run</th><th>Losses</th><th>Outside planned</th><th>Good</th><th>Reject</th></tr></thead>
+            <thead><tr><th>Period</th><th>OEE</th><th>Availability</th><th>Performance</th><th>Quality</th><th>Run</th><th>Losses</th><th>Outside planned</th><th>Good</th><th>Scrap</th><th>Rework</th></tr></thead>
             <tbody>
               <For each={[...(trend.data?.rows ?? [])].reverse()}>
                 {(r) => (
                   <tr>
                     <td>{bucketLabel(grain(), r.bucket)}</td><td>{pct(r.oee)}</td><td>{pct(r.availability)}</td><td>{pct(r.performance)}</td><td>{pct(r.quality)}</td>
-                    <td>{hours(r.run_s)}</td><td>{hours(r.unplanned_s)}</td><td>{hours(r.planned_stop_s)}</td><td>{num(r.good)}</td><td>{num(r.reject)}</td>
+                    <td>{hours(r.run_s)}</td><td>{hours(r.unplanned_s)}</td><td>{hours(r.planned_stop_s)}</td><td>{num(r.good)}</td><td>{num(r.reject)}</td><td>{num(r.rework)}</td>
                   </tr>
                 )}
               </For>

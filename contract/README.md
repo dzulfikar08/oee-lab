@@ -55,7 +55,7 @@ field is a minor change and keeps the version, anything else is a new version.
 
 ```json
 { "schema": "oee.part-count/1", "machine": "IM-001", "seq": 4183,
-  "ts": "2026-12-10T06:00:00.000+08:00", "window_s": 300, "product": "P-101", "good": 11, "reject": 0 }
+  "ts": "2026-12-10T06:00:00.000+08:00", "window_s": 300, "product": "P-101", "good": 11, "reject": 0, "rework": 1 }
 ```
 
 ```json
@@ -84,6 +84,10 @@ field is a minor change and keeps the version, anything else is a new version.
   lamp change at or before `stop_ts + 5 s`. A newer message for the same stop replaces the
   older one. `reason` is a code from `reasons/catalogue.json`; `failure` uses ISO 14224:2016
   codes (failure mode, failure mechanism, failure cause), and the schema accepts no others.
+- Quantities follow ISO 22400-2: `good` is the good quantity (GQ, right the first time),
+  `reject` the scrap quantity (SQ), `rework` the rework quantity (RQ). Produced quantity
+  PQ = good + reject + rework. `rework` was added later as an optional field (a minor change,
+  so the payload stays `oee.part-count/1`); a message without it means 0.
 - Count windows are aligned to the wall clock (every 15 s live, 5 min in history) and
   never cross an hour boundary; `ts` is the start of the window.
 

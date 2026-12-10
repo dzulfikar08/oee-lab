@@ -44,6 +44,9 @@ export const useReasons = () =>
     staleTime: Infinity,
   }));
 
+export const useCounts = () =>
+  createQuery(() => ({ queryKey: ["counts"], queryFn: async () => (await api.live()).counts, staleTime: Infinity }));
+
 // A shared one-second clock for "time since" and EMS staleness.
 const [clock, setClock] = createSignal(Date.now());
 setInterval(() => setClock(Date.now()), 1000);

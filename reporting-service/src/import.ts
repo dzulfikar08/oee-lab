@@ -53,7 +53,7 @@ async function flush() {
   await copy("stop_reason", "machine_id, stop_ts, ts, seq, reason_id, failure_mode, failure_mechanism, failure_cause, item, note", d);
   await copy("power_event", "feeder_id, ts, seq, supply_id, voltage_v", c);
   await copy("lamp_event", "machine_id, ts, seq, color_id, product_id", a);
-  await copy("part_count", "machine_id, ts, seq, product_id, window_s, good, reject", b);
+  await copy("part_count", "machine_id, ts, seq, product_id, window_s, good, reject, rework", b);
 }
 
 for await (const text of console) {
@@ -81,7 +81,7 @@ for await (const text of console) {
     lamp.push(`${l.machine.get(s.machine)}\t${s.ts}\t${s.seq}\t${l.color.get(s.color)}\t${s.product ? l.product.get(s.product) : "\\N"}\n`);
   } else {
     const c = p.msg;
-    count.push(`${l.machine.get(c.machine)}\t${c.ts}\t${c.seq}\t${l.product.get(c.product)}\t${c.window_s}\t${c.good}\t${c.reject}\n`);
+    count.push(`${l.machine.get(c.machine)}\t${c.ts}\t${c.seq}\t${l.product.get(c.product)}\t${c.window_s}\t${c.good}\t${c.reject}\t${c.rework ?? 0}\n`);
   }
   if (lamp.length + count.length + power.length + reason.length >= FLUSH) {
     await flush();

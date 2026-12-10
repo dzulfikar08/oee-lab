@@ -45,12 +45,20 @@
     "good": {
       "type": "integer",
       "minimum": 0,
-      "maximum": 100000
+      "maximum": 100000,
+      "description": "Good quantity (ISO 22400 GQ): parts right the first time."
     },
     "reject": {
       "type": "integer",
       "minimum": 0,
-      "maximum": 100000
+      "maximum": 100000,
+      "description": "Scrap quantity (ISO 22400 SQ): parts that failed and are scrapped."
+    },
+    "rework": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000,
+      "description": "Rework quantity (ISO 22400 RQ): parts that failed but go to rework. Optional, 0 when absent. Produced quantity PQ = good + reject + rework."
     }
   }
 }

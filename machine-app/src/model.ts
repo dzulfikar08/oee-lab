@@ -61,7 +61,8 @@ export class Machine {
   readonly pattern: Pattern;
   readonly reliability: number;   // < 1 breaks down more often
   readonly speed: number;         // actual speed / nominal
-  readonly rejectRate: number;
+  readonly rejectRate: number;    // scrap
+  readonly reworkRate: number;
   color: Color = "GREEN";
   product: string;
   since = 0;                      // when the colour last changed
@@ -76,6 +77,7 @@ export class Machine {
     this.reliability = 0.45 + p() * 0.8;
     this.speed = 0.86 + p() * 0.12;
     this.rejectRate = 0.004 + p() ** 2 * 0.04;
+    this.reworkRate = 0.003 + p() ** 2 * 0.03;
     this.r = rng(hash(asset.code) ^ seed);
     this.product = asset.products[0].product;
   }
@@ -175,13 +177,18 @@ export class Machine {
     const made = runS / this.cycleS() + carry.f;
     const total = Math.floor(made);
     carry.f = made - total;
-    let reject = 0;
-    for (let i = 0; i < total; i++) if (this.r() < this.rejectRate) reject++;
-    return { good: total - reject, reject };
+    // each part ends up good first time, scrapped, or sent to rework (ISO 22400 GQ, SQ, RQ)
+    let reject = 0, rework = 0;
+    for (let i = 0; i < total; i++) {
+      const x = this.r();
+      if (x < this.rejectRate) reject++;
+      else if (x < this.rejectRate + this.reworkRate) rework++;
+    }
+    return { good: total - reject - rework, reject, rework };
   }
 }
 
-export type CountMsg = { ts: number; window_s: number; product: string; good: number; reject: number };
+export type CountMsg = { ts: number; window_s: number; product: string; good: number; reject: number; rework: number };
 
 // Turns running time into part-count messages, one per wall-clock-aligned window.
 export class Counter {
@@ -209,9 +216,9 @@ export class Counter {
 
   flush(emit: (c: CountMsg) => void) {
     if (this.win >= 0 && this.runS > 0) {
-      const { good, reject } = this.m.parts(this.runS, this.carry);
-      if (good + reject > 0)
-        emit({ ts: this.win, window_s: this.windowMs / 1000, product: this.product, good, reject });
+      const { good, reject, rework } = this.m.parts(this.runS, this.carry);
+      if (good + reject + rework > 0)
+        emit({ ts: this.win, window_s: this.windowMs / 1000, product: this.product, good, reject, rework });
     }
     this.runS = 0;
     this.win = -1;

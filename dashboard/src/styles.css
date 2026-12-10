@@ -409,3 +409,32 @@ button.ghost.danger { color: #ff9a9d; }
 .chart-caption a { color: var(--text); }
 .att-reason { grid-column: 2 / -1; font-size: .85rem; color: var(--text); }
 .att-reason.none { color: var(--text-3); }
+
+/* ---------- count board: big tabular numbers for a wall screen */
+.cb-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem 2rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.cb-totals { display: flex; gap: 2.25rem; margin: .35rem 0 0; flex-wrap: wrap; }
+.cb-totals div { display: flex; flex-direction: column; }
+.cb-totals dt { color: var(--text-2); font-size: .9rem; }
+.cb-totals dd { margin: 0; font-size: 2rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.cb-totals .hero dd { font-size: 2.8rem; }
+.cb-note { max-width: 46ch; font-size: .85rem; margin: 0; }
+.neg { color: #ff9a9d; }
+.cb-table { font-size: 1.05rem; }
+.cb-table th, .cb-table td { padding: .42rem .7rem; }
+.cb-table td { text-align: right; }
+.cb-table thead th:not(:first-child) { text-align: right; }
+.cb-table th[scope="row"] { text-align: left; font-weight: 400; color: var(--text-2); white-space: nowrap; }
+.cb-table th[scope="row"] strong { color: var(--text); font-weight: 600; }
+.cb-table td.good { font-weight: 600; font-size: 1.2rem; }
+.cb-table tr.behind > * { background: #2a1d1f; }
+.cb-table tr.sub th[scope="row"] { padding-left: 2rem; font-family: var(--cond); color: var(--text); }
+.cb-table tr.sub td { font-size: .95rem; color: var(--text-2); }
+.cb-table tr.sub td.good { color: var(--text); font-size: 1rem; }
+.row-toggle { background: none; border: 0; padding: .2rem 0; cursor: pointer; color: inherit; font: inherit; text-align: left; min-height: 32px; }
+.row-toggle::before { content: "▸"; display: inline-block; width: 1.1em; color: var(--text-3); transition: transform .15s; }
+.row-toggle[aria-expanded="true"]::before { transform: rotate(90deg); }
+.ach-col { width: 18%; }
+.ach-cell { display: flex; align-items: center; gap: .6rem; justify-content: flex-end; }
+.ach { flex: 1; height: 8px; background: var(--panel-2); border-radius: 2px; max-width: 9rem; }
+.ach div { height: 100%; background: var(--ink); border-radius: 2px; }
+.ach-cell span { min-width: 4.2rem; }

@@ -31,7 +31,7 @@ Measured on a laptop (Ryzen 5 PRO 4650U, 31 GB RAM), all services in Docker.
 
 Screenshots (2x, in `docs/screenshots/`): `floor-map.png` (live floor plan with a route),
 `layout-editor.png` (layout designer), `floor-power-trip.png` (a breaker trip, as the EMS reports it),
-`floor.png` (line cards), `side-by-side.png`
+`counts.png` (live count board: target, good, scrap, rework), `floor.png` (line cards), `side-by-side.png`
 (machine panel and dashboard), `oee-shift.png` and `oee-day.png` (OEE per period),
 `losses.png` (lost time by state, by stop reason and by ISO 14224 failure mechanism),
 `timeline.png` (line timeline), `definitions-before.png` and

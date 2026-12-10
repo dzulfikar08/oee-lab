@@ -40,6 +40,11 @@ export async function migrate(sql: Sql) {
     const [{ n }] = await sql`select rebuild_rollups() n`;
     console.log(`rebuilt lamp_hourly: ${n} rows`);
   }
+  // 010 recreated the part count aggregate with rework: fill it from raw counts.
+  if (applied.includes("010_rework_and_targets.sql") && done.size > 0) {
+    await sql`call refresh_continuous_aggregate('part_count_hourly', null, date_bin('1 hour', now(), '2000-01-01') + interval '1 hour')`;
+    console.log("refreshed part_count_hourly");
+  }
 }
 
 type Assets = {

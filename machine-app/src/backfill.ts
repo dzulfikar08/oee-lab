@@ -57,8 +57,8 @@ for (const a of assets) {
   const m = new Machine(a);
   const counter = new Counter(m, windowMs);
   let seq = 0;
-  const emitCount = (c: { ts: number; window_s: number; product: string; good: number; reject: number }) =>
-    line(a, "count", { schema: "oee.part-count/1", machine: a.code, seq: ++seq, ts: iso(c.ts), window_s: c.window_s, product: c.product, good: c.good, reject: c.reject });
+  const emitCount = (c: { ts: number; window_s: number; product: string; good: number; reject: number; rework: number }) =>
+    line(a, "count", { schema: "oee.part-count/1", machine: a.code, seq: ++seq, ts: iso(c.ts), window_s: c.window_s, product: c.product, good: c.good, reject: c.reject, rework: c.rework });
   let cur = m.start(start);
   line(a, "state", { schema: "oee.lamp-state/1", machine: a.code, seq: ++seq, ts: iso(cur.ts), color: cur.color, product: cur.product });
   // The operator gives a reason for most stops, at the end of the stop or a little after;

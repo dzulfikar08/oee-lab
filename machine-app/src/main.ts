@@ -50,7 +50,7 @@ const sent = { state: 0, count: 0, duplicates: 0, malformed: 0, power: 0, reason
 // Sequence numbers start at boot time (ms) so they keep rising across restarts.
 const bootSeq = Date.now();
 // The PLC register image a gateway reads (see edge-gateway/README.md for the map).
-type Plc = { lamp: number; product: number; good: number; reject: number; changeTs: number; changes: number };
+type Plc = { lamp: number; product: number; good: number; reject: number; rework: number; changeTs: number; changes: number };
 type Sim = { m: Machine; c: Counter; last: number; timer?: ReturnType<typeof setTimeout>; seq: number; plc: Plc; stopTs: number; reasonSeq: number };
 const LAMP_CODE: Record<Color, number> = { OFF: 0, GREEN: 1, YELLOW: 2, RED: 3, BLUE: 4, WHITE: 5 };
 const sims = new Map<string, Sim>();
@@ -118,12 +118,13 @@ function publishState(s: Sim, ts: number, restart = false) {
 }
 
 function publishCount(s: Sim) {
-  return (c: { ts: number; window_s: number; product: string; good: number; reject: number }) => {
+  return (c: { ts: number; window_s: number; product: string; good: number; reject: number; rework: number }) => {
     const a = s.m.asset;
     s.plc.good = (s.plc.good + c.good) >>> 0;
     s.plc.reject = (s.plc.reject + c.reject) >>> 0;
+    s.plc.rework = (s.plc.rework + c.rework) >>> 0;
     publish(a, "count", { schema: "oee.part-count/1", machine: a.code, seq: ++s.seq, ts: new Date(c.ts).toISOString(),
-                          window_s: c.window_s, product: c.product, good: c.good, reject: c.reject });
+                          window_s: c.window_s, product: c.product, good: c.good, reject: c.reject, rework: c.rework });
   };
 }
 
@@ -165,7 +166,7 @@ const t0 = Date.now();
 for (const a of assets) {
   const m = new Machine(a, t0 & 0xffff, LIVELY);
   const s: Sim = { m, c: new Counter(m, WINDOW_MS), last: t0, seq: bootSeq, stopTs: t0, reasonSeq: bootSeq,
-                   plc: { lamp: 0, product: 0, good: 0, reject: 0, changeTs: t0, changes: 0 } };
+                   plc: { lamp: 0, product: 0, good: 0, reject: 0, rework: 0, changeTs: t0, changes: 0 } };
   sims.set(a.code, s);
   m.start(t0);
   publishState(s, t0);   // on (re)connect every machine reports its current colour
@@ -226,7 +227,7 @@ if (MODE === "gateway") setInterval(async () => {
 // Holding registers per unit (unit id = position in the asset register + 1):
 //   0 lamp (0 off, 1 green, 2 yellow, 3 red, 4 blue, 5 white)   1 product index
 //   2-3 good parts (u32)   4-5 rejects (u32)   6-9 last lamp change, ms since epoch (u64)
-//   10 lamp change counter (u16)
+//   10 lamp change counter (u16)   11-12 rework (u32)
 // A PLC without power does not answer: exception 0x0B (gateway target failed to respond).
 const byUnit = [...sims.values()];
 if (MODE === "gateway") {
@@ -242,7 +243,7 @@ if (MODE === "gateway") {
       if (!s) throw { modbusErrorCode: 0x0b, msg: "no such unit" };
       if (!powered(s.m.asset)) throw { modbusErrorCode: 0x0b, msg: "no power" };
       const p = s.plc;
-      const image = [p.lamp, p.product, ...words(p.good, 2), ...words(p.reject, 2), ...words(p.changeTs, 4), p.changes];
+      const image = [p.lamp, p.product, ...words(p.good, 2), ...words(p.reject, 2), ...words(p.changeTs, 4), p.changes, ...words(p.rework, 2)];
       if (addr + length > image.length) throw { modbusErrorCode: 0x02, msg: "illegal address" };
       return image.slice(addr, addr + length);
     },
