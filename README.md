@@ -1,10 +1,14 @@
 # OEE lab
 
-A small, working OEE system for a plant with 200 machines: an edge gateway publishes the
-machines' tower-lamp changes and part counts to NATS JetStream (the SMT machines speak IPC-CFX
-through RabbitMQ and an adapter; line HMIs and energy meters use MQTT), an ingest worker writes them to TimescaleDB, a reporting
-service computes OEE per hour, shift, day and week, and a dashboard shows the floor live.
-Optionally, ClickHouse beside it answers the long-range reports straight from raw events.
+A small, working OEE system for several plants and one central system: Singapore (`sg01`, 200
+machines) and Monterrey (`mx01`, 60 machines), each in its own timezone and shift calendar. At
+each plant an edge gateway publishes the machines' tower-lamp changes and part counts to the
+plant's own NATS (a leaf node with its own JetStream; the SMT machines speak IPC-CFX through
+RabbitMQ and an adapter; line HMIs and energy meters use MQTT). The central NATS pulls each
+plant's stream, and per plant an ingest worker writes it to the plant's own TimescaleDB
+database, a reporting service computes OEE per hour, shift, day and week, and a dashboard
+shows each floor live and all plants side by side. Optionally, ClickHouse beside it answers
+long-range and cross-plant reports straight from raw events.
 
 It is a lab, built to try out a design, not a product.
 
@@ -51,7 +55,8 @@ contract. Each has its own folder, Dockerfile, compose service and README.
 | Folder | Owner | What it is |
 |---|---|---|
 | [`contract/`](contract/README.md) | both | MQTT topics, NATS subjects, JSON Schemas, the asset register |
-| [`machine-app/`](machine-app/README.md) | edge team | Simulates 200 machines (176 as PLCs on Modbus TCP, the 24 SMT machines as IPC-CFX endpoints on AMQP 1.0), the line HMIs (stop reasons) and the EMS meters; edge panel on :8081 |
+| [`machine-app/`](machine-app/README.md) | edge team | Simulates a plant's machines (`sg01`: 176 PLCs on Modbus TCP and 24 SMT machines as IPC-CFX endpoints on AMQP 1.0; `mx01`: 60 PLCs), the line HMIs (stop reasons) and the EMS meters; edge panel on :8081 (`sg01`) and :8084 (`mx01`) |
+| [`nats/`](nats/) | edge and platform | The central NATS (`nats.conf`, JetStream domain `hub`) and a plant's leaf node (`leaf.conf`, JetStream domain = site) |
 | [`edge-gateway/`](edge-gateway/README.md) | edge team | **Rust.** Polls the PLCs, publishes the contract's messages to JetStream through a disk outbox (store and forward) |
 | [`cfx-adapter/`](cfx-adapter/README.md) | edge team | **Rust.** IPC-CFX from the SMT machines (RabbitMQ, AMQP 1.0) to the contract on JetStream |
 | [`rabbitmq/`](rabbitmq/) | edge team | The CFX landing broker's configuration: exchange `cfx`, queue `oee-cfx` |
@@ -66,23 +71,24 @@ Needs Docker (with Compose) and, for the benchmark and tests, [Bun](https://bun.
 
 ```sh
 cp .env.example .env                 # optional, only to change ports or the machine count
-docker compose up -d --build         # TimescaleDB, NATS, RabbitMQ, ingest, CFX adapter, reporting, dashboard, machines
+docker compose up -d --build         # central: PostgreSQL, NATS hub, dashboard; per plant: leaf NATS,
+                                     # gateway, machines, ingest, reporting (sg01 also RabbitMQ, CFX adapter)
 
-# Optional: six months of history (about 7 million messages, 4 to 5 minutes here)
-docker compose run --rm -T machines bun src/backfill.ts --months 6 \
-  | docker compose run --rm -T reporting bun src/import.ts
+# Optional: six months of history for sg01 (about 7 million messages, 4 to 5 minutes here)
+docker compose run --rm -T machines-sg01 bun src/backfill.ts --months 6 \
+  | docker compose run --rm -T reporting-sg01 bun src/import.ts
 
-# Optional: ClickHouse for long-range reports (raw events from the stream from now on;
-# the backfill copies what PostgreSQL already has)
+# Optional: ClickHouse for long-range and cross-plant reports (raw events from the stream from
+# now on; the backfill copies what each plant's database already has)
 CLICKHOUSE_URL=http://clickhouse:8123 docker compose --profile analytics up -d
 tools/clickhouse-backfill.sh
 ```
 
-- Dashboard: http://localhost:8080
-- Machine edge panel: http://localhost:8081 (pick a machine, set its lamp, give a stop reason, cut the power, silence the EMS, watch the dashboard)
-- Edge gateway status: http://localhost:8082
-- API: http://localhost:8787/api/ingest/stats
-- NATS monitoring: http://localhost:8222
+- Dashboard: http://localhost:8080 (all plants), http://localhost:8080/sg01/ and http://localhost:8080/mx01/ (a plant)
+- Machine edge panels: http://localhost:8081 (`sg01`), http://localhost:8084 (`mx01`) (pick a machine, set its lamp, give a stop reason, cut the power, silence the EMS, watch the dashboard)
+- Edge gateway status: http://localhost:8082 (`sg01`), http://localhost:8083 (`mx01`)
+- API: http://localhost:8787/api/ingest/stats (`sg01`), http://localhost:8788/api/ingest/stats (`mx01`)
+- NATS monitoring: http://localhost:8222 (hub), http://localhost:8223 (`sg01` leaf), http://localhost:8224 (`mx01` leaf)
 
 Tests and checks (with the stack running):
 
@@ -99,8 +105,10 @@ tools/drain-bench.sh 400000 "4 8"                      # backlog drain, by write
 tools/outbox-replay.sh 200000                          # gateway outbox replay after an outage
 tools/cfx-replay.sh 200000                             # CFX replay from RabbitMQ after an outage
 tools/broker-compare.sh                                # NATS JetStream against RabbitMQ Streams and MQTT
+tools/wan-cut.sh sg01 120                              # a plant loses the central network for 120 s
+tools/scale-test.sh 20000 300                          # one synthetic plant of 20,000 machines (profile scale)
 cd machine-app && bun tools/burst.ts 100000            # ingest throughput
-node tools/e2e-latency.mjs                             # machine -> dashboard latency (needs Playwright; ONLY=SMT for CFX machines)
+node tools/e2e-latency.mjs                             # machine -> dashboard latency, sg01 (needs Playwright; ONLY=SMT for CFX machines)
 node tools/screenshots.mjs                             # README screenshots (adds one definition)
 ```
 
@@ -108,38 +116,43 @@ node tools/screenshots.mjs                             # README screenshots (add
 
 ```mermaid
 flowchart LR
-  subgraph edge["machine-app (edge team)"]
+  subgraph plant["plant sg01 (its own network; mx01 the same, without CFX)"]
     sim["176 simulated PLCs<br/>Modbus TCP"]
     smt["24 SMT machines<br/>IPC-CFX"]
     hmi["line HMIs<br/>stop reasons"]
     emsn["EMS meters<br/>6 feeders"]
-    panel["edge panel :8081"]
+    gw["edge-gateway (Rust)<br/>poll 50 ms, SQLite outbox"]
+    rmq[("RabbitMQ 4<br/>queue oee-cfx")]
+    cfxa["cfx-adapter (Rust)"]
+    subgraph leaf["NATS leaf, JetStream domain sg01"]
+      mqtt["MQTT :1883"]
+      pst[("stream PLANT<br/>oee.v1.sg01.>")]
+    end
   end
-  gw["edge-gateway (Rust)<br/>poll 50 ms, SQLite outbox"]
-  rmq[("RabbitMQ 4<br/>exchange cfx, queue oee-cfx")]
-  cfxa["cfx-adapter (Rust)<br/>CFX to contract"]
-  subgraph broker["NATS 2.15"]
-    mqtt["MQTT gateway :1883"]
-    ingest[("streams OEE_INGEST_0..3<br/>oee.v1.> by machine")]
-    dlq[("stream OEE_DLQ<br/>oee.dlq.>")]
-    live[("stream OEE_LIVE<br/>last per machine")]
+  subgraph central["central"]
+    subgraph hub["NATS hub, JetStream domain hub"]
+      ingest[("stream OEE_SG01<br/>sources PLANT")]
+      dlq[("stream OEE_DLQ<br/>oee.dlq.>")]
+      live[("stream OEE_LIVE_SG01<br/>last per machine")]
+    end
+    consumer["ingest-sg01 (Rust)<br/>validate, batch, write, ack"]
+    subgraph rep["reporting-sg01"]
+      refresher["rollup refresher"]
+      api["Hono API + SSE"]
+    end
+    db[("PostgreSQL + TimescaleDB<br/>database oee_sg01<br/>(oee_mx01 beside it)")]
+    ch[("ClickHouse (optional)<br/>raw events of all plants")]
+    dash["dashboard :8080<br/>/sg01/, /mx01/, / all plants"]
   end
-  consumer["ingest-worker (Rust)<br/>validate, batch, write, ack"]
-  subgraph rep["reporting-service (platform team)"]
-    refresher["rollup refresher"]
-    api["Hono API + SSE"]
-  end
-  db[("TimescaleDB<br/>raw hypertables<br/>hourly rollups<br/>definitions")]
-  ch[("ClickHouse (optional)<br/>raw events")]
-  dash["dashboard :8080<br/>(floor apps team)"]
 
   sim -- "Modbus TCP registers" --> gw
-  smt -- "AMQP 1.0<br/>StationStateChanged, WorkCompleted, RecipeActivated" --> rmq --> cfxa
-  cfxa -- "JetStream publish, confirmed;<br/>then accepted in RabbitMQ" --> ingest
-  gw -- "JetStream publish, confirmed<br/>oee.v1.site.area.line.machine.state|count" --> ingest --> consumer
-  mqtt --> ingest
+  smt -- "AMQP 1.0" --> rmq --> cfxa
+  gw -- "JetStream publish, confirmed by the plant" --> pst
+  cfxa -- "confirmed, then accepted in RabbitMQ" --> pst
   hmi -- ".../machine/reason" --> mqtt
-  emsn -- "oee/v1/site/energy/ems/feeder/power" --> mqtt
+  emsn -- "oee/v1/sg01/energy/ems/feeder/power" --> mqtt
+  mqtt --> pst
+  pst -- "leaf connection (the WAN)<br/>sourced, resumes after an outage" --> ingest --> consumer
   consumer -- "invalid" --> dlq
   consumer -- "insert ... on conflict do nothing" --> db
   consumer -- "committed rows" --> api
@@ -149,24 +162,129 @@ flowchart LR
   api -- "SQL functions" --> db
   api -- "long-range reports" --> ch
   api -- "server-sent events" --> dash
-  sim -.-> panel
 ```
 
 1. A machine changes colour. Its PLC records the colour, the time and a change counter; the
    edge gateway sees the counter move on its next poll (every 50 ms), writes the message to its
-   disk outbox and publishes `oee/v1/sg01/moulding/im-l1/IM-001/state` with QoS 1. NATS turns the topic into the subject `oee.v1.sg01.moulding.im-l1.IM-001.state`
-   and the `OEE_INGEST` stream stores it.
-2. The ingest worker's durable consumer validates it against the contract's JSON Schema,
-   resolves codes to IDs, writes the batch in one transaction and only then acks. A crash
-   before the ack means redelivery; the primary key `(machine_id, ts, seq)` makes that a
-   no-op. Anything invalid goes to `oee.dlq.<reason>` with the error in headers.
-3. The worker tells the reporting service what it committed (`oee.internal.committed`), and the
-   service publishes the lamp states to `oee.live.v1.<machine>`. The `OEE_LIVE` stream
-   keeps the last one per machine, so a restarted service starts with a full picture.
-4. The API keeps that picture in memory and pushes each change to every dashboard over SSE.
-   The dashboard writes it into the TanStack Query cache; only the changed tile re-renders.
-5. Shortly after each write, the hourly rollups are brought up to date and the dashboard is
+   disk outbox and publishes `oee.v1.sg01.moulding.im-l1.IM-001.state` to the plant's NATS,
+   where the stream `PLANT` stores and confirms it. The confirmation never crosses the WAN.
+2. The central NATS sources `PLANT` into `OEE_SG01` over the leaf connection. If the link
+   is down, the plant keeps storing and the hub picks up where it stopped.
+3. The plant's ingest worker validates each message against the contract's JSON Schema,
+   resolves codes to IDs, writes the batch to the plant's database in one transaction and only
+   then acks. A crash before the ack means redelivery; the primary key `(machine_id, ts, seq)`
+   makes that a no-op. Anything invalid goes to `oee.dlq.sg01.<reason>` with the error in headers.
+4. The worker tells the plant's reporting service what it committed
+   (`oee.internal.sg01.committed`), and the service publishes the lamp states to
+   `oee.live.v1.sg01.<machine>`. The `OEE_LIVE_SG01` stream keeps the last one per machine, so
+   a restarted service starts with a full picture.
+5. The API keeps that picture in memory and pushes each change to every dashboard on that
+   plant's page over SSE. The dashboard writes it into the TanStack Query cache; only the
+   changed tile re-renders.
+6. Shortly after each write, the hourly rollups are brought up to date and the dashboard is
    told; report queries on screen refetch.
+
+
+## Many plants, one central system
+
+Each plant runs on its own, and the central system has one of everything per plant.
+
+| Where | Per plant | Shared |
+|---|---|---|
+| At the plant (its own network) | machines, edge gateway, NATS leaf node with its own JetStream domain (stream `PLANT`); `sg01` also RabbitMQ and the CFX adapter | |
+| Central | stream `OEE_<SITE>` on the hub (sources `PLANT`), database `oee_<site>`, ingest worker, reporting service | PostgreSQL server, NATS hub, ClickHouse, dashboard |
+
+- **One database per plant.** The schema, the report SQL and the rollups stay exactly as they
+  were for one plant; a plant's load cannot slow another; more plants means more databases,
+  then more servers. The plant's timezone and shift calendar live in its own database:
+  `sg01` starts its production day at 06:00 Singapore time, `mx01` at 07:00 Monterrey time,
+  and every report and the dashboard follow the plant's own calendar. What spans plants goes
+  to ClickHouse: raw events of all plants in shared tables with a `site` column, and each
+  plant's master data, definitions and calendar read live from its own database (a ClickHouse
+  database `oee_<site>` that the plant's reporting service sets up).
+- **A leaf node per plant.** Gateway, CFX adapter and MQTT devices publish to the plant's NATS
+  and get their confirmation from it, so the WAN is never in the publish path. The hub sources
+  each plant's stream; a broken link only delays it.
+- **Dashboard.** `/` shows all plants (OEE of the production day and the shift so far, in
+  each plant's calendar, and machines running now, one `/api/<site>/summary` per plant);
+  `/<site>/` is the plant's floor, counts and reports, with times in the plant's timezone.
+- Adding a plant: its asset register (`contract/tools/gen-assets.ts`), its services in
+  `docker-compose.yml` and an entry in the dashboard's `PLANTS`.
+
+**Lamp change to floor plan** (`tools/e2e-latency.mjs`, 3 runs of 100 per row): the leaf and
+the sourcing add nothing measurable.
+
+| | p50 | p95 | before, one plant |
+|---|---:|---:|---:|
+| `sg01`, machines polled by the gateway | 76–80 ms | 99–113 ms | 77–87 / 110–148 ms |
+| `sg01`, CFX machines | 38–61 ms | 51–101 ms | 42–47 / 63–126 ms |
+| `mx01`, machines polled by the gateway | 75–77 ms | 92–97 ms | |
+
+**WAN cut** (`tools/wan-cut.sh`): the plant's leaf node is disconnected from the central
+network while the plant keeps running.
+
+| Run | Cut | Messages the hub missed | Hub caught up after the link was back | Plant and hub streams after |
+|---|---:|---:|---:|---|
+| `sg01`, default pings | 120 s | 651 | 44.4 s | equal |
+| `sg01`, 10 s pings | 120 s | 702 | 2.1 s | equal |
+| `sg01`, 10 s pings | 120 s | 592 | 42.3 s | equal |
+| `mx01`, 10 s pings | 60 s | 88 | 47.9 s | equal |
+
+Nothing was lost or doubled, and nothing at the plant had to buffer: the gateway's outbox
+held at most one message and the CFX queue stayed empty, because the plant's own JetStream
+kept confirming. The delay after the link comes back is the hub's retry schedule for a source
+that failed (it backs off while the link is down), not the transfer: the missed messages
+arrive in well under a second once it retries. A dropped link that does not close (half-open
+TCP) was only noticed when the leaf reconnected, so both sides now ping every 10 s
+(`ping_interval`, 3 missed = dead).
+
+**Outage replay at one plant** (`tools/outbox-replay.sh`, 200,000 messages, 3 runs): the
+gateway's outbox empties into the plant's stream at 21,500–22,300 messages/s (leaf 1.1 cores);
+end to end, through the hub into the database, 11,900–12,300/s (hub 1.7 cores). The four
+partitions inside one stream reached 23,000–25,800/s; per plant there is now one stream at
+the plant and one centrally, so plants replay in parallel but a single plant replays at about
+what one stream allowed before.
+
+**Scale test** (`tools/scale-test.sh`): one synthetic plant (`contract/tools/gen-load-plant.ts`,
+profile `scale`) of N machines through its own leaf, the hub, its ingest and its database, at
+about 0.072 messages/s per machine (a part count every 15 s, a lamp change every 3 minutes on
+average, power every minute per feeder; the lab's plants measure about 0.065). Steady state
+over 4 minutes, CPU in cores; the database column is this plant's share over the other plants'
+baseline.
+
+| Machines | Messages/s | PostgreSQL | Ingest | NATS hub | Leaf | Rollup refresh p50 / p95 | Ingest behind at end |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 5,000 | 361 | 0.29 | 0.09 | 0.13 | 0.05 | 154 / 400 ms | 0 |
+| 10,000 | 723 | 1.00 | 0.21 | 0.21 | 0.08 | 447 / 627 ms | 0 |
+| 20,000 | 1,446 | 1.74 | 0.48 | 0.34 | 0.12 | 715 / 1,089 ms | 0 |
+
+With 20,000 machines the plant-wide hourly report took 34–55 ms and the summary 42 ms. The
+test found two bugs that one plant of 200 machines never showed:
+
+- **Reports by machine** joined on `c.m is not distinct from t.m`, which PostgreSQL cannot
+  hash: it matched on the time bucket only and compared machines pair by pair. An hour's
+  report for 20,000 machines took 18.4 s and threw away 325 million rows. The same join on
+  `coalesce(m, -1)` takes 0.83–0.87 s and gives the same rows (`sg01`'s 30-day report by
+  machine compared row by row) (migration 013).
+- **Machine ids ran out.** The asset loader ran `insert ... on conflict do nothing` on every
+  start, and a conflicting insert still takes a number from the id sequence. Ids are
+  `smallint`: `sg01` had used 32,600 of 32,767 for 200 machines and would not have started
+  after a few more restarts. The loaders now insert only missing rows, a migration (012) reset
+  the sequences, and a test checks that reloading takes no ids.
+
+How many machines, then. Per plant database, the hard limit is 32,767 machines (`smallint`
+ids). At 20,000 machines this laptop's PostgreSQL spent 1.74 cores and a rollup refresh took
+0.7 s, so one plant of that size is comfortable; the next limit for a single large plant is
+the replay after a long outage: 10 hours of 20,000 machines is about 52 million messages,
+about 72 minutes at 12,000/s. Across plants, the database cost was about 0.06–0.1 cores per
+1,000 machines; if it stays that linear (not measured beyond 20,000 machines and 3 plants), a
+PostgreSQL server with 16 cores for this would carry roughly 150,000 machines, before reports
+and BI queries take their share.
+
+ClickHouse with the plants' data (`tools/clickhouse-backfill.sh`, then the report from both
+sources through each plant's API): `sg01` over 25 days by day and by machine, and `mx01` over
+its first hours, gave the same rows, the same good count (8,206,639 for `sg01`) and OEE equal
+to within 1e-16.
 
 ## Data model
 
@@ -464,12 +582,16 @@ things learned on the way:
 
 **Outbox replay** (`tools/outbox-replay.sh 200000`): the gateway restarts with 200,000
 messages waiting in its SQLite outbox (a long outage), publishes them to JetStream with up to
-4,096 unconfirmed, and the ingest writes them while the plant keeps running.
+4,096 unconfirmed, and the ingest writes them while the plant keeps running. These runs were
+with one plant on one NATS server; with many plants each plant has its own stream at the plant
+and one centrally instead of the partitions (see [Many plants](#many-plants-one-central-system):
+11,900–12,300/s end to end per plant).
 
 | Stream | Outbox empty after | Messages/s, end to end | Gateway | NATS server |
 |---|---:|---:|---:|---:|
 | One stream, 5 runs | 11.6–14.5 s | 13,700–17,200 | 0.7–0.9 cores | 1.3–1.6 cores |
-| Four partitions (default), 3 runs | 7.7–8.6 s | **23,000–25,800** | 0.9–1.1 cores | 2.4–2.7 cores |
+| Four partitions, 3 runs | 7.7–8.6 s | **23,000–25,800** | 0.9–1.1 cores | 2.4–2.7 cores |
+| Many plants: plant stream, then the hub's (now), 3 runs | 9.0–9.3 s | 11,900–12,300 | 0.85–0.89 cores | leaf 1.1, hub 1.7 cores |
 
 The ingest was caught up 0.02–0.2 s after the outbox was empty in every run. How the split
 came about:
@@ -754,9 +876,10 @@ CPU from two of them; MQTT intake three runs):
 
 - **Hono 5.0.0** (released 2026-12-08), **Bun 1.4**, **TimescaleDB 2.32 on PostgreSQL 17**, **NATS 2.15**,
   **SolidJS 1.9** (Solid Query 5 does not support Solid 2 yet), **Kobalte** for accessible select and popover.
-- One PostgreSQL instance with the TimescaleDB extension: raw hypertables, rollups and the plain
-  reporting tables live side by side.
-- Plant time is Singapore (UTC+8), production day starts 06:00, three 8-hour shifts.
+- One PostgreSQL server with the TimescaleDB extension and a database per plant: raw
+  hypertables, rollups and the plain reporting tables of a plant live side by side.
+- Plant time is the plant's own: Singapore (UTC+8) with the production day from 06:00 for
+  `sg01`, Monterrey (UTC−6) from 07:00 for `mx01`; three 8-hour shifts.
 - Five lamp colours plus "off". Initial meaning: white = idle (a loss); the definitions screen
   is where "white means no order, outside planned time" gets added.
 - The simulator runs 20× faster than a real plant (`LIVELY=20`) so the board moves during a demo;
@@ -786,7 +909,7 @@ CPU from two of them; MQTT intake three runs):
 - **Edge.** Real PLC or IO-Link signals into an edge gateway on a UPS (like the EMS) that buffers to disk while the
   network is down and publishes to JetStream with TLS and its own NATS credentials. MQTT stays
   open for devices that only speak MQTT (HMIs, meters, third-party sensors).
-  NATS leaf nodes per site, so a plant keeps working when the link to the centre fails.
+  NATS leaf nodes per site (done here), with their own credentials and TLS on the link.
 - **Auth.** Broker accounts with per-gateway publish permissions (`oee.v1.sg01.moulding.>`),
   OIDC for the dashboard and API, roles for who may change definitions.
 - **Validation and governance.** The contract versioned in its own repository with a CI check
@@ -803,8 +926,8 @@ CPU from two of them; MQTT intake three runs):
   long-running, predictable memory, disk buffering) and the ingest (it moved the limit from
   Bun's one thread back to the database). The API, live board and rollups stay TypeScript.
   Next for the gateway: OPC UA as well as Modbus, TLS and a client certificate, and an outbox
-  size limit with an alarm. Next for the ingest, past one database: partitioned consumers
-  (NATS subject mapping by machine) across several workers and databases.
+  size limit with an alarm. Next for the ingest: partitions inside a plant again (four streams
+  at the plant, four centrally), so one large plant replays an outage faster.
 - **Data.** Equipment-class-specific ISO 14224 failure modes and the remaining mechanism codes
   (from the standard itself, not public summaries), planned
   production schedules from the ERP instead of inferring "no order" from a white lamp, and

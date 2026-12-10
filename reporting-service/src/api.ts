@@ -324,10 +324,11 @@ export function api({ sql, hub, lag, onDefinitionsChanged, onLayoutChanged }: De
   });
 
   app.get("/ingest/stats", async (c) => {
-    const { edgeToCommitMs, ...rest } = stats;
+    const { edgeToCommitMs, rollupMs, ...rest } = stats;
     return c.json({
       ...rest,
       edgeToCommitMs: { p50: edgeToCommitMs.pct(50), p95: edgeToCommitMs.pct(95), p99: edgeToCommitMs.pct(99), n: edgeToCommitMs.n },
+      rollupMs: { p50: rollupMs.pct(50), p95: rollupMs.pct(95), max: rollupMs.pct(100), n: rollupMs.n },
       consumer: await lag().catch(() => null),
       sseClients: hub.clients,
     });

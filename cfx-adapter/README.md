@@ -23,7 +23,7 @@ SMT machine ──CFX, AMQP 1.0──▶ RabbitMQ: exchange cfx ──▶ queue 
 
 Machines are found by their CFX handle (`cfx` in the asset register, e.g. `sg01.smt-l1.SMT-001`).
 An unknown handle, a body that is not a CFX envelope, or completed work before any recipe goes
-to the dead-letter stream (`oee.dlq.cfx_*`). Bodies are read as the CFX SDK writes them: UTF-8
+to the dead-letter stream (`oee.dlq.<site>.cfx_*`). Bodies are read as the CFX SDK writes them: UTF-8
 JSON in an AMQP Data section, gzip when `content-encoding` says so, one envelope or an array.
 
 Here the recipe name is the product code. In a plant, recipe names would map to products
@@ -61,7 +61,7 @@ about 36,000 messages: under 3 s to replay.
 ## Run
 
 ```sh
-docker compose up -d                       # with the stack: rabbitmq, cfx-adapter
+docker compose up -d                       # with the stack: rabbitmq-sg01, cfx-adapter-sg01
 cargo test                                 # mapping: states, units, redelivery, gzip/arrays
 tools/cfx-replay.sh 200000                 # replay benchmark
 open http://localhost:15672                # RabbitMQ (oee / oee)
@@ -71,6 +71,6 @@ open http://localhost:15672                # RabbitMQ (oee / oee)
 |---|---|---|
 | `AMQP_URL` | `amqp://oee:oee@localhost:5672` | RabbitMQ (AMQP 1.0) |
 | `QUEUE` | `oee-cfx` | |
-| `NATS_URL` | `nats://localhost:4222` | |
+| `NATS_URL` | `nats://localhost:4222` | the plant's NATS (leaf node): stream `PLANT` and the recipe bucket live there |
 | `CREDIT` | `5000` | deliveries in flight from RabbitMQ |
 | `ASSETS` | `../contract/assets/plant-sg01.json` | asset register (CFX handles) |

@@ -6,6 +6,8 @@ name: oee-lab
 # centrally: PostgreSQL, the NATS hub, ClickHouse and the dashboard.
 #   sg01  Singapore, 200 machines (24 SMT machines on IPC-CFX)
 #   mx01  Monterrey, 60 machines
+# Each plant has its own network (its LAN); only its NATS leaf node is also on the central one
+# (its WAN link). docker network disconnect oee-lab_default oee-lab-nats-<site>-1 cuts the WAN.
 # Adding a plant: its asset register (contract/tools/gen-assets.ts), a copy of the four *-mx01
 # services and the two at the plant, and an entry in the dashboard's PLANTS.
 
@@ -175,6 +177,7 @@ services:
   # Team "edge/automation": the plant's NATS, a leaf node of the hub with its own JetStream
   # domain. Gateway, CFX adapter and MQTT devices publish here; the hub sources stream PLANT.
   nats-sg01:
+    networks: [default, plant-sg01]
     <<: *leaf
     environment: { SITE: sg01, SERVER_NAME: oee-sg01 }
     volumes:
@@ -188,6 +191,7 @@ services:
   # The edge gateway: polls the PLCs over Modbus TCP and publishes the contract's messages to
   # the plant's JetStream through a disk outbox (store and forward).
   gateway-sg01:
+    networks: [plant-sg01]
     <<: *gateway
     environment:
       MODBUS_ADDR: machines-sg01:5020
@@ -203,6 +207,7 @@ services:
 
   # The CFX landing broker for the SMT machines (IPC-CFX is AMQP 1.0, native in RabbitMQ 4).
   rabbitmq-sg01:
+    networks: [plant-sg01]
     restart: unless-stopped
     image: rabbitmq:4.2-management-alpine
     hostname: rabbitmq-sg01
@@ -224,6 +229,7 @@ services:
   # IPC-CFX from the SMT machines (RabbitMQ queue oee-cfx) to the contract on the plant's
   # JetStream. A delivery is accepted only after JetStream confirms.
   cfx-adapter-sg01:
+    networks: [plant-sg01]
     restart: unless-stopped
     build: { context: ., dockerfile: cfx-adapter/Dockerfile }
     environment:
@@ -239,6 +245,7 @@ services:
   # The machines (PLCs on Modbus TCP; the SMT machines are IPC-CFX endpoints on AMQP 1.0), the
   # line HMIs (stop reasons over MQTT) and the EMS meters (power over MQTT).
   machines-sg01:
+    networks: [plant-sg01]
     <<: *machines
     environment:
       SITE: sg01
@@ -257,6 +264,7 @@ services:
 
   # ================================================================ plant mx01 (Monterrey)
   nats-mx01:
+    networks: [default, plant-mx01]
     <<: *leaf
     environment: { SITE: mx01, SERVER_NAME: oee-mx01 }
     volumes:
@@ -265,6 +273,7 @@ services:
     ports: ["127.0.0.1:8224:8222"]
 
   gateway-mx01:
+    networks: [plant-mx01]
     <<: *gateway
     environment:
       MODBUS_ADDR: machines-mx01:5020
@@ -279,6 +288,7 @@ services:
       nats-mx01: { condition: service_healthy }
 
   machines-mx01:
+    networks: [plant-mx01]
     <<: *machines
     environment:
       SITE: mx01
@@ -292,12 +302,51 @@ services:
     depends_on:
       nats-mx01: { condition: service_healthy }
 
+  # ================================================================ scale test (profile "scale")
+  # A synthetic plant of N machines (contract/tools/gen-load-plant.ts), loaded at realistic rates
+  # by reporting-service/bench/plant-load.ts: tools/scale-test.sh.
+  nats-ld01:
+    <<: *leaf
+    profiles: ["scale"]
+    environment: { SITE: ld01, SERVER_NAME: oee-ld01 }
+    volumes:
+      - ./nats/leaf.conf:/etc/nats/leaf.conf:ro
+      - natsdata-ld01:/data
+    ports: ["127.0.0.1:4225:4222", "127.0.0.1:8225:8222"]
+
+  reporting-ld01:
+    <<: *reporting
+    profiles: ["scale"]
+    environment:
+      <<: *reporting-env
+      SITE: ld01
+      DATABASE_URL: postgres://oee:${POSTGRES_PASSWORD:-oee}@db:5432/oee_ld01
+    volumes: ["./contract/assets/plant-ld01.json:/app/contract/assets/plant-ld01.json:ro"]
+    ports: ["127.0.0.1:8789:8787"]
+
+  ingest-ld01:
+    <<: *ingest
+    profiles: ["scale"]
+    environment:
+      <<: *ingest-env
+      SITE: ld01
+      DATABASE_URL: postgres://oee:${POSTGRES_PASSWORD:-oee}@db:5432/oee_ld01
+    depends_on:
+      db: { condition: service_healthy }
+      reporting-ld01: { condition: service_healthy }
+
 volumes:
   rabbitdata:
   dbdata:
   natsdata:
   natsdata-sg01:
   natsdata-mx01:
+  natsdata-ld01:
   gwdata:
   gwdata-mx01:
   chdata:
+
+networks:
+  default:
+  plant-sg01:
+  plant-mx01:

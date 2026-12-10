@@ -8,18 +8,18 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 N=${1:-200000}
 
-docker compose stop cfx-adapter >/dev/null
+docker compose stop cfx-adapter-sg01 >/dev/null
 (cd machine-app && bun tools/cfx-fill.ts "$N")
 
 cpu() { awk '/usage_usec/ {print $2}' "/sys/fs/cgroup/system.slice/docker-$1.scope/cpu.stat"; }
 id() { docker inspect -f '{{.Id}}' "$(docker compose ps -a -q "$1")"; }
-ad=$(id cfx-adapter); rb=$(id rabbitmq); nt=$(id nats)
-queued() { docker compose exec -T rabbitmq rabbitmqctl list_queues -q name messages 2>/dev/null | awk -v q="${CFX_QUEUE:-oee-cfx}" '$1 == q {print $2}'; }
-pending() { curl -s 'localhost:8222/jsz?consumers=true' | jq '[.account_details[0].stream_detail[] | select(.name | startswith("OEE_INGEST"))
+ad=$(id cfx-adapter-sg01); rb=$(id rabbitmq-sg01); nt=$(id nats)
+queued() { docker compose exec -T rabbitmq-sg01 rabbitmqctl list_queues -q name messages 2>/dev/null | awk -v q="${CFX_QUEUE:-oee-cfx}" '$1 == q {print $2}'; }
+pending() { curl -s 'localhost:8222/jsz?consumers=true' | jq '[.account_details[0].stream_detail[] | select(.name == "OEE_SG01")
   | .consumer_detail[] | select(.name == "ingest-worker") | .num_pending + .num_ack_pending] | add // 0'; }
 echo "queued in RabbitMQ: $(queued)"
 
-docker compose start cfx-adapter >/dev/null
+docker compose start cfx-adapter-sg01 >/dev/null
 t0=$(date +%s%N)
 a0=$(cpu "$ad"); r0=$(cpu "$rb"); n0=$(cpu "$nt")
 # rabbitmqctl takes ~0.5 s per call: the times below are good to about that

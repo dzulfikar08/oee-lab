@@ -38,13 +38,14 @@ the reports or the dashboard.
 ## Run
 
 ```sh
-docker compose up machines            # with the rest of the stack
+docker compose up machines-sg01       # with the rest of the stack (machines-mx01 for mx01)
 bun install && bun src/main.ts        # or locally, broker on localhost:1883
 ```
 
 | Variable | Default | |
 |---|---|---|
-| `MQTT_URL` | `mqtt://localhost:1883` | Broker |
+| `SITE` | `sg01` | which plant's register (`contract/assets/plant-<site>.json`) to simulate; `ASSETS` overrides the path |
+| `MQTT_URL` | `mqtt://localhost:1883` | The plant's broker (its NATS leaf node) |
 | `CFX_URL` | `amqp://oee:oee@localhost:5672` | RabbitMQ, for the CFX machines |
 | `MODE` | `direct` (compose: `gateway`) | Who publishes machine data: the simulator, or the edge gateway via Modbus |
 | `MODBUS_PORT` | `5020` | PLC register image (gateway mode) |
@@ -57,8 +58,8 @@ bun install && bun src/main.ts        # or locally, broker on localhost:1883
 History, piped straight into the reporting team's importer:
 
 ```sh
-docker compose run --rm -T machines bun src/backfill.ts --months 6 \
-  | docker compose run --rm -T reporting bun src/import.ts
+docker compose run --rm -T machines-sg01 bun src/backfill.ts --months 6 \
+  | docker compose run --rm -T reporting-sg01 bun src/import.ts
 ```
 
 Test tools: `tools/handcheck.ts` (a hand-checked shift through the whole stack) and

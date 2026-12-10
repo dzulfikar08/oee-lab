@@ -39,6 +39,6 @@ for k in 1 4; do for b in nats rabbit; do
 done; done
 
 # MQTT intake, nothing consuming (the lab's ingest is paused for the NATS run)
-docker compose stop ingest >/dev/null
+docker compose stop ingest-sg01 >/dev/null
 (cd machine-app && MQTT_URL=mqtt://localhost:1883 bun tools/mqtt-intake.ts 100000 && MQTT_URL=mqtt://oee:oee@localhost:1884 bun tools/mqtt-intake.ts 100000)
-docker compose start ingest >/dev/null
+docker compose start ingest-sg01 >/dev/null

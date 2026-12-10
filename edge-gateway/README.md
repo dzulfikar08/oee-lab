@@ -7,7 +7,7 @@ deleted only when JetStream has confirmed it is stored, so a broker or network o
 nothing.
 
 ```
-PLC registers ──Modbus TCP, every 50 ms──▶ edge.rs ──▶ outbox (SQLite, WAL) ──JetStream publish──▶ OEE_INGEST
+PLC registers ──Modbus TCP, every 50 ms──▶ edge.rs ──▶ outbox (SQLite, WAL) ──JetStream publish──▶ PLANT (the plant's NATS)
                                                  machine state ─┘   ▲ deleted when JetStream confirms
 ```
 
@@ -81,7 +81,7 @@ behind. `autoincrement` fixed it; a test now covers it.
 ## Run
 
 ```sh
-docker compose up -d gateway                    # with the stack
+docker compose up -d gateway-sg01               # with the stack (gateway-mx01 for mx01)
 cargo test                                      # 10 tests: register parsing, change detection,
                                                 # windows, rework, counter reset/wrap, offline, outbox
 MODBUS_ADDR=127.0.0.1:5020 NATS_URL=nats://127.0.0.1:4222 cargo run --release
@@ -91,7 +91,7 @@ curl localhost:8082/                            # status: outbox, PLCs answering
 | Variable | Default | |
 |---|---|---|
 | `MODBUS_ADDR` | `127.0.0.1:5020` | PLC network (here: the simulator) |
-| `NATS_URL` | `nats://127.0.0.1:4222` | Broker |
+| `NATS_URL` | `nats://127.0.0.1:4222` | The plant's NATS (a leaf node); the gateway creates its stream `PLANT` (`oee.v1.<site>.>`, 7 days) |
 | `WINDOW` | `4096` | Publishes awaiting JetStream's confirmation |
 | `POLL_MS` | `100` (compose: 50) | Poll interval |
 | `CONNECTIONS` | `4` (compose: 8) | Parallel Modbus connections |

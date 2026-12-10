@@ -5,20 +5,31 @@ import { startIngest, consumerLag, followCommitted } from "./ingest";
 import { startRollup } from "./rollup";
 import { LiveHub } from "./live";
 import { api } from "./api";
+import { stats } from "./stats";
 import { ensureClickhouse } from "./clickhouse";
 
 await ensureDatabase();
 const sql = connect(undefined, 10 + Number(process.env.WRITERS ?? 4));
 await migrate(sql);
 const nc = await connectBus("reporting-service");
-await ensureClickhouse().catch((e) => console.error("ClickHouse setup failed (reports stay on PostgreSQL):", e.message));
+// ClickHouse may start later (it is a compose profile): retried in the background; until it is
+// set up, reports fall back to PostgreSQL.
+(async () => {
+  for (let i = 0; ; i++) {
+    try { await ensureClickhouse(); if (i) console.log("ClickHouse set up"); return; }
+    catch (e) { if (i === 0) console.error("ClickHouse not set up yet, retrying every 10 s:", (e as Error).message); await Bun.sleep(10_000); }
+  }
+})();
 const hub = new LiveHub();
 await hub.seedFromDb(sql);
 await hub.seedCounts(sql);
 setInterval(() => hub.seedCounts(sql).catch((e) => console.error("count seed failed:", e.message)), 30_000);
 await hub.follow(nc);
 
-const rollup = startRollup(sql, (rows, ms) => hub.broadcast("rollup", { rows, ms: Math.round(ms), at: new Date().toISOString() }));
+const rollup = startRollup(sql, (rows, ms) => {
+  stats.rollups++; stats.rollupMs.push(ms);
+  hub.broadcast("rollup", { rows, ms: Math.round(ms), at: new Date().toISOString() });
+});
 let lastCodes = new Map<number, string>();
 const countTimer = setInterval(() => hub.flushCounts(nc, lastCodes), 1000);
 const onCommitted: Parameters<typeof startIngest>[2] = (states, codes, oldestCount, powers, feeders, reasons, counts) => {

@@ -3,10 +3,11 @@
 //  2. Forced: sets a lamp on the machine panel's API, then waits until the dashboard's map
 //     for that machine shows the new colour in the DOM (MutationObserver). Publish time comes
 //     from the machine's own response. Same host, same clock.
-// Usage: [ONLY=SMT] node tools/e2e-latency.mjs [dashboardUrl] [machineUrl] [forcedChanges]
+// Usage: [ONLY=SMT] node tools/e2e-latency.mjs [plantDashboardUrl] [machineUrl] [forcedChanges]
+//   plant mx01: node tools/e2e-latency.mjs http://localhost:8080/mx01 http://localhost:8084
 import { chromium } from "playwright";
 
-const DASH = process.argv[2] ?? "http://localhost:8080";
+const DASH = process.argv[2] ?? "http://localhost:8080/sg01";   // a plant's page
 const MACH = process.argv[3] ?? "http://localhost:8081";
 const N = Number(process.argv[4] ?? 50);
 const COLORS = ["RED", "GREEN", "YELLOW", "BLUE", "WHITE"];

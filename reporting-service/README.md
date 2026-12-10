@@ -28,9 +28,12 @@ bench/          report queries (bench.ts), PostgreSQL vs ClickHouse (clickhouse.
 
 | Stream | Subjects | Kept | Purpose |
 |---|---|---|---|
-| `OEE_INGEST` | `oee.v1.>` | 7 days | Everything the machines publish over MQTT |
-| `OEE_DLQ` | `oee.dlq.>` | 30 days | Rejected messages, reason in headers |
-| `OEE_LIVE` | `oee.live.v1.>` | last message per subject | Committed lamp states per machine and EMS reports per feeder, for live views |
+| `OEE_<SITE>` | none: sources `PLANT` from the plant's NATS (JetStream domain `<site>`) | 7 days | Everything the plant publishes (gateway, CFX adapter, MQTT devices) |
+| `OEE_DLQ` | `oee.dlq.>` | 30 days | Rejected messages of all plants (`oee.dlq.<site>.<reason>`), reason in headers |
+| `OEE_LIVE_<SITE>` | `oee.live.v1.<site>.>` | last message per subject | Committed lamp states per machine and EMS reports per feeder, for live views |
+
+One service per plant (`SITE`), with its own database (`oee_<site>`, created on first start)
+and these streams on the central NATS.
 
 The ingest consumers are durable: `ingest-worker` (the Rust worker, cumulative acks) and
 `reporting-ingest` (this service with `INGEST=service`, explicit acks; parallel writer lanes by
@@ -72,6 +75,7 @@ bun bench/bench.ts         # times report queries against the data that is loade
 
 | Variable | Default |
 |---|---|
-| `DATABASE_URL` | `postgres://oee:oee@localhost:5433/oee` |
+| `SITE` | `sg01` |
+| `DATABASE_URL` | `postgres://oee:oee@localhost:5433/oee_<site>` |
 | `NATS_URL` | `nats://localhost:4222` |
 | `PORT` | `8787` |

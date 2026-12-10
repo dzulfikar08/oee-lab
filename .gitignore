@@ -5,3 +5,6 @@ dist/
 *.ndjson.gz
 bench/results/*.tmp
 target/
+
+# scale test plants (contract/tools/gen-load-plant.ts)
+contract/assets/plant-ld*.json

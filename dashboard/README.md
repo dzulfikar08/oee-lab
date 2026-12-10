@@ -1,9 +1,14 @@
 # Dashboard (floor apps team)
 
-SolidJS and TanStack Query (Solid Query). Talks only to the reporting API under `/api`.
+SolidJS and TanStack Query (Solid Query). Talks only to the plants' reporting APIs, under
+`/api/<site>/`. Each plant is its own page, `/<site>/` (times in the plant's timezone, shifts
+from its calendar, read from its `/meta` before the app loads); `/` shows all plants side by
+side. The container's `server.ts` forwards `/api/<site>/...` to that plant's reporting service,
+listed in `PLANTS` (`sg01=http://reporting-sg01:8787,mx01=...`).
 
 | View | What it answers |
 |---|---|
+| All plants (`/`) | Each plant's OEE of the production day and the shift so far, with A, P and Q, the target, and how many machines run right now, each in the plant's own calendar. |
 | Floor | Where the breakdowns are right now and how to walk there: a floor plan with live lamp colours and routes along the walkways, or the same machines as cards per line. Made for a 1920×1080 wall screen. |
 | Counts | The count board: per line and machine for this shift, target to date, good, difference, scrap, rework and quality ratio, updating live. |
 | OEE | OEE per hour, shift, day or week, with Availability, Performance and Quality, per plant or machine, under any definition version. |
@@ -41,6 +46,6 @@ styled components on Kobalte's accessible primitives (keyboard, focus, screen re
 ## Run
 
 ```sh
-docker compose up dashboard          # http://localhost:8080
-bun install && bun run dev           # dev server on :5173, proxies /api to :8787
+docker compose up dashboard          # http://localhost:8080 (all plants), /sg01/, /mx01/
+bun install && bun run dev           # dev server on :5173 (/sg01/), proxies /api/sg01 to :8787
 ```

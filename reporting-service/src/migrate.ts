@@ -62,26 +62,29 @@ export async function loadAssets(sql: Sql, file = process.env.ASSETS ?? join(CON
     await tx`insert into plant (id, code, timezone, day_start, shift_hours)
              values (1, ${a.site}, ${a.timezone}, ${a.day_start}::interval, ${24 / a.shifts})
              on conflict (id) do nothing`;
+    // Only rows that are missing: an insert that hits a conflict still takes a number from the
+    // id sequence (smallint, at most 32,767), so "on conflict do nothing" on every start used them up.
     await tx`insert into product (code, name) select * from jsonb_to_recordset(${tx.json(a.products)}::jsonb) as x(code text, name text)
-             on conflict (code) do nothing`;
+             where not exists (select 1 from product p where p.code = x.code)`;
     const lines = [...new Map(a.machines.map((m) => [`${m.area}/${m.line}`, { area: m.area, line: m.line }])).values()];
     await tx`insert into area (plant_id, code) select distinct 1, area from jsonb_to_recordset(${tx.json(lines)}::jsonb) as x(area text)
-             on conflict do nothing`;
+             where not exists (select 1 from area a where a.plant_id = 1 and a.code = x.area)`;
     await tx`insert into line (area_id, code)
              select a.id, x.line from jsonb_to_recordset(${tx.json(lines)}::jsonb) as x(area text, line text)
-             join area a on a.code = x.area on conflict do nothing`;
+             join area a on a.code = x.area
+             where not exists (select 1 from line l where l.area_id = a.id and l.code = x.line)`;
     const ms = a.machines.map((m) => ({ code: m.code, name: m.name, area: m.area, line: m.line }));
     await tx`insert into machine (line_id, code, name)
              select l.id, x.code, x.name from jsonb_to_recordset(${tx.json(ms)}::jsonb) as x(code text, name text, area text, line text)
              join area a on a.code = x.area join line l on l.area_id = a.id and l.code = x.line
-             order by x.code
-             on conflict (code) do nothing`;
+             where not exists (select 1 from machine m where m.code = x.code)
+             order by x.code`;
     // Power distribution: parents first, so each feeder can point at its parent.
     const feeders = a.feeders ?? [];
     for (const f of [...feeders].sort((x, y) => (x.parent ? 1 : 0) - (y.parent ? 1 : 0)))
       await tx`insert into feeder (code, name, parent_id)
-               values (${f.code}, ${f.name}, (select id from feeder where code = ${f.parent}))
-               on conflict (code) do nothing`;
+               select ${f.code}, ${f.name}, (select id from feeder where code = ${f.parent})
+               where not exists (select 1 from feeder where code = ${f.code})`;
     const fm = a.machines.filter((m) => m.feeder).map((m) => ({ code: m.code, feeder: m.feeder }));
     await tx`update machine m set feeder_id = f.id
              from jsonb_to_recordset(${tx.json(fm)}::jsonb) as x(code text, feeder text)
@@ -111,7 +114,7 @@ export async function loadReasons(sql: Sql, file = join(CONTRACT_DIR, "reasons/c
     await tx`insert into reason_code (code, name, iso22400_element, is_failure, default_mode, default_mechanism)
              select code, name, element, failure, mode, mechanism
              from jsonb_to_recordset(${tx.json(c.reasons)}::jsonb) as x(code text, name text, element text, failure boolean, mode text, mechanism text)
-             on conflict (code) do nothing`;
+             where not exists (select 1 from reason_code r where r.code = x.code)`;   // no sequence numbers used up (loadAssets)
   });
 }
 
