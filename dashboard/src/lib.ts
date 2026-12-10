@@ -1,7 +1,7 @@
 import { createQuery } from "@tanstack/solid-query";
-import { createMemo } from "solid-js";
+import { createMemo, createSignal } from "solid-js";
 import { api, type LiveState, type TimeClass } from "./api";
-import type { LiveMap } from "./live";
+import type { LiveMap, PowerMap } from "./live";
 
 export const TZ = "Asia/Singapore";
 
@@ -20,6 +20,56 @@ export const useLive = () =>
     staleTime: Infinity,
   }));
 
+export const usePower = () =>
+  createQuery(() => ({
+    queryKey: ["power"],
+    queryFn: async () => {
+      const { power } = await api.live();
+      const m: PowerMap = {};
+      for (const p of power) m[p.feeder_id] = p;
+      return m;
+    },
+    staleTime: Infinity,
+  }));
+
+// A shared one-second clock for "time since" and EMS staleness.
+const [clock, setClock] = createSignal(Date.now());
+setInterval(() => setClock(Date.now()), 1000);
+export { clock };
+
+export type MachinePower =
+  | { kind: "on" }                                                   // EMS: energized
+  | { kind: "off"; supplyId: number; feeder: string; since: string }  // EMS: no power, cause from the highest dead feeder
+  | { kind: "unknown"; lastSeen: string | null };                    // no fresh EMS data: the lamp decides
+
+// What the EMS says about each machine's supply right now. Same rule as the reports: a dead
+// feeder upstream wins; a report is trusted for ems_stale_after, then it is "unknown".
+export function useMachinePower() {
+  const meta = useMeta();
+  const power = usePower();
+  return createMemo(() => {
+    const m = meta.data;
+    const p = power.data ?? {};
+    const now = clock();
+    const out = new Map<number, MachinePower>();
+    if (!m) return out;
+    const stale = (m.plant.ems_stale_after_s ?? 900) * 1000;
+    const byId = new Map(m.feeders.map((f) => [f.id, f]));
+    const chain = (id: number) => { const c = []; for (let f = byId.get(id); f; f = f.parent_id ? byId.get(f.parent_id) : undefined) c.push(f); return c; };
+    const judged = new Map<number, MachinePower>();
+    for (const f of m.feeders) {
+      const c = chain(f.id);
+      const reports = c.map((x) => ({ f: x, r: p[x.id] && now - Date.parse(p[x.id].ts) <= stale ? p[x.id] : undefined }));
+      const dead = [...reports].reverse().find((x) => x.r && x.r.supply_id !== 1);
+      if (dead) judged.set(f.id, { kind: "off", supplyId: dead.r!.supply_id, feeder: dead.f.code, since: dead.r!.ts });
+      else if (reports.every((x) => x.r)) judged.set(f.id, { kind: "on" });
+      else judged.set(f.id, { kind: "unknown", lastSeen: reports.map((x) => p[x.f.id]?.ts).filter(Boolean).sort()[0] ?? null });
+    }
+    for (const mc of m.machines) out.set(mc.id, mc.feeder_id ? judged.get(mc.feeder_id)! : { kind: "unknown", lastSeen: null });
+    return out;
+  });
+}
+
 // Lookups that turn IDs into labels, with the definitions that are valid now.
 export function useLabels() {
   const meta = useMeta();
@@ -31,9 +81,13 @@ export function useLabels() {
     const state = new Map(m?.states.map((s) => [s.id, s]) ?? []);
     const machine = new Map(m?.machines.map((x) => [x.id, x]) ?? []);
     const current = new Map(d?.current.map((c) => [c.color_id, c]) ?? []);
+    const supplyState = new Map(d?.currentSupply.map((c) => [c.supply_id, c]) ?? []);
+    const supply = new Map(m?.supplies.map((x) => [x.id, x]) ?? []);
+    const feeder = new Map(m?.feeders.map((x) => [x.id, x]) ?? []);
     return {
       ready: !!m && !!d,
-      color, state, machine, current,
+      color, state, machine, current, supply, feeder, supplyState,
+      stateOfSupply: (supplyId: number) => state.get(supplyState.get(supplyId)?.state_id ?? -1),
       stateOfColor: (colorId: number) => state.get(current.get(colorId)?.state_id ?? -1),
       classOfColor: (colorId: number): TimeClass | undefined => current.get(colorId)?.time_class,
     };

@@ -1,7 +1,10 @@
 // Ingest throughput: publish N contract messages over MQTT as fast as the broker accepts
 // them (QoS 1, one connection per line), then wait until the reporting consumer has
 // written and acked all of them. Progress is read from the NATS monitoring endpoint.
-// Timestamps are in January 2025, far before any report range, so live reports are unaffected.
+// The messages are part counts with zero parts, timestamped now: they take the full ingest path
+// (validation, insert, acknowledgement) but change no report. Backdated test data would not do:
+// a late lamp event changes history up to the machine's next event, which is real work but
+// measures late-data recomputation, not ingest.
 //   bun tools/burst.ts [messages=100000]
 import mqtt from "mqtt";
 import { loadRegister, topic } from "../src/model";
@@ -21,17 +24,15 @@ async function consumer() {
   return { pending: c?.num_pending ?? 0, ackPending: c?.num_ack_pending ?? 0, delivered: c?.delivered?.stream_seq ?? 0 };
 }
 
-const base = Date.parse("2025-01-06T00:00:00Z") + Math.floor(Math.random() * 1e6) * 1000;
+const base = Math.floor((Date.now() - 60_000) / 60_000) * 60_000;   // a whole minute, inside the current hour
+const runId = (Date.now() % 1e6) * 1e6;
 const t0 = performance.now();
 const pubs: Promise<unknown>[] = [];
 for (let i = 0; i < N; i++) {
   const a = machines[i % machines.length];
-  const k = Math.floor(i / machines.length);
-  const ts = new Date(base + k * 60_000).toISOString();
-  const payload = i % 4 === 0
-    ? { schema: "oee.lamp-state/1", machine: a.code, seq: i, ts, color: ["GREEN", "YELLOW", "RED", "BLUE"][k % 4], product: a.products[0].product }
-    : { schema: "oee.part-count/1", machine: a.code, seq: i, ts, window_s: 60, product: a.products[0].product, good: 3, reject: 0 };
-  pubs.push(byLine.get(a.line)!.publishAsync(topic(a, i % 4 === 0 ? "state" : "count"), JSON.stringify(payload), { qos: 1 }));
+  const ts = new Date(base).toISOString();
+  const payload = { schema: "oee.part-count/1", machine: a.code, seq: 1e12 + runId + i, ts, window_s: 60, product: a.products[0].product, good: 0, reject: 0 };
+  pubs.push(byLine.get(a.line)!.publishAsync(topic(a, "count"), JSON.stringify(payload), { qos: 1 }));
   if (pubs.length >= 2000) await Promise.all(pubs.splice(0));
 }
 await Promise.all(pubs);

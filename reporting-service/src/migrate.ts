@@ -6,9 +6,23 @@ import { CONTRACT_DIR } from "./contract";
 
 const MIGRATIONS = join(import.meta.dir, "../db/migrations");
 
+// On a fresh volume the database image runs its init scripts on a temporary server and then
+// restarts, so "healthy" can come and go once. Wait until a real connection works.
+async function waitForDb(sql: Sql) {
+  for (let i = 0; ; i++) {
+    try { await sql`select 1`; return; } catch (e) {
+      if (i >= 60) throw e;
+      if (i % 5 === 0) console.log(`waiting for the database (${(e as Error).message})`);
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  }
+}
+
 export async function migrate(sql: Sql) {
+  await waitForDb(sql);
   await sql`create table if not exists schema_migrations (name text primary key, applied_at timestamptz not null default now())`;
   const done = new Set((await sql<{ name: string }[]>`select name from schema_migrations`).map((r) => r.name));
+  const applied: string[] = [];
   for (const f of (await readdir(MIGRATIONS)).filter((f) => f.endsWith(".sql")).sort()) {
     if (done.has(f)) continue;
     const text = await Bun.file(join(MIGRATIONS, f)).text();
@@ -17,14 +31,21 @@ export async function migrate(sql: Sql) {
       await tx`insert into schema_migrations (name) values (${f})`;
     });
     console.log(`migrated ${f}`);
+    applied.push(f);
   }
   await loadAssets(sql);
+  // 006 recreated the hourly rollup with the supply dimension: rebuild it once from raw events.
+  if (applied.includes("006_power.sql") && done.size > 0) {
+    const [{ n }] = await sql`select rebuild_rollups() n`;
+    console.log(`rebuilt lamp_hourly: ${n} rows`);
+  }
 }
 
 type Assets = {
   site: string; timezone: string; day_start: string; shifts: number;
+  feeders?: { code: string; name: string; parent: string | null }[];
   products: { code: string; name: string }[];
-  machines: { code: string; name: string; site: string; area: string; line: string;
+  machines: { code: string; name: string; site: string; area: string; line: string; feeder?: string;
               products: { product: string; nominal_cycle_s: number }[] }[];
 };
 
@@ -49,6 +70,17 @@ export async function loadAssets(sql: Sql, file = join(CONTRACT_DIR, "assets/pla
              join area a on a.code = x.area join line l on l.area_id = a.id and l.code = x.line
              order by x.code
              on conflict (code) do nothing`;
+    // Power distribution: parents first, so each feeder can point at its parent.
+    const feeders = a.feeders ?? [];
+    for (const f of [...feeders].sort((x, y) => (x.parent ? 1 : 0) - (y.parent ? 1 : 0)))
+      await tx`insert into feeder (code, name, parent_id)
+               values (${f.code}, ${f.name}, (select id from feeder where code = ${f.parent}))
+               on conflict (code) do nothing`;
+    const fm = a.machines.filter((m) => m.feeder).map((m) => ({ code: m.code, feeder: m.feeder }));
+    await tx`update machine m set feeder_id = f.id
+             from jsonb_to_recordset(${tx.json(fm)}::jsonb) as x(code text, feeder text)
+             join feeder f on f.code = x.feeder
+             where m.code = x.code and m.feeder_id is null`;
     // The asset register's nominal cycle is the engineering spec; we use it as the ideal cycle.
     const mp = a.machines.flatMap((m) => m.products.map((p) => ({ machine: m.code, product: p.product, cycle: p.nominal_cycle_s })));
     await tx`insert into machine_product (machine_id, product_id, ideal_cycle_s)

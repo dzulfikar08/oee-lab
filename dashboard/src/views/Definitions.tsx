@@ -21,7 +21,8 @@ export default function Definitions() {
   const labels = useLabels();
   const qc = useQueryClient();
 
-  const [kind, setKind] = createSignal<"color" | "rule">("color");
+  const [kind, setKind] = createSignal<"color" | "rule" | "supply">("color");
+  const [supplyId, setSupplyId] = createSignal(3);
   const [colorId, setColorId] = createSignal(5);
   const [stateId, setStateId] = createSignal(6);
   const [timeClass, setTimeClass] = createSignal<TimeClass>("planned_stop");
@@ -34,9 +35,9 @@ export default function Definitions() {
   const add = createMutation(() => ({
     mutationFn: () => {
       const valid_from = when() === "now" ? thisHour() : earlier();
-      return kind() === "color"
-        ? api.addColorMap({ color_id: colorId(), state_id: stateId(), valid_from, reason: reason() })
-        : api.addStateRule({ state_id: stateId(), time_class: timeClass(), valid_from, reason: reason() });
+      if (kind() === "color") return api.addColorMap({ color_id: colorId(), state_id: stateId(), valid_from, reason: reason() });
+      if (kind() === "supply") return api.addSupplyMap({ supply_id: supplyId(), state_id: stateId(), valid_from, reason: reason() });
+      return api.addStateRule({ state_id: stateId(), time_class: timeClass(), valid_from, reason: reason() });
     },
     onSuccess: (row: any) => {
       setDone(`Version ${row.version} added, valid from ${dateTime(row.valid_from)}. Reports asked for an earlier version still return the earlier numbers.`);
@@ -52,6 +53,7 @@ export default function Definitions() {
     return [
       ...d.colorMap.map((r) => ({ ...r, what: "colour" as const })),
       ...d.stateRules.map((r) => ({ ...r, what: "rule" as const })),
+      ...(d.supplyMap ?? []).map((r) => ({ ...r, what: "supply" as const })),
     ].sort((a, b) => b.version - a.version);
   });
   const latest = () => defs.data?.version ?? 0;
@@ -110,17 +112,44 @@ export default function Definitions() {
           </table>
         </div>
 
+        <div class="defs-current defs-power">
+          <h2>When the EMS reports no power</h2>
+          <p class="hint">The energy monitoring system decides these, whatever the lamp last showed. Without EMS data the lamp decides and the time is marked as unverified.</p>
+          <table class="data">
+            <thead><tr><th>EMS reports</th><th>Means</th><th>In OEE</th></tr></thead>
+            <tbody>
+              <For each={(meta.data!.supplies ?? []).filter((x) => x.energized === false)}>
+                {(x) => {
+                  const cls = () => labels().supplyState.get(x.id)?.time_class;
+                  return (
+                    <tr>
+                      <td>{x.name}</td>
+                      <td>{labels().stateOfSupply(x.id)?.name}</td>
+                      <td classList={{ "class-loss": cls() === "unplanned_stop" }}>{cls() ? CLASS_LABEL[cls()!] : ""}</td>
+                    </tr>
+                  );
+                }}
+              </For>
+            </tbody>
+          </table>
+        </div>
+
         <form class="defs-form" onSubmit={submit}>
           <h2>Add a definition</h2>
           <div class="seg-control" role="radiogroup" aria-label="What to change">
             <button type="button" role="radio" aria-checked={kind() === "color"} classList={{ on: kind() === "color" }} onClick={() => setKind("color")}>What a colour means</button>
+            <button type="button" role="radio" aria-checked={kind() === "supply"} classList={{ on: kind() === "supply" }} onClick={() => setKind("supply")}>What a power loss means</button>
             <button type="button" role="radio" aria-checked={kind() === "rule"} classList={{ on: kind() === "rule" }} onClick={() => setKind("rule")}>How a state counts</button>
           </div>
           <Show when={kind() === "color"}>
             <Select label="Lamp colour" value={colorId()} onChange={setColorId}
               options={meta.data!.colors.map((c) => ({ value: c.id, label: c.code.charAt(0) + c.code.slice(1).toLowerCase(), swatch: c.hex, hint: `now ${labels().stateOfColor(c.id)?.name ?? ""}` }))} />
           </Show>
-          <Select label={kind() === "color" ? "Now means" : "State"} value={stateId()} onChange={setStateId}
+          <Show when={kind() === "supply"}>
+            <Select label="When the EMS reports" value={supplyId()} onChange={setSupplyId}
+              options={(meta.data!.supplies ?? []).filter((x) => x.energized === false).map((x) => ({ value: x.id, label: x.name, hint: `now ${labels().stateOfSupply(x.id)?.name ?? ""}` }))} />
+          </Show>
+          <Select label={kind() === "rule" ? "State" : "Now means"} value={stateId()} onChange={setStateId}
             options={meta.data!.states.map((s) => ({ value: s.id, label: s.name }))} />
           <Show when={kind() === "rule"}>
             <Select label="Counts as" value={timeClass()} onChange={(v) => setTimeClass(v as TimeClass)}
@@ -193,7 +222,9 @@ export default function Definitions() {
                   <span class="h-what">
                     {h.what === "colour"
                       ? `${cap(labels().color.get((h as any).color_id)?.code.toLowerCase() ?? "")} lamp means ${labels().state.get((h as any).state_id)?.name.toLowerCase()}`
-                      : `${labels().state.get(h.state_id)?.name} ${CLASS_PHRASE[(h as any).time_class as TimeClass]}`}
+                      : h.what === "supply"
+                        ? `EMS "${labels().supply.get((h as any).supply_id)?.name.toLowerCase()}" means ${labels().state.get((h as any).state_id)?.name.toLowerCase()}`
+                        : `${labels().state.get(h.state_id)?.name} ${CLASS_PHRASE[(h as any).time_class as TimeClass]}`}
                   </span>
                   <span class="h-from">valid from {whenStr(h.valid_from)}</span>
                   <span class="h-reason">“{h.reason}”, by {h.recorded_by}, recorded {whenStr(h.recorded_at)}</span>

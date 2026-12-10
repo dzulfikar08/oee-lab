@@ -3,7 +3,8 @@ import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { createQuery } from "@tanstack/solid-query";
 import { api, type Machine } from "../api";
 import { Lamp, Swatch } from "../Lamp";
-import { useLabels, useLive, useMeta, useNow, pct, dur, SHIFT_NAME, time } from "../lib";
+import { useLabels, useLive, useMeta, useNow, useMachinePower, pct, dur, SHIFT_NAME, time } from "../lib";
+import { PowerBanner } from "../ui/PowerBanner";
 import { Status, areaName } from "../ui/Status";
 import FloorMap from "./FloorMap";
 
@@ -15,6 +16,7 @@ export default function Floor() {
   const meta = useMeta();
   const live = useLive();
   const labels = useLabels();
+  const mpower = useMachinePower();
   const cal = useNow();
   const [now, setNow] = createSignal(Date.now());
   const tick = setInterval(() => setNow(Date.now()), 1000);
@@ -45,8 +47,13 @@ export default function Floor() {
   const census = createMemo(() => {
     const l = labels();
     const counts = new Map<number, number>();
-    for (const s of Object.values(live.data ?? {})) counts.set(s.color_id, (counts.get(s.color_id) ?? 0) + 1);
-    return (meta.data?.colors ?? []).map((c) => ({ c, state: l.stateOfColor(c.id), n: counts.get(c.id) ?? 0 }));
+    let dark = 0;
+    for (const s of Object.values(live.data ?? {})) {
+      if (mpower().get(s.machine_id)?.kind === "off") { dark++; continue; }
+      counts.set(s.color_id, (counts.get(s.color_id) ?? 0) + 1);
+    }
+    const rows = (meta.data?.colors ?? []).map((c) => ({ c: { hex: c.hex, code: c.code }, name: l.stateOfColor(c.id)?.name ?? c.code, n: counts.get(c.id) ?? 0 }));
+    return dark ? [...rows, { c: { hex: "#0b0d0e", code: "NOPOWER" }, name: "No power (EMS)", n: dark }] : rows;
   });
 
   const p = () => plant.data?.rows[0];
@@ -72,7 +79,7 @@ export default function Floor() {
                 <li>
                   <Swatch hex={x.c.hex} code={x.c.code} />
                   <span class="census-n">{x.n}</span>
-                  <span class="census-label">{x.state?.name ?? x.c.code}</span>
+                  <span class="census-label">{x.name}</span>
                 </li>
               )}
             </For>
@@ -83,6 +90,7 @@ export default function Floor() {
           <p class="empty">No machine has reported yet. Start the machine app (docker compose up machines) and lamps appear here as they change.</p>
         </Show>
 
+        <PowerBanner />
         <div class="view-switch">
           <div class="seg-control" role="radiogroup" aria-label="Floor view">
             <button type="button" role="radio" aria-checked={mode() === "map"} classList={{ on: mode() === "map" }} onClick={() => pickMode("map")}>Map</button>
@@ -105,11 +113,14 @@ export default function Floor() {
                     {(m) => {
                       const s = () => live.data?.[m.id];
                       const c = () => (s() ? labels().color.get(s()!.color_id) : undefined);
-                      const st = () => (s() ? labels().stateOfColor(s()!.color_id) : undefined);
+                      const pw = () => mpower().get(m.id);
+                      const st = () => pw()?.kind === "off"
+                        ? labels().stateOfSupply((pw() as any).supplyId)
+                        : s() ? labels().stateOfColor(s()!.color_id) : undefined;
                       const oee = () => oeeByMachine().get(m.id);
                       return (
-                        <div class="tile" data-code={m.code} data-color={c()?.code} data-seq={s()?.seq} classList={{ alert: c()?.code === "RED", stale: !s() }} title={`${m.name}: ${st()?.name ?? "no data"}`}>
-                          <Lamp code={c()?.code} hex={c()?.hex} />
+                        <div class="tile" data-code={m.code} data-color={c()?.code} data-seq={s()?.seq} classList={{ alert: pw()?.kind !== "off" && c()?.code === "RED", stale: !s(), nopower: pw()?.kind === "off" }} title={`${m.name}: ${st()?.name ?? "no data"}`}>
+                          <Lamp code={pw()?.kind === "off" ? undefined : c()?.code} hex={c()?.hex} />
                           <div class="tile-body">
                             <div class="tile-code">{m.code}</div>
                             <div class="tile-state">{st()?.name ?? "No data"}</div>

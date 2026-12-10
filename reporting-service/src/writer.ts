@@ -1,28 +1,32 @@
 // Writes validated contract messages to the raw hypertables in one transaction.
 // Idempotent: the primary key (machine_id, ts, seq) drops redeliveries.
 import type { Sql } from "./db";
-import type { LampState, PartCount } from "./contract";
+import type { LampState, PartCount, PowerState } from "./contract";
 
 export type Lookups = {
+  feeder: Map<string, number>;
   machine: Map<string, number>;
   color: Map<string, number>;
   product: Map<string, number>;
 };
 
 export async function loadLookups(sql: Sql): Promise<Lookups> {
-  const [m, c, p] = await Promise.all([
+  const [f, m, c, p] = await Promise.all([
+    sql<{ id: number; code: string }[]>`select id, code from feeder`,
     sql<{ id: number; code: string }[]>`select id, code from machine`,
     sql<{ id: number; code: string }[]>`select id, code from lamp_color`,
     sql<{ id: number; code: string }[]>`select id, code from product`,
   ]);
   const map = (rows: { id: number; code: string }[]) => new Map(rows.map((r) => [r.code, r.id]));
-  return { machine: map(m), color: map(c), product: map(p) };
+  return { feeder: map(f), machine: map(m), color: map(c), product: map(p) };
 }
 
+export type InsertedPower = { feeder_id: number; ts: Date; seq: number; supply_id: number };
 export type InsertedState = { machine_id: number; ts: Date; seq: number; color_id: number; product_id: number | null };
 
 export type WriteResult = {
   states: InsertedState[];      // only rows that were new (duplicates are not returned)
+  powers: InsertedPower[];
   stateDuplicates: number;
   counts: number;
   countDuplicates: number;
@@ -30,14 +34,22 @@ export type WriteResult = {
 };
 
 // Resolves codes to IDs. Returns an error string for a message that can never be written.
-export function resolve(l: Lookups, kind: "state" | "count", msg: LampState | PartCount): string | null {
+export function resolve(l: Lookups, kind: "state" | "count" | "power", msg: LampState | PartCount | PowerState): string | null {
+  if (kind === "power") return l.feeder.has((msg as PowerState).feeder) ? null : `unknown feeder ${(msg as PowerState).feeder}`;
+  msg = msg as LampState | PartCount;
   if (!l.machine.has(msg.machine)) return `unknown machine ${msg.machine}`;
   if (kind === "state" && !l.color.has((msg as LampState).color)) return `unknown colour ${(msg as LampState).color}`;
   if (msg.product && !l.product.has(msg.product)) return `unknown product ${msg.product}`;
   return null;
 }
 
-export async function writeBatch(sql: Sql, l: Lookups, states: LampState[], counts: PartCount[]): Promise<WriteResult> {
+const SUPPLY = { UTILITY: 3, TRIP: 4, ISOLATED: 5, UNKNOWN: 6 } as const;
+
+export async function writeBatch(sql: Sql, l: Lookups, states: LampState[], counts: PartCount[], powers: PowerState[] = []): Promise<WriteResult> {
+  const pw = powers.map((m) => ({
+    feeder_id: l.feeder.get(m.feeder), ts: m.ts, seq: m.seq,
+    supply_id: m.energized ? 1 : SUPPLY[m.cause ?? "UNKNOWN"], voltage_v: m.voltage_v ?? null,
+  }));
   const s = states.map((m) => ({
     machine_id: l.machine.get(m.machine), ts: m.ts, seq: m.seq,
     color_id: l.color.get(m.color), product_id: m.product ? l.product.get(m.product) : null,
@@ -48,7 +60,14 @@ export async function writeBatch(sql: Sql, l: Lookups, states: LampState[], coun
   }));
   // One round trip: insert both, mark the touched hours dirty for the lamp rollup.
   const rows = await sql<{ k: string; machine_id: number; ts: Date; seq: number; color_id: number; product_id: number | null }[]>`
-    with s as (
+    with p as (
+      insert into power_event (feeder_id, ts, seq, supply_id, voltage_v)
+      select * from jsonb_to_recordset(${sql.json(pw)}::jsonb)
+        as x(feeder_id smallint, ts timestamptz, seq bigint, supply_id smallint, voltage_v real)
+      on conflict do nothing
+      returning feeder_id, ts, seq, supply_id
+    ),
+    s as (
       insert into lamp_event (machine_id, ts, seq, color_id, product_id)
       select * from jsonb_to_recordset(${sql.json(s)}::jsonb)
         as x(machine_id smallint, ts timestamptz, seq bigint, color_id smallint, product_id smallint)
@@ -65,18 +84,26 @@ export async function writeBatch(sql: Sql, l: Lookups, states: LampState[], coun
     d as (
       insert into rollup_dirty (machine_id, hour)
       select distinct machine_id, date_bin('1 hour', ts, '2000-01-01') from s
+      union
+      -- a power report touches every machine fed from that feeder or below it
+      select distinct m.id, date_bin('1 hour', p.ts, '2000-01-01')
+      from p join feeder_chain() c on c.member = p.feeder_id join machine m on m.feeder_id = c.leaf
       on conflict do nothing
     )
     select 's' as k, machine_id, ts, seq, color_id, product_id from s
     union all
-    select 'c', count(*)::int, null, null, null, null from c`;
+    select 'c', count(*)::int, null, null, null, null from c
+    union all
+    select 'p', feeder_id, ts, seq, supply_id, null from p`;
   const inserted = rows.filter((r) => r.k === "s").map(({ k, ...r }) => r);
+  const insertedPower = rows.filter((r) => r.k === "p").map((r) => ({ feeder_id: r.machine_id, ts: r.ts, seq: Number(r.seq), supply_id: r.color_id }));
   const countRows = rows.find((r) => r.k === "c")?.machine_id ?? 0;
   return {
     states: inserted,
+    powers: insertedPower,
     stateDuplicates: states.length - inserted.length,
     counts: countRows,
-    countDuplicates: counts.length - countRows,
+    countDuplicates: counts.length - countRows + (powers.length - insertedPower.length),
     oldestCount: counts.length ? Math.min(...counts.map((m) => Date.parse(m.ts))) : null,
   };
 }

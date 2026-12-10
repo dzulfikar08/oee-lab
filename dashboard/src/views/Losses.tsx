@@ -71,16 +71,27 @@ export default function Losses() {
       const colorId = [...l.current].find(([, v]) => v.state_id === r.state_id)?.[0];
       const c = colorId ? l.color.get(colorId) : undefined;
       const isLoss = r.time_class === "unplanned_stop";
+      const isPower = [...l.supplyState.values()].some((x) => x.state_id === r.state_id);
       if (isLoss) cum += r.seconds;
       return {
         key: r.state_id,
-        label: <><Swatch hex={c?.hex} code={c?.code} /> {st?.name}</>,
+        // Power-loss states come from the EMS, not from a lamp colour: they get the hatch.
+        label: isPower ? <><span class="swatch hatch" aria-hidden="true" /> {st?.name}</> : <><Swatch hex={c?.hex} code={c?.code} /> {st?.name}</>,
         value: r.seconds,
         text: hours(r.seconds),
         note: isLoss ? `${num(r.entries)} stops, ${pct(cum / lossTotal)} cumulative` : "planned, not a loss",
         muted: !isLoss,
       };
     });
+  });
+  // How much of the time the EMS could vouch for. Shown so nobody mistakes lamp-only time for verified.
+  const coverage = createMemo(() => {
+    const rows = losses.data?.bySupply ?? [];
+    const total = rows.reduce((a, r) => a + r.seconds, 0);
+    if (!total) return null;
+    const sum = (f: (id: number) => boolean) => rows.filter((r) => f(r.supply_id)).reduce((a, r) => a + r.seconds, 0);
+    const unknownS = sum((id) => id === 2);
+    return { on: sum((id) => id === 1) / total, off: sum((id) => id >= 3) / total, unknown: unknownS / total, unknownS };
   });
   const worst = createMemo(() =>
     (losses.data?.byMachine ?? []).map((r) => ({
@@ -107,6 +118,14 @@ export default function Losses() {
       </div>
 
       <Show when={losses.data} fallback={<Status q={[losses]} what="losses" />}>
+        <Show when={coverage()}>
+          {(cv) => (
+            <p class="coverage">
+              Power data: the EMS vouched for {pct(cv().on)} of machine time{cv().off > 0 ? `, ${pct(cv().off)} without power` : ""}.
+              <Show when={cv().unknown > 0}> {hours(cv().unknownS)} ({pct(cv().unknown)}) had no EMS data: the lamp decided there, unverified.</Show>
+            </p>
+          )}
+        </Show>
         <div class="two-col">
           <Show when={pareto().length} fallback={<p class="empty">No stops recorded in this range.</p>}>
             <Bars title="Lost time by state, whole plant" bars={pareto()}
@@ -134,6 +153,8 @@ export default function Losses() {
             <For each={meta.data?.colors ?? []}>
               {(c) => <li><Swatch hex={c.hex} code={c.code} /> {labels().stateOfColor(c.id)?.name ?? c.code}</li>}
             </For>
+            <li><span class="swatch hatch" aria-hidden="true" /> No power, per the EMS (whatever the lamp showed)</li>
+            <li><span class="swatch faded" aria-hidden="true" /> Faded: no EMS data, the lamp is unverified</li>
           </ul>
         </Show>
       </section>

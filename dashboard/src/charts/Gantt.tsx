@@ -29,6 +29,13 @@ export function Gantt(props: { data: Timeline; labels: Labels; title: string }) 
       <figcaption class="chart-title">{props.title}</figcaption>
       <div class="chart-box" ref={box} style={{ height: `${height()}px` }}>
         <svg width={width()} height={height()} role="img" aria-label={props.title} onPointerLeave={() => setHover(null)}>
+          <defs>
+            {/* Hatching marks time the EMS says had no power: the lamp colour there is not real. */}
+            <pattern id="nopower" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <rect width="6" height="6" fill="#0b0d0e" />
+              <line x1="0" y1="0" x2="0" y2="6" stroke="#e5484d" stroke-width="2" />
+            </pattern>
+          </defs>
           <For each={ticks()}>
             {(t) => (
               <g>
@@ -49,7 +56,8 @@ export function Gantt(props: { data: Timeline; labels: Labels; title: string }) 
               return (
                 <rect
                   x={x0()} y={TOP + rowOf(r.machine_id) * (ROW + GAP)} width={w()} height={ROW}
-                  fill={props.labels.color.get(r.color_id)?.hex}
+                  fill={r.supply_id >= 3 ? "url(#nopower)" : props.labels.color.get(r.color_id)?.hex}
+                  opacity={r.supply_id === 2 ? 0.45 : 1}
                   class="block"
                   onPointerEnter={(e) => setHover({ i: i(), px: e.offsetX, py: e.offsetY })}
                 />
@@ -60,7 +68,7 @@ export function Gantt(props: { data: Timeline; labels: Labels; title: string }) 
         <Show when={hover() && props.data.rows[hover()!.i]}>
           {(r) => (
             <div class="tooltip" style={{ left: `${Math.min(width() - 200, Math.max(0, hover()!.px - 100))}px`, top: `${hover()!.py + 14}px` }}>
-              <div class="tooltip-label">{props.labels.machine.get(r().machine_id)?.code}, {props.labels.color.get(r().color_id)?.code.toLowerCase()} lamp</div>
+              <div class="tooltip-label">{props.labels.machine.get(r().machine_id)?.code}, {r().supply_id >= 3 ? "no power (EMS)" : `${props.labels.color.get(r().color_id)?.code.toLowerCase()} lamp`}{r().supply_id === 2 ? ", no EMS data" : ""}</div>
               <div class="tooltip-value">{r().state_id ? props.labels.state.get(r().state_id!)?.name : "No definition"}</div>
               <div class="tooltip-detail">{time(r().s)} to {time(r().e)}, {dur((Date.parse(r().e) - Date.parse(r().s)) / 1000)}</div>
             </div>

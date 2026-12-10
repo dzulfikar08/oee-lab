@@ -19,15 +19,17 @@ PostgreSQL 17, SolidJS, TanStack Query, Docker Compose.
 - **Fast reports from rollups:** plant OEE by shift for a week in 30 ms and by day for a month
   in 97 ms on six months of history (7.2 million events), 10 to 16× faster than computing from
   raw events, with identical results.
-- **Definitions as data:** changing "white lamp = no order" is one new row with a validity date;
-  any report can be recomputed under any earlier version, and raw events are never edited.
+- **Definitions as data, facts from the right source:** changing what a lamp colour means is one
+  new row with a validity date, and any report can be recomputed under any earlier version. When
+  the power goes off, the energy monitoring system decides, not a guess from dark lamps.
 
 Measured on a laptop (Ryzen 5 PRO 4650U, 31 GB RAM), all services in Docker.
 
 **Code:** https://github.com/dzulfikar08/oee-lab
 
 Screenshots (2x, in `docs/screenshots/`): `floor-map.png` (live floor plan with a route),
-`layout-editor.png` (layout designer), `floor.png` (line cards), `side-by-side.png`
+`layout-editor.png` (layout designer), `floor-power-trip.png` (a breaker trip, as the EMS reports it),
+`floor.png` (line cards), `side-by-side.png`
 (machine panel and dashboard), `oee-shift.png` and `oee-day.png` (OEE per period),
 `losses.png` (downtime Pareto and line timeline), `definitions-before.png` and
 `definitions-after.png` (a backdated definition change), `laptop-oee.png`.

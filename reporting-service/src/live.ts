@@ -5,17 +5,19 @@
 import { jetstream, DeliverPolicy } from "@nats-io/jetstream";
 import type { NatsConnection } from "@nats-io/transport-node";
 import type { Sql } from "./db";
-import type { InsertedState } from "./writer";
+import type { InsertedState, InsertedPower } from "./writer";
 import { STREAMS } from "./bus";
 
 export type LiveState = {
   machine_id: number; machine: string; color_id: number; product_id: number | null;
   ts: string; seq: number; committed_at: string;
 };
+export type LivePower = { feeder_id: number; feeder: string; supply_id: number; ts: string; seq: number };
 type Listener = (event: string, data: unknown) => void;
 
 export class LiveHub {
   readonly states = new Map<number, LiveState>();
+  readonly power = new Map<number, LivePower>();   // last EMS report per feeder
   private listeners = new Set<Listener>();
 
   subscribe(l: Listener) {
@@ -35,8 +37,19 @@ export class LiveHub {
     return true;
   }
 
+  private applyPower(p: LivePower): boolean {
+    const cur = this.power.get(p.feeder_id);
+    if (cur && (cur.ts > p.ts || (cur.ts === p.ts && cur.seq >= p.seq))) return false;
+    this.power.set(p.feeder_id, p);
+    return true;
+  }
+
   // Machines that have not published since the live stream was created: take their last state from the database.
   async seedFromDb(sql: Sql) {
+    const pw = await sql<LivePower[]>`
+      select f.id feeder_id, f.code feeder, e.supply_id, to_json(e.ts)#>>'{}' ts, e.seq
+      from feeder f cross join lateral (select * from power_event e where e.feeder_id = f.id order by ts desc, seq desc limit 1) e`;
+    for (const p of pw) this.applyPower(p);
     const rows = await sql<LiveState[]>`
       select m.id machine_id, m.code machine, e.color_id, e.product_id,
              to_json(e.ts)#>>'{}' ts, e.seq, to_json(e.received_at)#>>'{}' committed_at
@@ -54,10 +67,24 @@ export class LiveHub {
     const msgs = await c.consume();
     (async () => {
       for await (const m of msgs) {
+        if (m.subject.startsWith("oee.live.v1.power.")) {
+          const p = m.json<LivePower>();
+          // Heartbeats are forwarded too: the dashboard uses them to know the EMS is still talking.
+          if (this.applyPower(p)) this.broadcast("power", p);
+          continue;
+        }
         const s = m.json<LiveState>();
         if (this.apply(s)) this.broadcast("state", s);
       }
     })();
+  }
+
+  publishPower(nc: NatsConnection, rows: InsertedPower[], codes: Map<number, string>) {
+    for (const r of rows) {
+      const code = codes.get(r.feeder_id)!;
+      const p: LivePower = { feeder_id: r.feeder_id, feeder: code, supply_id: r.supply_id, ts: new Date(r.ts).toISOString(), seq: r.seq };
+      nc.publish(`oee.live.v1.power.${code}`, JSON.stringify(p));
+    }
   }
 
   publishCommitted(nc: NatsConnection, rows: InsertedState[], codes: Map<number, string>) {

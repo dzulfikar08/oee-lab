@@ -6,7 +6,7 @@ export const CONTRACT_DIR = process.env.CONTRACT_DIR ?? join(import.meta.dir, ".
 
 export type Color = "GREEN" | "YELLOW" | "RED" | "BLUE" | "WHITE" | "OFF";
 export type Asset = {
-  code: string; name: string; site: string; area: string; line: string;
+  code: string; name: string; site: string; area: string; line: string; feeder: string;
   products: { product: string; nominal_cycle_s: number }[];
 };
 export type Register = { site: string; timezone: string; machines: Asset[] };
@@ -149,6 +149,17 @@ export class Machine {
     return { ts: t, color: this.color, product: this.product };
   }
 
+  // Power came back after an outage: the machine restarts with its alarm lamp on, unless
+  // the schedule says it should not be producing.
+  restore(t: number): Transition {
+    const s = scheduled(this.pattern, t);
+    this.checked = t;
+    if (s) { this.color = s; this.imposed = true; this.until = nextBoundary(t); }
+    else { this.color = "RED"; this.imposed = false; this.until = t + logn(this.r, 6, 0.5) * 60_000 / this.lively; }
+    this.since = t;
+    return { ts: t, color: this.color, product: this.product };
+  }
+
   // Force a colour (demo button on the machine UI).
   force(t: number, c: Color): Transition {
     this.color = c;
@@ -204,4 +215,70 @@ export class Counter {
     this.runS = 0;
     this.win = -1;
   }
+}
+
+// ---------------------------------------------------------------- power
+// The plant's electrical side, as an energy monitoring system (EMS) would measure it.
+export type Feeder = { code: string; name: string; parent: string | null };
+export type Cause = "UTILITY" | "TRIP" | "ISOLATED";
+export type Outage = { feeder: string; from: number; to: number; cause: Cause };
+
+export const loadFeeders = async (): Promise<Feeder[]> =>
+  ((await Bun.file(join(CONTRACT_DIR, "assets/plant-sg01.json")).json()) as { feeders: Feeder[] }).feeders;
+
+export const powerTopic = (site: string, feeder: string) => `oee/v1/${site}/energy/ems/${feeder}/power`;
+
+// Outages over a period, seeded: utility outages (about two a month, minutes to two hours),
+// breaker trips on a panel (about one a month in the plant), and a planned isolation of one
+// panel on the first Sunday morning of each month.
+export function outageSchedule(feeders: Feeder[], from: number, to: number, seed = 7): Outage[] {
+  const r = rng(seed);
+  const out: Outage[] = [];
+  const panels = feeders.filter((f) => f.parent);
+  const incomer = feeders.find((f) => !f.parent)!;
+  const DAY = 24 * H;
+  for (let t = from; t < to; ) {
+    t += exp(r, 15 * DAY);
+    if (t >= to) break;
+    out.push({ feeder: incomer.code, from: Math.floor(t / 1000) * 1000, to: Math.floor((t + logn(r, 25, 0.8) * 60_000) / 1000) * 1000, cause: "UTILITY" });
+  }
+  for (let t = from; t < to; ) {
+    t += exp(r, 30 * DAY);
+    if (t >= to) break;
+    const p = panels[Math.floor(r() * panels.length)];
+    out.push({ feeder: p.code, from: Math.floor(t / 1000) * 1000, to: Math.floor((t + logn(r, 15, 0.7) * 60_000) / 1000) * 1000, cause: "TRIP" });
+  }
+  for (let d = new Date(from); d.getTime() < to; d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))) {
+    const first = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
+    while (first.getUTCDay() !== 0) first.setUTCDate(first.getUTCDate() + 1);
+    const start = first.getTime();   // 00:00 UTC is 08:00 Singapore time
+    if (start < from || start >= to) continue;
+    const p = panels[first.getUTCMonth() % panels.length];
+    out.push({ feeder: p.code, from: start, to: start + 4 * H, cause: "ISOLATED" });
+  }
+  return out.sort((a, b) => a.from - b.from);
+}
+
+// Intervals in which a machine on `leaf` has no power (its panel or anything upstream is dead).
+export function deadIntervals(feeders: Feeder[], outages: Outage[], leaf: string): { from: number; to: number }[] {
+  const chain = new Set<string>();
+  for (let f: Feeder | undefined = feeders.find((x) => x.code === leaf); f; f = feeders.find((x) => x.code === f!.parent)) chain.add(f.code);
+  const iv = outages.filter((o) => chain.has(o.feeder)).map((o) => ({ from: o.from, to: o.to })).sort((a, b) => a.from - b.from);
+  const merged: { from: number; to: number }[] = [];
+  for (const i of iv) {
+    const last = merged[merged.length - 1];
+    if (last && i.from <= last.to) last.to = Math.max(last.to, i.to); else merged.push({ ...i });
+  }
+  return merged;
+}
+
+// What the EMS meter on `feeder` reads at time t: dead with its own cause, dead because a
+// feeder upstream is dead (the meter only sees no voltage: UNKNOWN), or energized.
+export function feederReading(feeders: Feeder[], outages: Outage[], feeder: string, t: number): { energized: boolean; cause?: string } {
+  const own = outages.find((o) => o.feeder === feeder && o.from <= t && t < o.to);
+  if (own) return { energized: false, cause: own.cause };
+  for (let f = feeders.find((x) => x.code === feeder); f?.parent; f = feeders.find((x) => x.code === f!.parent)) {
+    if (outages.some((o) => o.feeder === f!.parent && o.from <= t && t < o.to)) return { energized: false, cause: "UNKNOWN" };
+  }
+  return { energized: true };
 }

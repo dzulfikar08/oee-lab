@@ -47,14 +47,17 @@ export function api({ sql, hub, lag, onDefinitionsChanged, onLayoutChanged }: De
   // Everything the dashboard needs to label IDs. Cached by the client for the session.
   app.get("/meta", async (c) => {
     const [plant] = await sql`select code, timezone, day_start::text, shift_hours from plant`;
-    const [machines, colors, states, products] = await Promise.all([
-      sql`select m.id, m.code, m.name, l.id line_id, l.code line, a.code area
+    const [machines, colors, states, products, feeders, supplies] = await Promise.all([
+      sql`select m.id, m.code, m.name, l.id line_id, l.code line, a.code area, m.feeder_id
           from machine m join line l on l.id = m.line_id join area a on a.id = l.area_id order by m.id`,
       sql`select id, code, hex from lamp_color order by id`,
       sql`select id, code, name from machine_state order by id`,
       sql`select id, code, name from product order by code`,
+      sql`select id, code, name, parent_id from feeder order by id`,
+      sql`select id, code, name, energized from supply_status order by id`,
     ]);
-    return c.json({ plant, machines, colors, states, products });
+    const [{ stale }] = await sql`select extract(epoch from ems_stale_after)::int stale from plant`;
+    return c.json({ plant: { ...plant, ems_stale_after_s: stale }, machines, colors, states, products, feeders, supplies });
   });
 
   app.get("/calendar/now", async (c) => {
@@ -63,7 +66,7 @@ export function api({ sql, hub, lag, onDefinitionsChanged, onLayoutChanged }: De
     return c.json({ ...r, now: new Date().toISOString() });
   });
 
-  app.get("/live", (c) => c.json({ states: [...hub.states.values()] }));
+  app.get("/live", (c) => c.json({ states: [...hub.states.values()], power: [...hub.power.values()] }));
 
   // Server-sent events: snapshot first, then lamp changes, rollup and definition notices.
   app.get("/stream", (c) =>
@@ -76,6 +79,7 @@ export function api({ sql, hub, lag, onDefinitionsChanged, onLayoutChanged }: De
       });
       stream.onAbort(() => { unsubscribe(); wake?.(); });
       await stream.writeSSE({ event: "snapshot", data: JSON.stringify([...hub.states.values()]) });
+      await stream.writeSSE({ event: "power-snapshot", data: JSON.stringify([...hub.power.values()]) });
       while (!stream.aborted) {
         if (!queue.length) {
           await Promise.race([new Promise<void>((r) => (wake = r)), stream.sleep(15_000)]);
@@ -111,17 +115,18 @@ export function api({ sql, hub, lag, onDefinitionsChanged, onLayoutChanged }: De
     const { from, to } = range(q);
     const machine = int(q("machine"));
     const version = int(q("version"));
-    const [byState, byMachine] = await Promise.all([
+    const [byState, byMachine, bySupply] = await Promise.all([
       sql`select state_id, time_class, seconds, entries
           from loss_by_state(${from}::timestamptz, ${to}::timestamptz, ${machine}::smallint, ${version}::bigint)`,
       sql`select lh.machine_id, sum(lh.seconds) seconds
           from lamp_hourly lh
-          join color_class_asof(${version}::bigint) d
-            on d.color_id = lh.color_id and lh.hour >= d.valid_from and lh.hour < d.valid_to
+          join segment_class_asof(${version}::bigint) d
+            on d.color_id = lh.color_id and d.supply_id = lh.supply_id and lh.hour >= d.valid_from and lh.hour < d.valid_to
           where lh.hour >= ${from}::timestamptz and lh.hour < ${to}::timestamptz and d.time_class = 'unplanned_stop'
           group by 1 order by 2 desc limit 12`,
+      sql`select supply_id, seconds from supply_coverage(${from}::timestamptz, ${to}::timestamptz, ${machine}::smallint)`,
     ]);
-    return c.json({ from, to, byState, byMachine });
+    return c.json({ from, to, byState, byMachine, bySupply });
   });
 
   app.get("/timeline", async (c) => {
@@ -136,19 +141,23 @@ export function api({ sql, hub, lag, onDefinitionsChanged, onLayoutChanged }: De
     if (!machines.length || machines.length > 60) throw bad("give a line or 1-60 machines");
     const version = int(q("version"));
     const rows = await sql`
-      select machine_id, s, e, color_id, state_id, time_class
+      select machine_id, s, e, color_id, supply_id, state_id, time_class
       from state_timeline(${from}::timestamptz, ${to}::timestamptz, ${machines}::smallint[], ${version}::bigint)`;
     return c.json({ from, to, machines, rows });
   });
 
   app.get("/definitions", async (c) => {
-    const [colorMap, stateRules, current] = await Promise.all([
+    const [colorMap, stateRules, current, supplyMap, currentSupply] = await Promise.all([
       sql`select version, color_id, state_id, valid_from, recorded_at, recorded_by, reason from color_state_map order by version`,
       sql`select version, state_id, time_class, valid_from, recorded_at, recorded_by, reason from state_oee_rule order by version`,
-      sql`select color_id, state_id, time_class from color_class_asof(null) where now() >= valid_from and now() < valid_to`,
+      sql`select color_id, state_id, time_class from segment_class_asof(null)
+          where supply_id = 1 and now() >= valid_from and now() < valid_to`,
+      sql`select version, supply_id, state_id, valid_from, recorded_at, recorded_by, reason from supply_state_map order by version`,
+      sql`select distinct supply_id, state_id, time_class from segment_class_asof(null)
+          where supply_id >= 3 and now() >= valid_from and now() < valid_to`,
     ]);
     const [{ v }] = await sql`select current_definition_version() v`;
-    return c.json({ version: v, colorMap, stateRules, current });
+    return c.json({ version: v, colorMap, stateRules, current, supplyMap, currentSupply });
   });
 
   const validFrom = (v: unknown) => {
@@ -167,6 +176,18 @@ export function api({ sql, hub, lag, onDefinitionsChanged, onLayoutChanged }: De
     const [row] = await sql`
       insert into color_state_map (color_id, state_id, valid_from, recorded_by, reason)
       values (${int(String(b.color_id))}, ${int(String(b.state_id))}, ${validFrom(b.valid_from)}::timestamptz,
+              ${text(b.recorded_by ?? "dashboard", "recorded_by")}, ${text(b.reason, "reason")})
+      returning *`;
+    onDefinitionsChanged();
+    return c.json(row, 201);
+  });
+
+  app.post("/definitions/supply-map", async (c) => {
+    const b = await c.req.json<{ supply_id: number; state_id: number; valid_from: string; reason: string; recorded_by?: string }>();
+    if (![3, 4, 5, 6].includes(Number(b.supply_id))) throw bad("supply_id must be a power-loss status (3-6)");
+    const [row] = await sql`
+      insert into supply_state_map (supply_id, state_id, valid_from, recorded_by, reason)
+      values (${int(String(b.supply_id))}, ${int(String(b.state_id))}, ${validFrom(b.valid_from)}::timestamptz,
               ${text(b.recorded_by ?? "dashboard", "recorded_by")}, ${text(b.reason, "reason")})
       returning *`;
     onDefinitionsChanged();

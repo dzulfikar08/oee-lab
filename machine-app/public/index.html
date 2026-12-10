@@ -36,6 +36,14 @@
   dl { display: grid; grid-template-columns: auto 1fr; gap: .2rem 1rem; margin: 0; font-variant-numeric: tabular-nums; }
   dt { color: var(--text-2); }
   dd { margin: 0; }
+  .feeders { list-style: none; margin: 0 0 .75rem; padding: 0; font-size: .85rem; }
+  .feeders li { display: flex; justify-content: space-between; gap: .5rem; padding: .2rem 0; border-bottom: 1px solid #edf0f2; }
+  .feeders .dead { color: #b3261e; font-weight: 600; }
+  .power-actions { display: flex; flex-direction: column; gap: .4rem; }
+  .power-actions .row { display: flex; gap: .4rem; }
+  .power-actions select { flex: 1; min-height: 44px; border: 1px solid var(--rule); border-radius: 4px; background: #f6f7f8; font: inherit; padding: 0 .4rem; }
+  .m.dark { background: #2b3238; color: #c9d1d6; border-color: #2b3238; }
+  .m.dark .dot { background: #11161a !important; }
 </style>
 </head>
 <body>
@@ -56,6 +64,19 @@
     <section class="card">
       <h2>Last message published</h2>
       <pre id="last">nothing yet</pre>
+    </section>
+    <section class="card">
+      <h2>Power (as the EMS measures it)</h2>
+      <ul class="feeders" id="feeders"></ul>
+      <div class="power-actions">
+        <button class="plain" type="button" id="utility">Utility outage, 2 min</button>
+        <div class="row">
+          <select id="panel" aria-label="Panel"></select>
+          <button class="plain" type="button" id="trip">Trip breaker, 2 min</button>
+        </div>
+        <button class="plain" type="button" id="quiet">EMS stops reporting, 20 min</button>
+      </div>
+      <p class="hint">Machines without power go dark and send nothing. Only the EMS reports what happened.</p>
     </section>
     <section class="card">
       <h2>Publisher</h2>
@@ -94,7 +115,11 @@ function render(list) {
 function paint(m) {
   machines.set(m.machine, m);
   const t = tiles.get(m.machine);
-  if (t) { t.querySelector(".dot").style.background = HEX[m.color]; t.title = `${m.machine}: ${m.color.toLowerCase()} lamp`; }
+  if (t) {
+    t.querySelector(".dot").style.background = HEX[m.color];
+    t.classList.toggle("dark", m.powered === false);
+    t.title = m.powered === false ? `${m.machine}: no power` : `${m.machine}: ${m.color.toLowerCase()} lamp`;
+  }
   if (selected === m.machine) showSelected();
 }
 function select(code) {
@@ -105,7 +130,7 @@ function select(code) {
 function showSelected() {
   const m = machines.get(selected); if (!m) return;
   document.getElementById("sel-dot").style.background = HEX[m.color];
-  document.getElementById("sel-code").textContent = `${m.machine}, ${m.color.toLowerCase()} lamp, ${m.product ?? ""}`;
+  document.getElementById("sel-code").textContent = m.powered === false ? `${m.machine}, no power` : `${m.machine}, ${m.color.toLowerCase()} lamp, ${m.product ?? ""}`;
   document.getElementById("sel-since").textContent = `since ${new Date(m.since ?? m.ts).toLocaleTimeString("en-GB", { timeZone: "Asia/Singapore" })} SGT`;
 }
 const force = document.getElementById("force");
@@ -119,11 +144,33 @@ for (const c of Object.keys(HEX)) {
   force.append(b);
 }
 document.getElementById("bad").onclick = () => fetch("/api/malformed", { method: "POST" });
+const post = (url, body) => fetch(url, { method: "POST", body: JSON.stringify(body) });
+document.getElementById("utility").onclick = () => post("/api/outage", { feeder: "UTIL-IN", cause: "UTILITY", minutes: 2 });
+document.getElementById("trip").onclick = () => post("/api/outage", { feeder: document.getElementById("panel").value, cause: "TRIP", minutes: 2 });
+let quiet = false;
+document.getElementById("quiet").onclick = () => post("/api/ems-quiet", { minutes: quiet ? 0 : 20 });
+function power(p) {
+  quiet = p.emsQuiet;
+  document.getElementById("quiet").textContent = quiet ? "EMS reports again" : "EMS stops reporting, 20 min";
+  const ul = document.getElementById("feeders");
+  ul.textContent = "";
+  for (const f of p.feeders) {
+    const li = document.createElement("li");
+    const a = document.createElement("span"); a.textContent = `${f.feeder}, ${f.name}`;
+    const b = document.createElement("span");
+    b.textContent = f.energized ? "energized" : `no power (${f.cause.toLowerCase()})`;
+    if (!f.energized) b.className = "dead";
+    li.append(a, b); ul.append(li);
+  }
+  const sel = document.getElementById("panel");
+  if (!sel.options.length)
+    for (const f of p.feeders.filter((x) => x.feeder !== "UTIL-IN")) sel.append(new Option(f.feeder, f.feeder));
+}
 
 function stats(s) {
   document.getElementById("stats").innerHTML =
     `<dt>Broker</dt><dd>${s.broker}</dd><dt>Machines</dt><dd>${s.machines}</dd><dt>State messages</dt><dd>${s.state}</dd>` +
-    `<dt>Count messages</dt><dd>${s.count}</dd><dt>Resent (retries)</dt><dd>${s.duplicates}</dd><dt>Malformed</dt><dd>${s.malformed}</dd>`;
+    `<dt>Count messages</dt><dd>${s.count}</dd><dt>EMS messages</dt><dd>${s.power}</dd><dt>Resent (retries)</dt><dd>${s.duplicates}</dd><dt>Malformed</dt><dd>${s.malformed}</dd>`;
 }
 
 (async () => {
@@ -137,6 +184,7 @@ function stats(s) {
     document.getElementById("last").textContent = `${d.topic}\n${JSON.stringify(d.payload, null, 1)}`;
   });
   es.addEventListener("stats", (e) => stats(JSON.parse(e.data)));
+  es.addEventListener("power", (e) => power(JSON.parse(e.data)));
   setInterval(() => (document.getElementById("clock").textContent = new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Singapore" }) + " SGT"), 1000);
 })();
 </script>

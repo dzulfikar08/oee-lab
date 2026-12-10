@@ -3,6 +3,38 @@
  "timezone": "Asia/Singapore",
  "day_start": "06:00",
  "shifts": 3,
+ "feeders": [
+  {
+   "code": "UTIL-IN",
+   "name": "Utility incomer",
+   "parent": null
+  },
+  {
+   "code": "MDP-MLD",
+   "name": "Main panel MLD (moulding)",
+   "parent": "UTIL-IN"
+  },
+  {
+   "code": "MDP-SMT",
+   "name": "Main panel SMT (smt)",
+   "parent": "UTIL-IN"
+  },
+  {
+   "code": "MDP-ASM",
+   "name": "Main panel ASM (assembly)",
+   "parent": "UTIL-IN"
+  },
+  {
+   "code": "MDP-TST",
+   "name": "Main panel TST (test)",
+   "parent": "UTIL-IN"
+  },
+  {
+   "code": "MDP-PKG",
+   "name": "Main panel PKG (packing)",
+   "parent": "UTIL-IN"
+  }
+ ],
  "products": [
   {
    "code": "P-101",
@@ -64,6 +96,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l1",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -89,6 +122,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l1",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -114,6 +148,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l1",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -139,6 +174,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l1",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -164,6 +200,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l1",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -189,6 +226,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l1",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -214,6 +252,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l1",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -239,6 +278,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l1",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -264,6 +304,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l2",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -289,6 +330,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l2",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -314,6 +356,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l2",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -339,6 +382,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l2",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -364,6 +408,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l2",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -389,6 +434,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l2",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -414,6 +460,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l2",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -439,6 +486,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l2",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -464,6 +512,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l3",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -489,6 +538,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l3",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -514,6 +564,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l3",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -539,6 +590,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l3",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -564,6 +616,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l3",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -589,6 +642,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l3",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -614,6 +668,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l3",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -639,6 +694,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l3",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -664,6 +720,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l4",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -689,6 +746,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l4",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -714,6 +772,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l4",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -739,6 +798,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l4",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -764,6 +824,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l4",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -789,6 +850,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l4",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -814,6 +876,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l4",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -839,6 +902,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l4",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -864,6 +928,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l5",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -889,6 +954,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l5",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -914,6 +980,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l5",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -939,6 +1006,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l5",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -964,6 +1032,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l5",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -989,6 +1058,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l5",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -1014,6 +1084,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l5",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -1039,6 +1110,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l5",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -1064,6 +1136,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l6",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -1089,6 +1162,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l6",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -1114,6 +1188,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l6",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -1139,6 +1214,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l6",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -1164,6 +1240,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l6",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -1189,6 +1266,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l6",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -1214,6 +1292,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l6",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -1239,6 +1318,7 @@
    "site": "sg01",
    "area": "moulding",
    "line": "im-l6",
+   "feeder": "MDP-MLD",
    "products": [
     {
      "product": "P-101",
@@ -1264,6 +1344,7 @@
    "site": "sg01",
    "area": "smt",
    "line": "smt-l1",
+   "feeder": "MDP-SMT",
    "products": [
     {
      "product": "P-201",
@@ -1285,6 +1366,7 @@
    "site": "sg01",
    "area": "smt",
    "line": "smt-l1",
+   "feeder": "MDP-SMT",
    "products": [
     {
      "product": "P-201",
@@ -1306,6 +1388,7 @@
    "site": "sg01",
    "area": "smt",
    "line": "smt-l1",
+   "feeder": "MDP-SMT",
    "products": [
     {
      "product": "P-201",
@@ -1327,6 +1410,7 @@
    "site": "sg01",
    "area": "smt",
    "line": "smt-l1",
+   "feeder": "MDP-SMT",
    "products": [
     {
      "product": "P-201",
@@ -1348,6 +1432,7 @@
    "site": "sg01",
    "area": "smt",
    "line": "smt-l1",
+   "feeder": "MDP-SMT",
    "products": [
     {
      "product": "P-201",
@@ -1369,6 +1454,7 @@
    "site": "sg01",
    "area": "smt",
    "line": "smt-l1",
+   "feeder": "MDP-SMT",
    "products": [
     {
      "product": "P-201",
@@ -1390,6 +1476,7 @@
    "site": "sg01",
    "area": "smt",
    "line": "smt-l2",
+   "feeder": "MDP-SMT",
    "products": [
     {
      "product": "P-201",
@@ -1411,6 +1498,7 @@
    "site": "sg01",
    "area": "smt",
    "line": "smt-l2",
+   "feeder": "MDP-SMT",
    "products": [
     {
      "product": "P-201",
@@ -1432,6 +1520,7 @@
    "site": "sg01",
    "area": "smt",
    "line": "smt-l2",
+   "feeder": "MDP-SMT",
    "products": [
     {
      "product": "P-201",
@@ -1453,6 +1542,7 @@
    "site": "sg01",
    "area": "smt",
    "line": "smt-l2",
+   "feeder": "MDP-SMT",
    "products": [
     {
      "product": "P-201",
@@ -1474,6 +1564,7 @@
    "site": "sg01",
    "area": "smt",
    "line": "smt-l2",
+   "feeder": "MDP-SMT",
    "products": [
     {
      "product": "P-201",
@@ -1495,6 +1586,7 @@
    "site": "sg01",
    "area": "smt",
    "line": "smt-l2",
+   "feeder": "MDP-SMT",
    "products": [
     {
      "product": "P-201",
@@ -1516,6 +1608,7 @@
    "site": "sg01",
    "area": "smt",
    "line": "smt-l3",
+   "feeder": "MDP-SMT",
    "products": [
     {
      "product": "P-201",
@@ -1537,6 +1630,7 @@
    "site": "sg01",
    "area": "smt",
    "line": "smt-l3",
+   "feeder": "MDP-SMT",
    "products": [
     {
      "product": "P-201",
@@ -1558,6 +1652,7 @@
    "site": "sg01",
    "area": "smt",
    "line": "smt-l3",
+   "feeder": "MDP-SMT",
    "products": [
     {
      "product": "P-201",
@@ -1579,6 +1674,7 @@
    "site": "sg01",
    "area": "smt",
    "line": "smt-l3",
+   "feeder": "MDP-SMT",
    "products": [
     {
      "product": "P-201",
@@ -1600,6 +1696,7 @@
    "site": "sg01",
    "area": "smt",
    "line": "smt-l3",
+   "feeder": "MDP-SMT",
    "products": [
     {
      "product": "P-201",
@@ -1621,6 +1718,7 @@
    "site": "sg01",
    "area": "smt",
    "line": "smt-l3",
+   "feeder": "MDP-SMT",
    "products": [
     {
      "product": "P-201",
@@ -1642,6 +1740,7 @@
    "site": "sg01",
    "area": "smt",
    "line": "smt-l4",
+   "feeder": "MDP-SMT",
    "products": [
     {
      "product": "P-201",
@@ -1663,6 +1762,7 @@
    "site": "sg01",
    "area": "smt",
    "line": "smt-l4",
+   "feeder": "MDP-SMT",
    "products": [
     {
      "product": "P-201",
@@ -1684,6 +1784,7 @@
    "site": "sg01",
    "area": "smt",
    "line": "smt-l4",
+   "feeder": "MDP-SMT",
    "products": [
     {
      "product": "P-201",
@@ -1705,6 +1806,7 @@
    "site": "sg01",
    "area": "smt",
    "line": "smt-l4",
+   "feeder": "MDP-SMT",
    "products": [
     {
      "product": "P-201",
@@ -1726,6 +1828,7 @@
    "site": "sg01",
    "area": "smt",
    "line": "smt-l4",
+   "feeder": "MDP-SMT",
    "products": [
     {
      "product": "P-201",
@@ -1747,6 +1850,7 @@
    "site": "sg01",
    "area": "smt",
    "line": "smt-l4",
+   "feeder": "MDP-SMT",
    "products": [
     {
      "product": "P-201",
@@ -1768,6 +1872,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l1",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -1793,6 +1898,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l1",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -1818,6 +1924,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l1",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -1843,6 +1950,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l1",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -1868,6 +1976,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l1",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -1893,6 +2002,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l1",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -1918,6 +2028,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l1",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -1943,6 +2054,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l1",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -1968,6 +2080,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l1",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -1993,6 +2106,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l1",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2018,6 +2132,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l2",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2043,6 +2158,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l2",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2068,6 +2184,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l2",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2093,6 +2210,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l2",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2118,6 +2236,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l2",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2143,6 +2262,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l2",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2168,6 +2288,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l2",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2193,6 +2314,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l2",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2218,6 +2340,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l2",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2243,6 +2366,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l2",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2268,6 +2392,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l3",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2293,6 +2418,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l3",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2318,6 +2444,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l3",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2343,6 +2470,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l3",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2368,6 +2496,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l3",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2393,6 +2522,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l3",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2418,6 +2548,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l3",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2443,6 +2574,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l3",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2468,6 +2600,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l3",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2493,6 +2626,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l3",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2518,6 +2652,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l4",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2543,6 +2678,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l4",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2568,6 +2704,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l4",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2593,6 +2730,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l4",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2618,6 +2756,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l4",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2643,6 +2782,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l4",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2668,6 +2808,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l4",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2693,6 +2834,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l4",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2718,6 +2860,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l4",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2743,6 +2886,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l4",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2768,6 +2912,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l5",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2793,6 +2938,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l5",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2818,6 +2964,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l5",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2843,6 +2990,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l5",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2868,6 +3016,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l5",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2893,6 +3042,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l5",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2918,6 +3068,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l5",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2943,6 +3094,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l5",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2968,6 +3120,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l5",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -2993,6 +3146,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l5",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -3018,6 +3172,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l6",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -3043,6 +3198,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l6",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -3068,6 +3224,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l6",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -3093,6 +3250,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l6",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -3118,6 +3276,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l6",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -3143,6 +3302,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l6",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -3168,6 +3328,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l6",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -3193,6 +3354,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l6",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -3218,6 +3380,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l6",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -3243,6 +3406,7 @@
    "site": "sg01",
    "area": "assembly",
    "line": "asm-l6",
+   "feeder": "MDP-ASM",
    "products": [
     {
      "product": "P-301",
@@ -3268,6 +3432,7 @@
    "site": "sg01",
    "area": "test",
    "line": "tst-l1",
+   "feeder": "MDP-TST",
    "products": [
     {
      "product": "P-301",
@@ -3293,6 +3458,7 @@
    "site": "sg01",
    "area": "test",
    "line": "tst-l1",
+   "feeder": "MDP-TST",
    "products": [
     {
      "product": "P-301",
@@ -3318,6 +3484,7 @@
    "site": "sg01",
    "area": "test",
    "line": "tst-l1",
+   "feeder": "MDP-TST",
    "products": [
     {
      "product": "P-301",
@@ -3343,6 +3510,7 @@
    "site": "sg01",
    "area": "test",
    "line": "tst-l1",
+   "feeder": "MDP-TST",
    "products": [
     {
      "product": "P-301",
@@ -3368,6 +3536,7 @@
    "site": "sg01",
    "area": "test",
    "line": "tst-l1",
+   "feeder": "MDP-TST",
    "products": [
     {
      "product": "P-301",
@@ -3393,6 +3562,7 @@
    "site": "sg01",
    "area": "test",
    "line": "tst-l1",
+   "feeder": "MDP-TST",
    "products": [
     {
      "product": "P-301",
@@ -3418,6 +3588,7 @@
    "site": "sg01",
    "area": "test",
    "line": "tst-l1",
+   "feeder": "MDP-TST",
    "products": [
     {
      "product": "P-301",
@@ -3443,6 +3614,7 @@
    "site": "sg01",
    "area": "test",
    "line": "tst-l1",
+   "feeder": "MDP-TST",
    "products": [
     {
      "product": "P-301",
@@ -3468,6 +3640,7 @@
    "site": "sg01",
    "area": "test",
    "line": "tst-l2",
+   "feeder": "MDP-TST",
    "products": [
     {
      "product": "P-301",
@@ -3493,6 +3666,7 @@
    "site": "sg01",
    "area": "test",
    "line": "tst-l2",
+   "feeder": "MDP-TST",
    "products": [
     {
      "product": "P-301",
@@ -3518,6 +3692,7 @@
    "site": "sg01",
    "area": "test",
    "line": "tst-l2",
+   "feeder": "MDP-TST",
    "products": [
     {
      "product": "P-301",
@@ -3543,6 +3718,7 @@
    "site": "sg01",
    "area": "test",
    "line": "tst-l2",
+   "feeder": "MDP-TST",
    "products": [
     {
      "product": "P-301",
@@ -3568,6 +3744,7 @@
    "site": "sg01",
    "area": "test",
    "line": "tst-l2",
+   "feeder": "MDP-TST",
    "products": [
     {
      "product": "P-301",
@@ -3593,6 +3770,7 @@
    "site": "sg01",
    "area": "test",
    "line": "tst-l2",
+   "feeder": "MDP-TST",
    "products": [
     {
      "product": "P-301",
@@ -3618,6 +3796,7 @@
    "site": "sg01",
    "area": "test",
    "line": "tst-l2",
+   "feeder": "MDP-TST",
    "products": [
     {
      "product": "P-301",
@@ -3643,6 +3822,7 @@
    "site": "sg01",
    "area": "test",
    "line": "tst-l2",
+   "feeder": "MDP-TST",
    "products": [
     {
      "product": "P-301",
@@ -3668,6 +3848,7 @@
    "site": "sg01",
    "area": "test",
    "line": "tst-l3",
+   "feeder": "MDP-TST",
    "products": [
     {
      "product": "P-301",
@@ -3693,6 +3874,7 @@
    "site": "sg01",
    "area": "test",
    "line": "tst-l3",
+   "feeder": "MDP-TST",
    "products": [
     {
      "product": "P-301",
@@ -3718,6 +3900,7 @@
    "site": "sg01",
    "area": "test",
    "line": "tst-l3",
+   "feeder": "MDP-TST",
    "products": [
     {
      "product": "P-301",
@@ -3743,6 +3926,7 @@
    "site": "sg01",
    "area": "test",
    "line": "tst-l3",
+   "feeder": "MDP-TST",
    "products": [
     {
      "product": "P-301",
@@ -3768,6 +3952,7 @@
    "site": "sg01",
    "area": "test",
    "line": "tst-l3",
+   "feeder": "MDP-TST",
    "products": [
     {
      "product": "P-301",
@@ -3793,6 +3978,7 @@
    "site": "sg01",
    "area": "test",
    "line": "tst-l3",
+   "feeder": "MDP-TST",
    "products": [
     {
      "product": "P-301",
@@ -3818,6 +4004,7 @@
    "site": "sg01",
    "area": "test",
    "line": "tst-l3",
+   "feeder": "MDP-TST",
    "products": [
     {
      "product": "P-301",
@@ -3843,6 +4030,7 @@
    "site": "sg01",
    "area": "test",
    "line": "tst-l3",
+   "feeder": "MDP-TST",
    "products": [
     {
      "product": "P-301",
@@ -3868,6 +4056,7 @@
    "site": "sg01",
    "area": "test",
    "line": "tst-l4",
+   "feeder": "MDP-TST",
    "products": [
     {
      "product": "P-301",
@@ -3893,6 +4082,7 @@
    "site": "sg01",
    "area": "test",
    "line": "tst-l4",
+   "feeder": "MDP-TST",
    "products": [
     {
      "product": "P-301",
@@ -3918,6 +4108,7 @@
    "site": "sg01",
    "area": "test",
    "line": "tst-l4",
+   "feeder": "MDP-TST",
    "products": [
     {
      "product": "P-301",
@@ -3943,6 +4134,7 @@
    "site": "sg01",
    "area": "test",
    "line": "tst-l4",
+   "feeder": "MDP-TST",
    "products": [
     {
      "product": "P-301",
@@ -3968,6 +4160,7 @@
    "site": "sg01",
    "area": "test",
    "line": "tst-l4",
+   "feeder": "MDP-TST",
    "products": [
     {
      "product": "P-301",
@@ -3993,6 +4186,7 @@
    "site": "sg01",
    "area": "test",
    "line": "tst-l4",
+   "feeder": "MDP-TST",
    "products": [
     {
      "product": "P-301",
@@ -4018,6 +4212,7 @@
    "site": "sg01",
    "area": "test",
    "line": "tst-l4",
+   "feeder": "MDP-TST",
    "products": [
     {
      "product": "P-301",
@@ -4043,6 +4238,7 @@
    "site": "sg01",
    "area": "test",
    "line": "tst-l4",
+   "feeder": "MDP-TST",
    "products": [
     {
      "product": "P-301",
@@ -4068,6 +4264,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l1",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4085,6 +4282,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l1",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4102,6 +4300,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l1",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4119,6 +4318,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l1",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4136,6 +4336,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l1",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4153,6 +4354,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l1",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4170,6 +4372,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l1",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4187,6 +4390,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l1",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4204,6 +4408,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l1",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4221,6 +4426,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l2",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4238,6 +4444,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l2",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4255,6 +4462,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l2",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4272,6 +4480,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l2",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4289,6 +4498,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l2",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4306,6 +4516,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l2",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4323,6 +4534,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l2",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4340,6 +4552,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l2",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4357,6 +4570,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l2",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4374,6 +4588,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l3",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4391,6 +4606,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l3",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4408,6 +4624,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l3",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4425,6 +4642,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l3",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4442,6 +4660,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l3",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4459,6 +4678,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l3",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4476,6 +4696,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l3",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4493,6 +4714,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l3",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4510,6 +4732,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l3",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4527,6 +4750,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l4",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4544,6 +4768,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l4",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4561,6 +4786,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l4",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4578,6 +4804,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l4",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4595,6 +4822,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l4",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4612,6 +4840,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l4",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4629,6 +4858,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l4",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4646,6 +4876,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l4",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",
@@ -4663,6 +4894,7 @@
    "site": "sg01",
    "area": "packing",
    "line": "pkg-l4",
+   "feeder": "MDP-PKG",
    "products": [
     {
      "product": "P-401",

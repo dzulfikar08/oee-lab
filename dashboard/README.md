@@ -10,12 +10,19 @@ SolidJS and TanStack Query (Solid Query). Talks only to the reporting API under 
 | Layout | The floor plan designer: place machines, draw walkways and halls, mark start points. Saved as revisions. |
 | Definitions | What each lamp colour means and how each state counts. Changes add a versioned row; the effect on past reports is shown side by side. |
 
+## Power
+
+The EMS decides about power, never the lamps. `useMachinePower()` applies the same rule as the
+reports: a dead feeder upstream wins, a report older than the plant's staleness limit means
+"unknown". Machines without power go dark on the map and the cards and leave the breakdown list;
+a banner names the dead feeder and the cause, or says plainly that there is no EMS data.
+
 ## Live data without polling
 
 `src/live.ts` opens one `EventSource` on `/api/stream`. The server sends a snapshot, then
 every committed lamp change. Each one is written into the TanStack Query cache
 (`setQueryData(['live'])`), so the board re-renders only the tile that changed. When the
-server says the hourly rollup moved, report queries are invalidated and refetch if they
+server says the hourly rollup moved (EMS reports arrive the same way, into a `['power']` cache), report queries are invalidated and refetch if they
 are on screen; when a definition changes, definitions and reports refetch. No component
 sets a refresh interval.
 

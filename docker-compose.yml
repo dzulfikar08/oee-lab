@@ -2,6 +2,7 @@ name: oee-lab
 
 services:
   db:
+    restart: unless-stopped
     image: timescale/timescaledb:latest-pg17
     environment:
       POSTGRES_USER: oee
@@ -16,6 +17,7 @@ services:
       retries: 30
 
   nats:
+    restart: unless-stopped
     image: nats:2.15-alpine
     command: ["-c", "/etc/nats/nats.conf"]
     volumes:
@@ -32,6 +34,7 @@ services:
 
   # Team "platform/reporting": consumes JetStream, owns the database and the OEE API.
   reporting:
+    restart: unless-stopped
     build: { context: ., dockerfile: reporting-service/Dockerfile }
     environment:
       DATABASE_URL: postgres://oee:${POSTGRES_PASSWORD:-oee}@db:5432/oee
@@ -48,6 +51,7 @@ services:
 
   # Team "floor apps": the dashboard. Talks only to the reporting API.
   dashboard:
+    restart: unless-stopped
     build: { context: ., dockerfile: dashboard/Dockerfile }
     environment:
       API_URL: http://reporting:8787
@@ -57,6 +61,7 @@ services:
 
   # Team "edge/automation": the machines. Talks only MQTT to the broker.
   machines:
+    restart: unless-stopped
     build: { context: ., dockerfile: machine-app/Dockerfile }
     environment:
       MQTT_URL: mqtt://nats:1883

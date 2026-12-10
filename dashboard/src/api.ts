@@ -1,10 +1,14 @@
 // Typed access to the reporting API. Server state lives in TanStack Query.
-export type Machine = { id: number; code: string; name: string; line_id: number; line: string; area: string };
+export type Machine = { id: number; code: string; name: string; line_id: number; line: string; area: string; feeder_id: number | null };
+export type Feeder = { id: number; code: string; name: string; parent_id: number | null };
+export type Supply = { id: number; code: string; name: string; energized: boolean | null };
+export type LivePower = { feeder_id: number; feeder: string; supply_id: number; ts: string; seq: number };
 export type Color = { id: number; code: string; hex: string };
 export type State = { id: number; code: string; name: string };
 export type Meta = {
-  plant: { code: string; timezone: string; day_start: string; shift_hours: number };
+  plant: { code: string; timezone: string; day_start: string; shift_hours: number; ems_stale_after_s: number };
   machines: Machine[]; colors: Color[]; states: State[]; products: { id: number; code: string; name: string }[];
+  feeders: Feeder[]; supplies: Supply[];
 };
 export type LiveState = {
   machine_id: number; machine: string; color_id: number; product_id: number | null;
@@ -21,10 +25,11 @@ export type Grain = "hour" | "shift" | "day" | "week" | "all";
 export type Losses = {
   byState: { state_id: number; time_class: TimeClass; seconds: number; entries: number }[];
   byMachine: { machine_id: number; seconds: number }[];
+  bySupply: { supply_id: number; seconds: number }[];
 };
 export type Timeline = {
   from: string; to: string; machines: number[];
-  rows: { machine_id: number; s: string; e: string; color_id: number; state_id: number | null; time_class: TimeClass | null }[];
+  rows: { machine_id: number; s: string; e: string; color_id: number; supply_id: number; state_id: number | null; time_class: TimeClass | null }[];
 };
 export type DefinitionRow = { version: number; valid_from: string; recorded_at: string; recorded_by: string; reason: string };
 export type Definitions = {
@@ -32,6 +37,8 @@ export type Definitions = {
   colorMap: (DefinitionRow & { color_id: number; state_id: number })[];
   stateRules: (DefinitionRow & { state_id: number; time_class: TimeClass })[];
   current: { color_id: number; state_id: number; time_class: TimeClass }[];
+  supplyMap: (DefinitionRow & { supply_id: number; state_id: number })[];
+  currentSupply: { supply_id: number; state_id: number; time_class: TimeClass }[];
 };
 export type CalendarNow = { hour: string; production_date: string; shift_no: number; shift_start: string; day_start: string; week_start: string; now: string };
 
@@ -57,7 +64,7 @@ const qs = (p: Record<string, string | number | null | undefined>) =>
 export const api = {
   meta: () => req<Meta>("/api/meta"),
   now: () => req<CalendarNow>("/api/calendar/now"),
-  live: () => req<{ states: LiveState[] }>("/api/live"),
+  live: () => req<{ states: LiveState[]; power: LivePower[] }>("/api/live"),
   report: (p: { grain: Grain; from: string; to: string; by?: "plant" | "machine"; machine?: number | null; version?: number | null }) =>
     req<Report>(`/api/report?${qs(p)}`),
   losses: (p: { from: string; to: string; machine?: number | null; version?: number | null }) => req<Losses>(`/api/losses?${qs(p)}`),
@@ -68,6 +75,8 @@ export const api = {
     req<{ revision: number }>("/api/layout", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }),
   addColorMap: (b: { color_id: number; state_id: number; valid_from: string; reason: string; recorded_by?: string }) =>
     req("/api/definitions/color-map", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }),
+  addSupplyMap: (b: { supply_id: number; state_id: number; valid_from: string; reason: string; recorded_by?: string }) =>
+    req("/api/definitions/supply-map", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }),
   addStateRule: (b: { state_id: number; time_class: TimeClass; valid_from: string; reason: string; recorded_by?: string }) =>
     req("/api/definitions/state-rule", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }),
 };

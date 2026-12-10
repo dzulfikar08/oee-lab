@@ -4,7 +4,7 @@
 //
 //   bun src/backfill.ts --months 6 [--machines 200] [--end 2026-12-10T00:00:00Z] > history.ndjson
 import { parseArgs } from "node:util";
-import { Counter, Machine, loadRegister, topic, type Asset } from "./model";
+import { Counter, Machine, loadRegister, loadFeeders, topic, powerTopic, outageSchedule, deadIntervals, feederReading, type Asset } from "./model";
 
 const { values: o } = parseArgs({
   options: {
@@ -22,6 +22,8 @@ const start = Math.floor((end - days * 24 * H) / H) * H;
 const windowMs = Number(o.window) * 1000;
 
 const reg = await loadRegister();
+const feeders = await loadFeeders();
+const outages = outageSchedule(feeders, start, end);
 const assets = reg.machines.slice(0, Number(o.machines));
 const out = Bun.stdout.writer();
 let n = 0;
@@ -33,6 +35,23 @@ function line(a: Asset, kind: "state" | "count", payload: object) {
 }
 
 const t0 = performance.now();
+
+// The EMS: a reading per feeder at every change and every 5 minutes.
+const HEARTBEAT = 5 * 60_000;
+for (const f of feeders) {
+  let seq = 0;
+  const changes = outages.flatMap((o) => [o.from, o.to]).filter((t) => t > start && t < end);
+  const times = [...new Set([...Array.from({ length: Math.ceil((end - start) / HEARTBEAT) }, (_, i) => start + i * HEARTBEAT), ...changes])].sort((x, y) => x - y);
+  for (const t of times) {
+    const r = feederReading(feeders, outages, f.code, t);
+    out.write(JSON.stringify({ topic: powerTopic(reg.site, f.code), payload: {
+      schema: "oee.power-state/1", feeder: f.code, seq: ++seq, ts: iso(t), energized: r.energized,
+      ...(r.energized ? { voltage_v: 400 } : { cause: r.cause, voltage_v: 0 }) } }) + "\n");
+    n++;
+  }
+  await out.flush();
+}
+
 for (const a of assets) {
   const m = new Machine(a);
   const counter = new Counter(m, windowMs);
@@ -41,12 +60,25 @@ for (const a of assets) {
     line(a, "count", { schema: "oee.part-count/1", machine: a.code, seq: ++seq, ts: iso(c.ts), window_s: c.window_s, product: c.product, good: c.good, reject: c.reject });
   let cur = m.start(start);
   line(a, "state", { schema: "oee.lamp-state/1", machine: a.code, seq: ++seq, ts: iso(cur.ts), color: cur.color, product: cur.product });
+  // While its panel has no power the machine is dark and silent; when power returns it restarts.
+  const dead = deadIntervals(feeders, outages, a.feeder);
+  let d = 0;
   let t = start;
   while (t < end) {
-    const next = Math.min(m.nextAt(), end);
+    while (d < dead.length && dead[d].to <= t) d++;
+    const cut = d < dead.length ? dead[d].from : Infinity;
+    const next = Math.min(m.nextAt(), end, Math.max(cut, t));
     counter.advance(t, next, m.color, m.product, emitCount);
     t = next;
     if (t >= end) break;
+    if (t >= cut) {
+      counter.flush(emitCount);
+      t = Math.min(dead[d].to, end);
+      if (t >= end) break;
+      const tr = m.restore(t);
+      line(a, "state", { schema: "oee.lamp-state/1", machine: a.code, seq: ++seq, ts: iso(tr.ts), color: tr.color, product: tr.product });
+      continue;
+    }
     const tr = m.step(t);
     if (tr) line(a, "state", { schema: "oee.lamp-state/1", machine: a.code, seq: ++seq, ts: iso(tr.ts), color: tr.color, product: tr.product });
   }
@@ -54,4 +86,4 @@ for (const a of assets) {
   await out.flush();
 }
 await out.end();
-console.error(`backfill: ${assets.length} machines, ${days.toFixed(0)} days, ${n} messages in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+console.error(`backfill: ${assets.length} machines, ${feeders.length} feeders, ${outages.length} power outages, ${days.toFixed(0)} days, ${n} messages in ${((performance.now() - t0) / 1000).toFixed(1)} s`);

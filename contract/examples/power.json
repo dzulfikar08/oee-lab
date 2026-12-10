@@ -1,0 +1,2 @@
+{ "topic": "oee/v1/sg01/energy/ems/UTIL-IN/power",
+  "payload": { "schema": "oee.power-state/1", "feeder": "UTIL-IN", "seq": 88120, "ts": "2026-12-10T14:02:07.200+08:00", "energized": false, "cause": "UTILITY", "voltage_v": 0 } }

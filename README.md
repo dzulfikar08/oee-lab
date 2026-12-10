@@ -67,14 +67,14 @@ docker compose run --rm -T machines bun src/backfill.ts --months 6 \
 ```
 
 - Dashboard: http://localhost:8080
-- Machine edge panel: http://localhost:8081 (pick a machine, set its lamp, watch the dashboard)
+- Machine edge panel: http://localhost:8081 (pick a machine, set its lamp, cut the power, silence the EMS, watch the dashboard)
 - API: http://localhost:8787/api/ingest/stats
 - NATS monitoring: http://localhost:8222
 
 Tests and checks (with the stack running):
 
 ```sh
-cd reporting-service && bun install && bun test        # formula, versioning, idempotency, layouts
+cd reporting-service && bun install && bun test        # formula, versioning, idempotency, layouts, power
 cd dashboard && bun install && bun test                # walking routes
 cd machine-app && bun install && bun tools/handcheck.ts   # hand-checked shift through MQTT
 cd reporting-service && bun bench/bench.ts             # report query benchmark
@@ -89,6 +89,7 @@ node tools/screenshots.mjs                             # README screenshots (add
 flowchart LR
   subgraph edge["machine-app (edge team)"]
     sim["200 simulated machines<br/>24 line gateways"]
+    emsn["EMS meters<br/>6 feeders"]
     panel["edge panel :8081"]
   end
   subgraph broker["NATS 2.15"]
@@ -106,9 +107,10 @@ flowchart LR
   dash["dashboard :8080<br/>(floor apps team)"]
 
   sim -- "MQTT QoS 1<br/>oee/v1/site/area/line/machine/state|count" --> mqtt --> ingest --> consumer
+  emsn -- "oee/v1/site/energy/ems/feeder/power" --> mqtt
   consumer -- "invalid" --> dlq
   consumer -- "insert ... on conflict do nothing" --> db
-  consumer -- "committed lamp states" --> live --> api
+  consumer -- "committed lamp and power states" --> live --> api
   refresher --> db
   api -- "SQL functions" --> db
   api -- "server-sent events" --> dash
@@ -146,21 +148,26 @@ erDiagram
   lamp_event ||--o{ lamp_hourly : "rolled up"
   part_count ||--o{ part_count_hourly : "continuous aggregate"
   calendar_hour ||--o{ lamp_hourly : "shift, day, week"
+  feeder ||--o{ machine : feeds
+  feeder ||--o{ power_event : "raw EMS, hypertable"
+  supply_status ||--o{ supply_state_map : "valid_from"
+  power_event ||--o{ lamp_hourly : "supply status"
 
   lamp_event { smallint machine_id PK; timestamptz ts PK; bigint seq PK; smallint color_id; smallint product_id }
   part_count { smallint machine_id PK; timestamptz ts PK; bigint seq PK; smallint product_id; int window_s; int good; int reject }
   color_state_map { bigint version PK; smallint color_id; smallint state_id; timestamptz valid_from; text reason }
   state_oee_rule { bigint version PK; smallint state_id; time_class time_class; timestamptz valid_from; text reason }
-  lamp_hourly { smallint machine_id PK; timestamptz hour PK; smallint color_id PK; float seconds; int entries }
+  lamp_hourly { smallint machine_id PK; timestamptz hour PK; smallint color_id PK; smallint supply_id PK; float seconds; int entries }
+  power_event { smallint feeder_id PK; timestamptz ts PK; bigint seq PK; smallint supply_id }
   calendar_hour { timestamptz hour PK; date production_date; smallint shift_no; timestamptz shift_start }
 ```
 
 | Layer | Where | Notes |
 |---|---|---|
 | Master data | plain tables | plant, area, line, machine, product, ideal cycle per machine and product |
-| Definitions | plain tables, append-only | `color_state_map` (colour → state), `state_oee_rule` (state → run / loss / planned) |
-| Raw events | hypertables, 7-day chunks, compressed after 14 days | `lamp_event`, `part_count`; append-only trigger |
-| Hourly rollups | `lamp_hourly` (hypertable, compressed after 7 days), `part_count_hourly` (continuous aggregate) | Stored per **colour**, not per state |
+| Definitions | plain tables, append-only | `color_state_map` (colour → state), `supply_state_map` (EMS power-loss cause → state), `state_oee_rule` (state → run / loss / planned) |
+| Raw events | hypertables, compressed after 14 days | `lamp_event`, `part_count`, `power_event` (EMS); append-only trigger |
+| Hourly rollups | `lamp_hourly` (hypertable, compressed after 7 days), `part_count_hourly` (continuous aggregate) | Stored per **colour and supply status**, not per state |
 | Calendar | `calendar_hour` | Hour → production date, shift (06:00, 14:00, 22:00 Singapore time), week |
 | Reports | SQL functions `oee_report`, `loss_by_state`, `state_timeline`; BI views | One formula: `oee_metrics()` |
 
@@ -234,6 +241,45 @@ and T-junctions become nodes (`dashboard/src/layout/route.ts`, with tests).
 
 ![Layout designer](docs/screenshots/layout-editor.png)
 
+## When the power goes off
+
+A machine that loses power stops mid-state. Its lamp goes dark, but its edge cannot publish
+that, so the lamp data simply stops and the last colour (often green) appears to go on.
+Guessing from the lamp data ("many machines went dark at once, so it must be the grid") is
+the kind of fallback that is wrong exactly when it matters: a shift change, a planned
+shutdown, a network fault at the edge all look the same.
+
+So power is judged by the **energy monitoring system (EMS)**, which measures every feeder
+(the utility incomer and one main panel per area) on its own UPS and publishes
+`oee/v1/{site}/energy/ems/{feeder}/power`: energized or not, and if not, why (utility supply
+lost, breaker trip, isolated on purpose, unknown), on every change and at least every
+5 minutes. The rule, applied by the reports, the live floor and the timeline alike:
+
+| The EMS says, for the machine's feeder or anything upstream | The time counts as |
+|---|---|
+| No power (the highest dead feeder gives the cause) | The power-loss state for that cause, whatever the lamp last said |
+| Energized | What the lamp says |
+| Nothing for more than 15 minutes (`plant.ems_stale_after`) | What the lamp says, marked *no EMS data*: unverified, and shown as such |
+
+What each cause means (utility outage, power trip, isolated for maintenance, no power) and
+how it counts in OEE are versioned definitions like the lamp colours. By default a utility
+outage is an unplanned stop: production was lost. A plant that reports "OEE under our
+control" adds one row making it a planned stop. The rollup stores time per lamp colour
+**and** supply status, so all of this is applied when reading, and an EMS report that
+arrives late corrects history like any late event.
+
+On the floor a dead feeder raises a banner naming it and the cause; its machines go dark
+and drop out of the breakdown list (their red lamps are stale, not breakdowns). The Losses
+page shows how much machine time the EMS vouched for, and the timeline hatches power loss and
+fades time without EMS data. After power returns, machines come back with their alarm lamp
+on; that restart time counts by the lamp (a breakdown), which is a deliberate simplification.
+
+![A breaker trip on the assembly panel](docs/screenshots/floor-power-trip.png)
+
+Tests in `reporting-service/test/power.test.ts`: an outage overriding a stale green lamp, a
+trip affecting only its panel, the EMS going quiet (lamp OFF stays "switched off", not an
+outage), raw and rollup agreeing, and older definition versions still giving lamp-only numbers.
+
 ## The same state on both sides
 
 The machine team's edge panel (left) and the dashboard (right). ASM-004 was set to red
@@ -247,21 +293,27 @@ maintenance is drawn.
 
 | From | To | p50 | p95 | p99 | Samples |
 |---|---|---:|---:|---:|---:|
-| Lamp set on the machine panel | Machine repainted on the dashboard's floor plan (MutationObserver, next frame) | 30 ms | 45 ms | 54 ms | 100 |
-| Machine timestamp, every live lamp change | Event received in the browser | 13 ms | 18 ms | 27 ms | 190 |
-| Machine timestamp | Committed in TimescaleDB (`/api/ingest/stats`) | 10 ms | | | 385 |
+| Lamp set on the machine panel | Machine repainted on the dashboard's floor plan (MutationObserver, next frame) | 31 ms | 47 ms | 62 ms | 100 |
+| Machine timestamp, every live lamp change | Event received in the browser | 16 ms | 25 ms | 34 ms | 187 |
 
 Most of the path is the 5 ms batching window in the ingest consumer and the database commit.
 While a 100,000-message burst is being ingested, live changes wait behind it; a separate
 consumer for live state would avoid that (not done here).
 
 **Ingest throughput** (`machine-app/tools/burst.ts 100000`, 24 MQTT connections, QoS 1, while the
-simulator kept running): the broker accepted and acknowledged 100,000 messages in 3.6 s
-(28,000/s); all of them were validated, written and acked by the reporting service after
-6.6 s, **15,300 messages/s end to end**. During the burst the reporting service used 3 to 12 % of
-one core and 80 MB of memory; PostgreSQL used one full core. The first version of the
-batcher managed 2,000/s because it queued many small batches; letting the next batch fill
-while one is being written fixed that.
+simulator kept running): the broker accepted and acknowledged 100,000 messages in 3.5 s
+(28,800/s); all of them were validated, written and acked by the reporting service after
+6.5 s, **15,300 messages/s end to end**. During the burst the reporting service used 3 to 12 % of
+one core and 80 MB of memory; PostgreSQL used one full core. Two things learned on the way:
+
+- The first batcher managed 2,000/s because it queued many small batches; letting the next
+  batch fill while one is being written fixed that.
+- The burst tool first sent backdated lamp events. A late lamp event changes history until
+  that machine's next event, which here was 17 months later, so every burst forced a
+  17-month recompute and throughput fell to 2,700/s. The refresher now recomputes only up to
+  each machine's next event and shares one pass between machines with the same window, and
+  the burst sends zero-part counts timestamped now, which measures ingest rather than a
+  late-data pathology.
 
 ## Reports
 
@@ -302,25 +354,26 @@ simulator was running live.
 - Machine: AMD Ryzen 5 PRO 4650U with Radeon Graphics, 12 threads, 31 GB RAM; database in Docker on the same laptop
 - PostgreSQL 17.12, TimescaleDB 2.32.2
 - Data: 200 machines, 2026-06-10 to 2026-12-10 (182 days)
-- Raw: 1,670,871 lamp events (37 MB compressed), 5,569,896 part counts (106 MB); rollup: 1,637,321 lamp-hours (35 MB)
+- Raw: 1,671,071 lamp events (37 MB compressed), 5,565,197 part counts (106 MB); rollup: 1,640,569 lamp-hours (35 MB)
 - Median of 7 runs after one warm-up (3 runs for the whole-history raw queries), timed from the client
 
 | Query | Rows | From rollups | From raw events | Speed-up | Max OEE difference |
 |---|---:|---:|---:|---:|---:|
-| Plant, by hour, last 24 h | 24 | 11.8 ms | 116 ms | 10× | 4.4e-16 |
-| Plant, by shift, last 7 days | 22 | 29.5 ms | 376 ms | 13× | 7.8e-16 |
-| Plant, by day, last 30 days | 31 | 96.9 ms | 1560 ms | 16× | 1.4e-15 |
-| Plant, by week, all 182 days | 27 | 1071.4 ms | 11237 ms | 10× | 2.8e-15 |
-| One machine, by shift, last 7 days | 22 | 7.8 ms | 13 ms | 2× | 2.2e-16 |
-| One machine, by week, all 182 days | 27 | 30.4 ms | 81 ms | 3× | 6.7e-16 |
-| Every machine, by day, last 30 days (6,000 rows) | 6200 | 1075.6 ms |  |  |  |
-| Every machine, whole range, all 182 days | 200 | 5544.1 ms | 13641 ms | 2× | 7.3e-15 |
-| Plant, by day, last 30 days, definitions as of version 7 | 31 | 115.9 ms |  |  |  |
-| Downtime Pareto, last 7 days | 6 | 26.8 ms |  |  |  |
-| Timeline, one line (10 machines), 24 h, from raw events | 378 | 18.0 ms |  |  |  |
+| Plant, by hour, last 24 h | 24 | 20.1 ms | 162 ms | 8× | 4.4e-16 |
+| Plant, by shift, last 7 days | 22 | 33.7 ms | 689 ms | 20× | 8.9e-16 |
+| Plant, by day, last 30 days | 31 | 140.4 ms | 1856 ms | 13× | 8.9e-16 |
+| Plant, by week, all 182 days | 27 | 469.7 ms | 16942 ms | 36× | 3.1e-15 |
+| One machine, by shift, last 7 days | 22 | 8.6 ms | 62 ms | 7× | 3.3e-16 |
+| One machine, by week, all 182 days | 27 | 35.0 ms | 719 ms | 21× | 5.6e-16 |
+| Every machine, by day, last 30 days (6,000 rows) | 6200 | 1079.6 ms |  |  |  |
+| Every machine, whole range, all 182 days | 200 | 5700.0 ms | 17428 ms | 3× | 6.0e-15 |
+| Plant, by day, last 30 days, definitions as of version 7 | 31 | 128.7 ms |  |  |  |
+| Downtime Pareto, last 7 days | 8 | 55.9 ms |  |  |  |
+| Timeline, one line (10 machines), 24 h, from raw events | 324 | 28.0 ms |  |  |  |
 
 "From raw events" runs the same report through `oee_report_raw()`, which builds state
-intervals from `lamp_event` with `lead()` for the whole range at query time. Both give the
+intervals from `lamp_event` with `lead()` and cuts them by the EMS supply intervals, for the
+whole range at query time. Both give the
 same OEE (the last column is the largest difference in any bucket).
 
 What made the difference, measured along the way:
@@ -337,16 +390,19 @@ What made the difference, measured along the way:
   (7.2 s vs 2.2 s for 120k rows); the ingest resolves every reference before writing instead.
 - **Compression.** Raw lamp events compress to 37 MB, part counts to 106 MB, the hourly
   rollup from 211 MB to 35 MB. It did not change query times here.
+- **EMS heartbeats merged early.** Feeder reports every 5 minutes are merged into runs of the
+  same state before they are combined with lamp intervals, so a day of heartbeats is usually
+  one interval per feeder.
 
-The slow path is per-machine reporting over long ranges (5.5 s for 200 machines × 182
+The slow path is per-machine reporting over long ranges (5.7 s for 200 machines × 182
 days). The next step would be a daily rollup per colour (a hierarchical continuous
 aggregate) used for days without a definition boundary.
 
-Bulk history: 7.23 million messages generated, validated and imported in 210 s on the first
-run (34,000/s) through a staging table and `INSERT ... ON CONFLICT DO NOTHING`, so a
-re-import is harmless; rollups for the six months took another 36 s. A second run took 417 s
-because the compression policy compressed chunks during the import; the importer now
-pauses it.
+Bulk history: 7.55 million messages (machines and EMS) generated, validated and imported in
+236 s (32,000/s) through a staging table and `INSERT ... ON CONFLICT DO NOTHING`, so a
+re-import is harmless; rollups for the six months took another 34 s. Runs on this laptop
+ranged from 210 s to 367 s depending on what else it was doing. One run took 417 s because the
+compression policy compressed chunks mid-import; the importer now pauses it.
 
 ## Choices made here
 
@@ -363,11 +419,13 @@ pauses it.
   and passes through proxies as plain HTTP.
 - Live fan-out happens after the database commit, so the floor never shows a state the reports
   do not have. It costs a few milliseconds.
+- Power distribution: one utility incomer feeding one main panel per area; the EMS reports
+  every feeder at least every 5 minutes and a report is trusted for 15 minutes.
 - No authentication, no TLS: a lab on localhost. See below.
 
 ## What I would do in production
 
-- **Edge.** Real PLC or IO-Link signals into an edge gateway that buffers to disk while the
+- **Edge.** Real PLC or IO-Link signals into an edge gateway on a UPS (like the EMS) that buffers to disk while the
   network is down and publishes over MQTT with TLS and a client certificate per gateway.
   NATS leaf nodes per site, so a plant keeps working when the link to the centre fails.
 - **Auth.** Broker accounts with per-gateway publish permissions (`oee.v1.sg01.moulding.>`),

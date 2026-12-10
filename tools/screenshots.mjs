@@ -8,6 +8,7 @@ const OUT = process.argv[2] ?? "docs/screenshots";
 const SKIP_DEFS = process.argv.includes("--skip-definitions");
 const AFTER_ONLY = process.argv.includes("--definitions-after-only");
 const DASH = process.env.DASH ?? "http://localhost:8080";
+const MACH = process.env.MACH ?? "http://localhost:8081";
 const browser = await chromium.launch();
 const errors = [];
 const page = async (w, h) => {
@@ -31,6 +32,13 @@ await p.waitForTimeout(1500);
 await shot(p, "floor");
 await p.getByRole("radio", { name: "Map" }).click();
 
+// 1a. A breaker trip on the assembly panel: that hall goes dark and the EMS banner names it.
+await fetch(`${MACH}/api/outage`, { method: "POST", body: JSON.stringify({ feeder: "MDP-ASM", cause: "TRIP", minutes: 2 }) });
+await p.goto(`${DASH}/#/floor`);
+await p.waitForSelector(".power-banner");
+await p.waitForTimeout(3000);
+await shot(p, "floor-power-trip");
+
 // 1b. Layout designer with a walkway selected
 await p.goto(`${DASH}/#/layout`);
 await p.waitForSelector("svg.plan.editing g.mach");
@@ -53,6 +61,7 @@ await shot(p, "oee-day");
 // 4. Losses: Pareto and line timeline
 await p.goto(`${DASH}/#/losses`);
 await p.waitForSelector(".bars");
+await p.getByRole("radio", { name: "Last 24 hours" }).click();
 await p.waitForTimeout(3500);
 await shot(p, "losses");
 

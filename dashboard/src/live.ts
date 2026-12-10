@@ -4,9 +4,10 @@
 //   definitions       -> definitions and every report refetch
 import { createSignal } from "solid-js";
 import type { QueryClient } from "@tanstack/solid-query";
-import type { LiveState } from "./api";
+import type { LiveState, LivePower } from "./api";
 
 export type LiveMap = Record<number, LiveState>;
+export type PowerMap = Record<number, LivePower>;   // last EMS report per feeder
 
 const [status, setStatus] = createSignal<"connecting" | "live" | "down">("connecting");
 const [latency, setLatency] = createSignal<{ p50: number; p95: number; n: number } | null>(null);
@@ -43,6 +44,17 @@ export function connectLive(qc: QueryClient) {
       const s = JSON.parse((e as MessageEvent).data) as LiveState;
       record(Date.now() - Date.parse(s.ts));
       qc.setQueryData<LiveMap>(["live"], (old) => ({ ...(old ?? {}), [s.machine_id]: s }));
+    });
+    es.addEventListener("power-snapshot", (e) => {
+      const list = JSON.parse((e as MessageEvent).data) as LivePower[];
+      const map: PowerMap = {};
+      for (const p of list) map[p.feeder_id] = p;
+      qc.setQueryData(["power"], map);
+    });
+    // Every EMS report, heartbeats included: they are how the screen knows the EMS is alive.
+    es.addEventListener("power", (e) => {
+      const p = JSON.parse((e as MessageEvent).data) as LivePower;
+      qc.setQueryData<PowerMap>(["power"], (old) => ({ ...(old ?? {}), [p.feeder_id]: p }));
     });
     es.addEventListener("rollup", () => {
       // Rollups land every few seconds under load; reports at most every 15 s is plenty.

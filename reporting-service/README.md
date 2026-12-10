@@ -16,7 +16,7 @@ src/
   import.ts     bulk history import (NDJSON from the machine team)
   migrate.ts    SQL migrations, master data from the asset register
 db/migrations/  schema, functions (the OEE formula lives here, once), reference data
-test/           formula, hand-checked shift, definition versioning, idempotency
+test/           formula, hand-checked shift, definition versioning, idempotency, power (EMS), layouts
 bench/          report query benchmark
 ```
 
@@ -26,7 +26,7 @@ bench/          report query benchmark
 |---|---|---|---|
 | `OEE_INGEST` | `oee.v1.>` | 7 days | Everything the machines publish over MQTT |
 | `OEE_DLQ` | `oee.dlq.>` | 30 days | Rejected messages, reason in headers |
-| `OEE_LIVE` | `oee.live.v1.>` | last message per machine | Committed lamp states for live views |
+| `OEE_LIVE` | `oee.live.v1.>` | last message per subject | Committed lamp states per machine and EMS reports per feeder, for live views |
 
 The ingest consumer (`reporting-ingest`) is durable with explicit acks. Messages are
 batched (up to 1,000, or 5 ms), written in one transaction, and acked only after the
@@ -44,6 +44,7 @@ commit. If the database fails the batch is nak'd and redelivered; the primary ke
 | `GET /api/timeline?from&to&line&version` | Lamp state intervals, from raw events |
 | `GET /api/definitions` | Every definition row ever recorded, and what is valid now |
 | `POST /api/definitions/color-map` | `{color_id, state_id, valid_from, reason}` |
+| `POST /api/definitions/supply-map` | `{supply_id, state_id, valid_from, reason}`: what an EMS power-loss cause means |
 | `POST /api/definitions/state-rule` | `{state_id, time_class, valid_from, reason}` |
 | `GET /api/layout`, `POST /api/layout` | Floor plan (latest revision, or one generated from the asset register); save with `{doc, note, base}`, refused if someone saved since `base` |
 | `GET /api/ingest/stats` | Counters, edge-to-commit latency, consumer lag |

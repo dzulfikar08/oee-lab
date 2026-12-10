@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://oee-lab.local/contract/power-state.v1.json",
+  "title": "Feeder power state from the energy monitoring system (EMS), v1",
+  "description": "Published by the EMS for each feeder it measures: on every change, and as a heartbeat at least every 5 minutes. Topic: oee/v1/{site}/energy/ems/{feeder}/power",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "feeder",
+    "seq",
+    "ts",
+    "energized"
+  ],
+  "properties": {
+    "schema": {
+      "const": "oee.power-state/1"
+    },
+    "feeder": {
+      "type": "string",
+      "pattern": "^[A-Z]{2,5}-[A-Z]{2,4}$",
+      "description": "Feeder code from the asset register. Must match the topic."
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "ts": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the EMS measured this state."
+    },
+    "energized": {
+      "type": "boolean"
+    },
+    "cause": {
+      "enum": [
+        "UTILITY",
+        "TRIP",
+        "ISOLATED",
+        "UNKNOWN"
+      ],
+      "description": "Why the feeder has no power, as the EMS sees it: UTILITY = supply from the grid lost at the incomer; TRIP = protection tripped the breaker; ISOLATED = switched off on purpose (maintenance); UNKNOWN = dead, cause not known. Only when energized is false."
+    },
+    "voltage_v": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100000
+    }
+  },
+  "if": {
+    "properties": {
+      "energized": {
+        "const": false
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "cause": true
+    },
+    "required": [
+      "cause"
+    ]
+  },
+  "else": {
+    "properties": {
+      "cause": false
+    }
+  }
+}
