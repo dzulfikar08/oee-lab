@@ -5,6 +5,7 @@ import { api, type Grain } from "../api";
 import { LineChart } from "../charts/Line";
 import { useLabels, useDefinitions, pct, hours, num, bucketLabel } from "../lib";
 import { Status } from "./Floor";
+import { Select } from "../ui/Select";
 
 const GRAINS: { g: Grain; label: string; span: string; days: number }[] = [
   { g: "hour", label: "Hour", span: "last 24 hours", days: 1 },
@@ -75,22 +76,24 @@ export default function Oee() {
             )}
           </For>
         </div>
-        <label class="field">
-          <span>Machine</span>
-          <select value={machine() ?? ""} onChange={(e) => setMachine(e.currentTarget.value ? Number(e.currentTarget.value) : null)}>
-            <option value="">Whole plant</option>
-            <For each={[...labels().machine.values()]}>{(m) => <option value={m.id}>{m.code}, {m.name}</option>}</For>
-          </select>
-        </label>
-        <label class="field">
-          <span>Definitions</span>
-          <select value={version() ?? ""} onChange={(e) => setVersion(e.currentTarget.value ? Number(e.currentTarget.value) : null)}>
-            <option value="">Latest (version {defs.data?.version})</option>
-            <For each={[...(defs.data?.colorMap ?? []), ...(defs.data?.stateRules ?? [])].sort((a, b) => b.version - a.version).slice(1)}>
-              {(d) => <option value={d.version}>As of version {d.version}</option>}
-            </For>
-          </select>
-        </label>
+        <Select
+          label="Machine"
+          class="w-machine"
+          value={machine() ?? 0}
+          onChange={(v) => setMachine(v || null)}
+          options={[{ value: 0, label: "Whole plant" }, ...[...labels().machine.values()].map((m) => ({ value: m.id, label: m.code, hint: m.name }))]}
+        />
+        <Select
+          label="Definitions"
+          value={version() ?? 0}
+          onChange={(v) => setVersion(v || null)}
+          options={[
+            { value: 0, label: `Latest, version ${defs.data?.version ?? ""}` },
+            ...[...(defs.data?.colorMap ?? []), ...(defs.data?.stateRules ?? [])]
+              .sort((a, b) => b.version - a.version).slice(1)
+              .map((d) => ({ value: d.version, label: `As of version ${d.version}`, hint: d.reason })),
+          ]}
+        />
         <span class="filters-note">{GRAINS.find((x) => x.g === grain())!.span}{trend.data ? `, query ${trend.data.ms} ms` : ""}</span>
       </div>
 

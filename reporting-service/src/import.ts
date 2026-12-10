@@ -91,7 +91,9 @@ if (lines - rejected > 0) {
     select count(*)::int n from (
       select compress_chunk(c, if_not_compressed => true) from show_chunks('lamp_event', older_than => interval '14 days') c
       union all
-      select compress_chunk(c, if_not_compressed => true) from show_chunks('part_count', older_than => interval '14 days') c) x`;
+      select compress_chunk(c, if_not_compressed => true) from show_chunks('part_count', older_than => interval '14 days') c
+      union all
+      select compress_chunk(c, if_not_compressed => true) from show_chunks('lamp_hourly', older_than => interval '7 days') c) x`;
   const t4 = performance.now();
   console.error(`lamp rollup ${((t2 - t1) / 1000).toFixed(1)} s, count aggregate ${((t3 - t2) / 1000).toFixed(1)} s, compressed ${n} chunks in ${((t4 - t3) / 1000).toFixed(1)} s`);
 }

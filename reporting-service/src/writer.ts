@@ -26,6 +26,7 @@ export type WriteResult = {
   stateDuplicates: number;
   counts: number;
   countDuplicates: number;
+  oldestCount: number | null;   // ms; late counts need their hours re-aggregated
 };
 
 // Resolves codes to IDs. Returns an error string for a message that can never be written.
@@ -76,5 +77,6 @@ export async function writeBatch(sql: Sql, l: Lookups, states: LampState[], coun
     stateDuplicates: states.length - inserted.length,
     counts: countRows,
     countDuplicates: counts.length - countRows,
+    oldestCount: counts.length ? Math.min(...counts.map((m) => Date.parse(m.ts))) : null,
   };
 }

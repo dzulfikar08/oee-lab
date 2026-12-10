@@ -26,7 +26,12 @@ export function LineChart(props: { points: Point[]; height?: number; title: stri
     return d;
   });
   const ticks = [0, 0.25, 0.5, 0.75, 1];
-  const labelEvery = () => Math.max(1, Math.ceil(n() / Math.max(2, Math.floor(width() / 90))));
+    // Space labels by their measured length so they never collide.
+  const labelEvery = () => {
+    const longest = Math.max(4, ...props.points.map((p) => p.label.length));
+    const fit = Math.max(2, Math.floor((width() - pad().l - pad().r) / (longest * 6.4 + 16)));
+    return Math.max(1, Math.ceil(n() / fit));
+  };
 
   const onMove = (e: PointerEvent) => {
     const r = (e.currentTarget as SVGElement).getBoundingClientRect();

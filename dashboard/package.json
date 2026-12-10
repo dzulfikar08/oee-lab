@@ -11,6 +11,7 @@
   "dependencies": {
     "@fontsource/ibm-plex-sans": "^5.3.1",
     "@fontsource/ibm-plex-sans-condensed": "^5.3.1",
+    "@kobalte/core": "0.13.15",
     "@tanstack/solid-query": "^5.108.7",
     "solid-js": "1.9.20"
   },

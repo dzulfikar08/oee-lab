@@ -5,13 +5,14 @@ import { api, type TimeClass } from "../api";
 import { Lamp } from "../Lamp";
 import { useDefinitions, useLabels, useMeta, CLASS_LABEL, CLASS_PHRASE, dateTime, when as whenStr, pct, day } from "../lib";
 import { Status } from "./Floor";
+import { Select } from "../ui/Select";
+import { HourPicker } from "../ui/HourPicker";
 
 const HOUR = 36e5;
 const thisHour = () => new Date(Math.floor(Date.now() / HOUR) * HOUR).toISOString();
 
-// datetime-local works in the browser's zone; the plant runs on Singapore time (UTC+8, no DST).
+// Plant time is Singapore (UTC+8, no daylight saving): shift an instant to read its local fields.
 const toLocalInput = (iso: string) => new Date(Date.parse(iso) + 8 * HOUR).toISOString().slice(0, 13) + ":00";
-const fromLocalInput = (v: string) => new Date(Date.parse(v + ":00Z") - 8 * HOUR).toISOString();
 
 export default function Definitions() {
   const meta = useMeta();
@@ -24,13 +25,14 @@ export default function Definitions() {
   const [stateId, setStateId] = createSignal(6);
   const [timeClass, setTimeClass] = createSignal<TimeClass>("planned_stop");
   const [when, setWhen] = createSignal<"now" | "earlier">("now");
-  const [earlier, setEarlier] = createSignal(toLocalInput(new Date(Date.now() - 7 * 24 * HOUR).toISOString()).slice(0, 11) + "06:00");
+  // Default for a restatement: the morning shift a week ago (06:00 plant time).
+  const [earlier, setEarlier] = createSignal(new Date(Date.parse(toLocalInput(new Date(Date.now() - 7 * 24 * HOUR).toISOString()).slice(0, 11) + "06:00:00Z") - 8 * HOUR).toISOString());
   const [reason, setReason] = createSignal("");
   const [done, setDone] = createSignal<string | null>(null);
 
   const add = createMutation(() => ({
     mutationFn: () => {
-      const valid_from = when() === "now" ? thisHour() : fromLocalInput(earlier());
+      const valid_from = when() === "now" ? thisHour() : earlier();
       return kind() === "color"
         ? api.addColorMap({ color_id: colorId(), state_id: stateId(), valid_from, reason: reason() })
         : api.addStateRule({ state_id: stateId(), time_class: timeClass(), valid_from, reason: reason() });
@@ -114,30 +116,21 @@ export default function Definitions() {
             <button type="button" role="radio" aria-checked={kind() === "rule"} classList={{ on: kind() === "rule" }} onClick={() => setKind("rule")}>How a state counts</button>
           </div>
           <Show when={kind() === "color"}>
-            <label class="field"><span>Lamp colour</span>
-              <select value={colorId()} onChange={(e) => setColorId(Number(e.currentTarget.value))}>
-                <For each={meta.data!.colors}>{(c) => <option value={c.id}>{c.code.toLowerCase()}</option>}</For>
-              </select>
-            </label>
+            <Select label="Lamp colour" value={colorId()} onChange={setColorId}
+              options={meta.data!.colors.map((c) => ({ value: c.id, label: c.code.charAt(0) + c.code.slice(1).toLowerCase(), swatch: c.hex, hint: `now ${labels().stateOfColor(c.id)?.name ?? ""}` }))} />
           </Show>
-          <label class="field"><span>{kind() === "color" ? "Now means" : "State"}</span>
-            <select value={stateId()} onChange={(e) => setStateId(Number(e.currentTarget.value))}>
-              <For each={meta.data!.states}>{(s) => <option value={s.id}>{s.name}</option>}</For>
-            </select>
-          </label>
+          <Select label={kind() === "color" ? "Now means" : "State"} value={stateId()} onChange={setStateId}
+            options={meta.data!.states.map((s) => ({ value: s.id, label: s.name }))} />
           <Show when={kind() === "rule"}>
-            <label class="field"><span>Counts as</span>
-              <select value={timeClass()} onChange={(e) => setTimeClass(e.currentTarget.value as TimeClass)}>
-                <For each={Object.entries(CLASS_LABEL)}>{([k, v]) => <option value={k}>{v}</option>}</For>
-              </select>
-            </label>
+            <Select label="Counts as" value={timeClass()} onChange={(v) => setTimeClass(v as TimeClass)}
+              options={Object.entries(CLASS_LABEL).map(([k, v]) => ({ value: k, label: v }))} />
           </Show>
           <fieldset class="field">
             <legend>Valid from</legend>
             <label class="radio"><input type="radio" name="when" checked={when() === "now"} onChange={() => setWhen("now")} /> The start of this hour ({dateTime(thisHour())})</label>
             <label class="radio"><input type="radio" name="when" checked={when() === "earlier"} onChange={() => setWhen("earlier")} /> An earlier hour, which restates past reports</label>
             <Show when={when() === "earlier"}>
-              <input type="datetime-local" step="3600" value={earlier()} onInput={(e) => setEarlier(e.currentTarget.value.slice(0, 13) + ":00")} aria-label="Valid from, plant time" />
+              <HourPicker label="First hour it applies to" value={earlier()} onChange={setEarlier} max={thisHour()} />
             </Show>
           </fieldset>
           <label class="field"><span>Reason (kept in the history)</span>

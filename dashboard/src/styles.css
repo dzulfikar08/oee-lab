@@ -111,12 +111,68 @@ main { padding: 1rem 1.5rem 2rem; max-width: 2200px; margin: 0 auto; }
   border: 0; background: transparent; color: var(--text-2); padding: .4rem .9rem; border-radius: 3px; cursor: pointer; min-height: 36px;
 }
 .seg-control button.on { background: var(--panel-2); color: var(--text); box-shadow: inset 0 -2px 0 var(--text); }
-.field { display: flex; flex-direction: column; gap: .25rem; border: 0; padding: 0; margin: 0; min-width: 0; }
-.field > span, .field > legend { color: var(--text-2); font-size: .9rem; padding: 0; }
-select, input[type="text"], input[type="datetime-local"] {
-  background: var(--panel); border: 1px solid var(--rule); border-radius: var(--radius); padding: .45rem .6rem; min-height: 38px; max-width: 100%;
+.field { display: flex; flex-direction: column; gap: .3rem; border: 0; padding: 0; margin: 0; min-width: 0; }
+.field-label, .field > legend { color: var(--text-2); font-size: .9rem; padding: 0; }
+input[type="text"] {
+  background: var(--bg); border: 1px solid var(--rule); border-radius: var(--radius); padding: .45rem .6rem; min-height: 40px; max-width: 100%;
 }
-.radio { display: flex; gap: .5rem; align-items: center; min-height: 32px; }
+input[type="text"]::placeholder { color: var(--text-3); }
+input[type="text"]:hover { border-color: #46515a; }
+.radio { display: flex; gap: .55rem; align-items: center; min-height: 34px; cursor: pointer; }
+input[type="radio"] { accent-color: var(--text); width: 16px; height: 16px; margin: 0; }
+
+/* ---------- custom select, popover and date-hour picker (Kobalte primitives) */
+.kselect { min-width: 12rem; }
+.kselect.w-machine { min-width: 17rem; }
+.kselect-trigger {
+  display: inline-flex; align-items: center; justify-content: space-between; gap: .75rem; width: 100%;
+  background: var(--panel); border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: .45rem .65rem; min-height: 40px; cursor: pointer; text-align: left; font-variant-numeric: tabular-nums;
+}
+.kselect-trigger:hover { border-color: #46515a; }
+.kselect-trigger[data-expanded] { border-color: var(--text-2); }
+.kselect-value { display: inline-flex; align-items: center; gap: .5rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kselect-icon { color: var(--text-2); display: inline-flex; transition: transform .15s; }
+.kselect-trigger[data-expanded] .kselect-icon { transform: rotate(180deg); }
+.kselect-content, .picker {
+  background: var(--panel-2); border: 1px solid #3a444c; border-radius: var(--radius);
+  box-shadow: 0 12px 32px #000a;   /* the only floating layer: it must read as above the page */
+  z-index: 20; transform-origin: var(--kb-select-content-transform-origin, var(--kb-popover-content-transform-origin));
+}
+.kselect-content { min-width: var(--kb-popper-anchor-width); }
+.kselect-listbox { max-height: 22rem; overflow-y: auto; padding: 4px; margin: 0; }
+.kselect-item {
+  display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: .5rem;
+  padding: .45rem .55rem; border-radius: 3px; cursor: pointer; outline: none; min-height: 36px;
+}
+.kselect-item:not(:has(.swatch)) { grid-template-columns: 1fr auto auto; }
+.kselect-item[data-highlighted] { background: #313a41; }
+.kselect-item[data-disabled] { color: var(--text-3); cursor: default; }
+.kselect-hint { color: var(--text-3); font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 16rem; }
+.kselect-check { color: var(--text); display: inline-flex; }
+@media (prefers-reduced-motion: no-preference) {
+  .kselect-content[data-expanded], .picker[data-expanded] { animation: pop-in .12s ease-out; }
+}
+@keyframes pop-in { from { opacity: 0; transform: translateY(-4px); } }
+
+.picker { padding: .75rem; width: min(30rem, calc(100vw - 2rem)); }
+.picker-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: .5rem; }
+.picker-title { font-size: .95rem; font-weight: 600; margin: 0; }
+.icon-btn { background: none; border: 1px solid transparent; border-radius: var(--radius); width: 36px; height: 36px; cursor: pointer; font-size: 1.2rem; color: var(--text-2); }
+.icon-btn:hover { background: #313a41; color: var(--text); }
+.picker-body { display: grid; grid-template-columns: 1fr 6.5rem; gap: .75rem; }
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; align-content: start; }
+.cal-dow { color: var(--text-3); font-size: .8rem; text-align: center; padding: .2rem 0; }
+.cal-day, .hour {
+  background: none; border: 0; border-radius: 3px; min-height: 34px; cursor: pointer; font-variant-numeric: tabular-nums; color: var(--text);
+}
+.cal-day:hover:not(:disabled), .hour:hover:not(:disabled) { background: #313a41; }
+.cal-day.on, .hour.on { background: var(--text); color: var(--bg); font-weight: 600; }
+.cal-day:disabled, .hour:disabled { color: #4d575e; cursor: not-allowed; }
+.hours { display: flex; flex-direction: column; gap: 2px; max-height: 15.5rem; overflow-y: auto; border-left: 1px solid var(--rule); padding-left: .5rem; }
+.hour { text-align: left; padding: 0 .5rem; min-height: 30px; }
+.hour.shift { font-weight: 600; }
+.picker-note { color: var(--text-3); font-size: .82rem; margin: .6rem 0 0; }
 
 .report-grid { display: grid; grid-template-columns: minmax(15rem, 20rem) 1fr; gap: 1.5rem 2rem; }
 .report-hero { padding-top: .25rem; }

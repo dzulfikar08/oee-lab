@@ -14,8 +14,9 @@ await hub.seedFromDb(sql);
 await hub.follow(nc);
 
 const rollup = startRollup(sql, (rows, ms) => hub.broadcast("rollup", { rows, ms: Math.round(ms), at: new Date().toISOString() }));
-const ingest = await startIngest(nc, sql, (states, codes) => {
-  hub.publishCommitted(nc, states, codes);
+const ingest = await startIngest(nc, sql, (states, codes, oldestCount) => {
+  if (states.length) hub.publishCommitted(nc, states, codes);
+  rollup.countsFrom(oldestCount);
   rollup.poke(5000);
 });
 

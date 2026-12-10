@@ -182,27 +182,38 @@ language sql stable as $$
     where c.hour >= p_from and c.hour < p_to
   ),
   d as (select * from color_class_asof(p_version)),
+  -- Collapse to (hour, colour) first: definitions and the calendar are hourly, so
+  -- nothing finer is needed before they are applied. Per machine only when asked.
+  lh as (
+    select l.hour, case when p_by = 'machine' then l.machine_id end as m, l.color_id, sum(l.seconds) as s
+    from lamp_hourly l
+    where l.hour >= p_from and l.hour < p_to
+      and (p_machine is null or l.machine_id = p_machine)
+    group by 1, 2, 3
+  ),
   t as (
-    select cal.b, case when p_by = 'machine' then lh.machine_id end as m,
-           sum(lh.seconds) filter (where d.time_class = 'running') as run_s,
-           sum(lh.seconds) filter (where d.time_class = 'unplanned_stop') as unplanned_s,
-           sum(lh.seconds) filter (where d.time_class = 'planned_stop') as planned_stop_s
-    from lamp_hourly lh
+    select cal.b, lh.m,
+           sum(lh.s) filter (where d.time_class = 'running') as run_s,
+           sum(lh.s) filter (where d.time_class = 'unplanned_stop') as unplanned_s,
+           sum(lh.s) filter (where d.time_class = 'planned_stop') as planned_stop_s
+    from lh
     join cal on cal.hour = lh.hour
     join d on d.color_id = lh.color_id and lh.hour >= d.valid_from and lh.hour < d.valid_to
-    where lh.hour >= p_from and lh.hour < p_to
-      and (p_machine is null or lh.machine_id = p_machine)
+    group by 1, 2
+  ),
+  pc as (
+    select p.hour, case when p_by = 'machine' then p.machine_id end as m,
+           sum((p.good + p.reject) * mp.ideal_cycle_s)::double precision as ideal_s,
+           sum(p.good)::bigint as good, sum(p.reject)::bigint as reject
+    from part_count_hourly p
+    join machine_product mp on mp.machine_id = p.machine_id and mp.product_id = p.product_id
+    where p.hour >= p_from and p.hour < p_to
+      and (p_machine is null or p.machine_id = p_machine)
     group by 1, 2
   ),
   c as (
-    select cal.b, case when p_by = 'machine' then pc.machine_id end as m,
-           sum((pc.good + pc.reject) * mp.ideal_cycle_s)::double precision as ideal_s,
-           sum(pc.good)::bigint as good, sum(pc.reject)::bigint as reject
-    from part_count_hourly pc
-    join cal on cal.hour = pc.hour
-    join machine_product mp on mp.machine_id = pc.machine_id and mp.product_id = pc.product_id
-    where pc.hour >= p_from and pc.hour < p_to
-      and (p_machine is null or pc.machine_id = p_machine)
+    select cal.b, pc.m, sum(pc.ideal_s) as ideal_s, sum(pc.good)::bigint as good, sum(pc.reject)::bigint as reject
+    from pc join cal on cal.hour = pc.hour
     group by 1, 2
   )
   select coalesce(t.b, c.b), coalesce(t.m, c.m),

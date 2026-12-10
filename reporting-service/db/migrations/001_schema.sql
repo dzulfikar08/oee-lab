@@ -161,9 +161,12 @@ create trigger part_count_append_only before update or delete on part_count
 
 -- ============================================================ hourly rollups
 -- Part counts: a plain SUM, so a continuous aggregate fits.
--- materialized_only = false: the current hour comes from raw data at query time.
+-- materialized_only = true: the service refreshes the open hour right after each
+-- lamp rollup. Real-time aggregation was tried and dropped: with constant time
+-- parameters the planner chose a sequential scan that evaluated cagg_watermark()
+-- once per row, which made a 30-day report 14x slower (2.3 s instead of 170 ms).
 create materialized view part_count_hourly
-with (timescaledb.continuous, timescaledb.materialized_only = false) as
+with (timescaledb.continuous, timescaledb.materialized_only = true) as
 select machine_id, product_id, time_bucket('1 hour', ts) as hour,
        sum(good)::bigint as good, sum(reject)::bigint as reject
 from part_count
@@ -188,6 +191,14 @@ create table lamp_hourly (
   primary key (machine_id, hour, color_id)
 );
 select create_hypertable('lamp_hourly', by_range('hour', interval '30 days'));
+-- Compressed after a week: 6.5x smaller (211 MB -> 32 MB for 6 months x 200 machines).
+-- Late events still work: the refresh writes into compressed chunks.
+alter table lamp_hourly set (
+  timescaledb.compress,
+  timescaledb.compress_segmentby = 'machine_id',
+  timescaledb.compress_orderby = 'hour desc, color_id'
+);
+select add_compression_policy('lamp_hourly', interval '7 days');
 
 create table rollup_dirty (
   machine_id  smallint not null,

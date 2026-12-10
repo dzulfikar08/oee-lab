@@ -7,6 +7,7 @@ import { Gantt } from "../charts/Gantt";
 import { Swatch } from "../Lamp";
 import { useLabels, useMeta, useNow, useDefinitions, hours, pct, num, dateTime } from "../lib";
 import { Status, areaName } from "./Floor";
+import { Select } from "../ui/Select";
 import { version } from "./Oee";
 
 type Span = "shift" | "day" | "week";
@@ -120,12 +121,12 @@ export default function Losses() {
       <section class="timeline">
         <div class="section-head">
           <h2>Line timeline</h2>
-          <label class="field">
-            <span>Line</span>
-            <select value={lineId() ?? ""} onChange={(e) => { setLine(Number(e.currentTarget.value)); history.replaceState(null, "", `#/losses?line=${e.currentTarget.value}`); }}>
-              <For each={lines()}>{([id, name]) => <option value={id}>{name}</option>}</For>
-            </select>
-          </label>
+          <Select
+            label="Line"
+            value={lineId() ?? 0}
+            onChange={(v) => { setLine(v); history.replaceState(null, "", `#/losses?line=${v}`); }}
+            options={lines().map(([id, name]) => ({ value: id, label: name }))}
+          />
         </div>
         <Show when={timeline.data} fallback={<Status q={[timeline]} what="the timeline" />}>
           <Gantt data={timeline.data!} labels={labels()} title={`Lamp states, ${dateTime(tlRange().from)} to ${dateTime(tlRange().to)}`} />

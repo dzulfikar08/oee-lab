@@ -12,7 +12,8 @@ import { stats } from "./stats";
 const MAX_BATCH = 1000;
 const LINGER_MS = 5;   // wait this long for more messages before writing a batch
 
-export async function startIngest(nc: NatsConnection, sql: Sql, onCommitted: (s: InsertedState[], codes: Map<number, string>) => void) {
+export async function startIngest(nc: NatsConnection, sql: Sql,
+                                  onCommitted: (s: InsertedState[], codes: Map<number, string>, oldestCount: number | null) => void) {
   const jsm = await jetstreamManager(nc);
   const js = jetstream(nc);
   await jsm.consumers.add(STREAMS.ingest.name, {
@@ -73,7 +74,7 @@ export async function startIngest(nc: NatsConnection, sql: Sql, onCommitted: (s:
       stats.duplicates += r.stateDuplicates + r.countDuplicates;
       stats.batches++;
       stats.lastBatchMs = performance.now() - t0;
-      if (r.states.length) onCommitted(r.states, codes);
+      onCommitted(r.states, codes, r.oldestCount);
     } catch (e) {
       stats.dbErrors++;
       console.error("ingest batch failed, will be redelivered:", (e as Error).message);
