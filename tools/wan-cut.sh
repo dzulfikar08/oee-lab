@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # WAN cut at one plant: its NATS leaf loses the central network for S seconds while the plant
 # keeps running. The plant's own JetStream keeps confirming (the gateway's outbox and the CFX
-# queue should stay empty); afterwards the hub's OEE_<SITE> sources what it missed. Prints how
-# far behind the hub was, how long the catch-up took, and whether the two streams agree.
+# queue should stay empty); afterwards the hub's OEE_<SITE>_0..3 source what they missed. Prints how
+# far behind the hub was, how long the catch-up took, and whether the plant and the hub agree.
 #   tools/wan-cut.sh [site=sg01] [seconds=120]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 SITE=${1:-sg01}; S=${2:-120}; UP=$(echo "$SITE" | tr a-z- A-Z_)
 LEAF_MON=${LEAF_MON:-http://localhost:8223}   # the plant leaf's monitoring port (sg01: 8223)
-leaf() { curl -s "$LEAF_MON/jsz?streams=true" | jq '.account_details[0].stream_detail[] | select(.name == "PLANT") | .state.messages'; }
-hub() { curl -s 'localhost:8222/jsz?streams=true' | jq --arg s "OEE_$UP" '.account_details[0].stream_detail[] | select(.name == $s) | .state.messages'; }
-pending() { curl -s 'localhost:8222/jsz?consumers=true' | jq --arg s "OEE_$UP" '[.account_details[0].stream_detail[] | select(.name == $s) | .consumer_detail[] | select(.name == "ingest-worker") | .num_pending + .num_ack_pending] | add // 0'; }
+leaf() { curl -s "$LEAF_MON/jsz?streams=true" | jq '.account_details[0].stream_detail[] | select(.name | test("^PLANT(_[0-9]+)?$")) | .state.messages' | jq -s add; }
+hub() { curl -s 'localhost:8222/jsz?streams=true' | jq --arg s "^OEE_$UP(_[0-9]+)?$" '.account_details[0].stream_detail[] | select(.name | test($s)) | .state.messages' | jq -s add; }
+pending() { curl -s 'localhost:8222/jsz?consumers=true' | jq --arg s "OEE_$UP" '[.account_details[0].stream_detail[] | select(.name | test("^" + $s + "(_[0-9]+)?$")) | .consumer_detail[] | select(.name == "ingest-worker") | .num_pending + .num_ack_pending] | add // 0'; }
 outbox() { curl -s "localhost:${GATEWAY_PORT:-8082}/stats" 2>/dev/null | jq '.outbox_pending' 2>/dev/null || echo "?"; }
 
 echo "before: plant stream $(leaf), hub $(hub)"

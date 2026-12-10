@@ -22,10 +22,15 @@ use tracing::{error, info, warn};
 // Messages per database transaction (BATCH). Bigger batches spread each commit's fixed cost.
 static MAX_BATCH: std::sync::LazyLock<usize> = std::sync::LazyLock::new(|| env("BATCH", "10000").parse().unwrap_or(10_000));
 const LINGER: Duration = Duration::from_millis(5);
-// The plant's site code (oee.v1.{site}....) and its central stream, which sources the plant's
-// own stream over the leaf connection (reporting-service/src/bus.ts creates it).
+// The plant's site code (oee.v1.{site}....) and its central streams, which source the plant's
+// own streams over the leaf connection (reporting-service/src/bus.ts creates them).
 pub static SITE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| env("SITE", "sg01"));
-pub fn streams() -> Vec<String> { vec![format!("OEE_{}", SITE.to_uppercase().replace('-', "_"))] }
+// PARTITIONS partitions by machine (nats/leaf.conf) plus OEE_<SITE> for what the split does not match.
+pub fn streams() -> Vec<String> {
+    let s = format!("OEE_{}", SITE.to_uppercase().replace('-', "_"));
+    let n: usize = env("PARTITIONS", "4").parse().unwrap_or(4);
+    std::iter::once(s.clone()).chain((0..n).map(|i| format!("{s}_{i}"))).collect()
+}
 pub fn committed() -> String { format!("oee.internal.{}.committed", *SITE) }
 const DURABLE: &str = "ingest-worker";
 // Short: after a restart, messages the old process held come back after this, and the

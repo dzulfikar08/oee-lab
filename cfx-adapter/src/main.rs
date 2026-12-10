@@ -41,13 +41,17 @@ async fn main() -> Result<()> {
     let nats = async_nats::ConnectOptions::new().name("oee-cfx-adapter").retry_on_initial_connect()
         .connect(env("NATS_URL", "nats://localhost:4222")).await?;
     let js = jetstream::new(nats);
-    // The plant's stream on its own NATS (leaf node, JetStream domain = site), as the gateway
-    // creates it: whoever starts first. The recipe bucket lives there too, so a WAN outage does
-    // not stop the adapter.
-    js.get_or_create_stream(jetstream::stream::Config {
-        name: "PLANT".into(), subjects: vec![format!("oee.v1.{site}.>")],
-        max_age: Duration::from_secs(7 * 24 * 3600), ..Default::default()
-    }).await.context("plant stream")?;
+    // The plant's streams on its own NATS (leaf node, JetStream domain = site), as the gateway
+    // creates them: whoever starts first. PLANT_0..n-1 are the partitions the server splits the
+    // events into (nats/leaf.conf); PLANT keeps the rest. The recipe bucket lives there too, so
+    // a WAN outage does not stop the adapter.
+    let partitions: usize = env("PARTITIONS", "4").parse()?;
+    for (name, subject) in std::iter::once(("PLANT".to_string(), format!("oee.v1.{site}.>")))
+        .chain((0..partitions).map(|i| (format!("PLANT_{i}"), format!("oee.{i}.v1.{site}.>")))) {
+        js.get_or_create_stream(jetstream::stream::Config {
+            name, subjects: vec![subject], max_age: Duration::from_secs(7 * 24 * 3600), ..Default::default()
+        }).await.context("plant stream")?;
+    }
     let _ = DLQ_PREFIX.set(format!("oee.dlq.{site}"));
     let kv = match js.get_key_value(RECIPES).await {
         Ok(kv) => kv,

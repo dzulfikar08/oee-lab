@@ -13,7 +13,11 @@ const nc = await connect({ servers: process.env.NATS_URL ?? "nats://localhost:42
 const js = jetstream(nc);
 // The plant's stream, as its gateway would create it (edge-gateway/src/main.rs).
 const jsm = await jetstreamManager(nc);
-await jsm.streams.info("PLANT").catch(() => jsm.streams.add({ name: "PLANT", subjects: [`oee.v1.${SITE}.>`], max_age: 7 * 24 * 3600e9 }));
+// The plant's streams, as the gateway creates them: partitions PLANT_0..n-1 (nats/leaf.conf) and PLANT.
+const PARTITIONS = Number(process.env.PARTITIONS ?? 4);
+for (const [name, subject] of [["PLANT", `oee.v1.${SITE}.>`], ...Array.from({ length: PARTITIONS }, (_, i) => [`PLANT_${i}`, `oee.${i}.v1.${SITE}.>`])]) {
+  await jsm.streams.info(name).catch(() => jsm.streams.add({ name, subjects: [subject], max_age: 7 * 24 * 3600e9 }));
+}
 const enc = new TextEncoder();
 const COLORS: [string, number][] = [["GREEN", 0.7], ["YELLOW", 0.1], ["RED", 0.1], ["BLUE", 0.05], ["WHITE", 0.05]];
 const pick = () => { let r = Math.random(); for (const [c, w] of COLORS) if ((r -= w) < 0) return c; return "GREEN"; };

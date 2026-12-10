@@ -10,14 +10,21 @@ export const SITE = process.env.SITE ?? "sg01";
 if (!/^[a-z0-9-]+$/.test(SITE)) throw new Error(`SITE must be [a-z0-9-]: ${SITE}`);
 const S = SITE.toUpperCase().replaceAll("-", "_");
 
-// The plant publishes into its own NATS (a leaf node with JetStream domain = site), stream
-// PLANT. The central stream OEE_<SITE> sources it over the leaf connection: during a WAN
-// outage the plant keeps storing and this stream catches up afterwards, in order.
-export const INGEST_STREAM = {
-  name: `OEE_${S}`, retention: RetentionPolicy.Limits, storage: StorageType.File,
+// The plant publishes into its own NATS (a leaf node with JetStream domain = site). Its server
+// splits the events in PARTITIONS partitions by machine (nats/leaf.conf), streams PLANT_0..n-1;
+// PLANT keeps what the split does not match. Each has a central stream that sources it over the
+// leaf connection (OEE_<SITE>_0..n-1, OEE_<SITE>): during a WAN outage the plant keeps storing and
+// these catch up afterwards, in order, the partitions in parallel. PARTITIONS must match leaf.conf.
+export const PARTITIONS = Number(process.env.PARTITIONS ?? 4);
+const central = (name: string, source: string) => ({
+  name, retention: RetentionPolicy.Limits, storage: StorageType.File,
   max_age: 7 * 24 * 3600e9, discard: DiscardPolicy.Old,
-  sources: [{ name: "PLANT", external: { api: `$JS.${SITE}.API`, deliver: "" } }],
-} satisfies Partial<StreamConfig>;
+  sources: [{ name: source, external: { api: `$JS.${SITE}.API`, deliver: "" } }],
+}) satisfies Partial<StreamConfig>;
+export const INGEST_STREAMS = [
+  central(`OEE_${S}`, "PLANT"),
+  ...Array.from({ length: PARTITIONS }, (_, i) => central(`OEE_${S}_${i}`, `PLANT_${i}`)),
+];
 
 // Subjects of this plant on the central NATS.
 export const SUBJECTS = {
@@ -41,7 +48,7 @@ export const INGEST_DURABLE = "reporting-ingest";
 export async function connectBus(name: string): Promise<NatsConnection> {
   const nc = await connect({ servers: NATS_URL, name: `${name}-${SITE}`, maxReconnectAttempts: -1 });
   const jsm = await jetstreamManager(nc);
-  for (const cfg of [INGEST_STREAM, ...Object.values(STREAMS)]) {
+  for (const cfg of [...INGEST_STREAMS, ...Object.values(STREAMS)]) {
     try {
       await jsm.streams.info(cfg.name);
       await jsm.streams.update(cfg.name, cfg);

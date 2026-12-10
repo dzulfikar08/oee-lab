@@ -3,7 +3,7 @@
 # outage), publishes them to JetStream, and the ingest writes them. Prints how long until the
 # outbox is empty (every message stored and confirmed by JetStream) and until the ingest has
 # caught up, with the CPU of the gateway, the plant's NATS (leaf) and the hub while the outbox
-# empties. The path: gateway -> plant stream PLANT (leaf) -> hub OEE_SG01 (sourced) -> ingest.
+# empties. The path: gateway -> plant streams PLANT_0..3 (leaf) -> hub OEE_SG01_0..3 (sourced) -> ingest.
 #   tools/outbox-replay.sh [N=200000]
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -25,7 +25,7 @@ nats=$(docker inspect -f '{{.Id}}' "$(docker compose ps -q nats)")          # th
 leaf=$(docker inspect -f '{{.Id}}' "$(docker compose ps -q nats-sg01)")    # the plant's NATS
 gwid=$(docker inspect -f '{{.Id}}' "$gw")
 
-pending() { curl -s 'localhost:8222/jsz?consumers=true' | jq '[.account_details[0].stream_detail[] | select(.name == "OEE_SG01")
+pending() { curl -s 'localhost:8222/jsz?consumers=true' | jq '[.account_details[0].stream_detail[] | select(.name | test("^OEE_SG01(_[0-9]+)?$"))
   | .consumer_detail[] | select(.name == "ingest-worker") | .num_pending + .num_ack_pending] | add // 0'; }
 docker compose start gateway-sg01 >/dev/null 2>&1
 t0=$(date +%s%N)

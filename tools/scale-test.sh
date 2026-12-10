@@ -31,7 +31,7 @@ declare -A B; for s in "${!C[@]}"; do B[$s]=$(cpu "${C[$s]}"); done
 us=$(( (t1 - t0) / 1000 ))
 sleep 5
 st=$(stats)
-pending=$(curl -s 'localhost:8222/jsz?consumers=true' | jq '[.account_details[0].stream_detail[] | select(.name == "OEE_LD01") | .consumer_detail[] | select(.name == "ingest-worker") | .num_pending + .num_ack_pending] | add // 0')
+pending=$(curl -s 'localhost:8222/jsz?consumers=true' | jq '[.account_details[0].stream_detail[] | select(.name | test("^OEE_LD01(_[0-9]+)?$")) | .consumer_detail[] | select(.name == "ingest-worker") | .num_pending + .num_ack_pending] | add // 0')
 python3 - "$N" "$base" "$us" "$r0" "$r1" "$pending" "$st" "$(cat /tmp/plant-load.json)" \
   "${A[db]}" "${B[db]}" "${A[nats]}" "${B[nats]}" "${A[nats-ld01]}" "${B[nats-ld01]}" \
   "${A[ingest-ld01]}" "${B[ingest-ld01]}" "${A[reporting-ld01]}" "${B[reporting-ld01]}" <<'PY'

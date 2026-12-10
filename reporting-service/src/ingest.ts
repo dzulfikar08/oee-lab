@@ -6,7 +6,7 @@ import { headers, type NatsConnection } from "@nats-io/transport-node";
 import type { Sql } from "./db";
 import { parseMessage, type LampState, type PartCount, type PowerState, type StopReason } from "./contract";
 import { loadLookups, resolve, writeBatch, type Lookups, type InsertedState, type InsertedPower, type InsertedReason, type InsertedCount } from "./writer";
-import { INGEST_STREAM, INGEST_DURABLE, SUBJECTS } from "./bus";
+import { INGEST_STREAMS, INGEST_DURABLE, SUBJECTS } from "./bus";
 import { stats } from "./stats";
 
 const MAX_BATCH = 1000;
@@ -38,7 +38,7 @@ export async function startIngest(nc: NatsConnection, sql: Sql,
   // The plant's central stream. add() refuses a changed config (e.g. a different writer
   // count): update the durable then.
   const consumers = [];
-  for (const { name } of [INGEST_STREAM]) {
+  for (const { name } of INGEST_STREAMS) {
     try { await jsm.consumers.add(name, cfg); }
     catch { await jsm.consumers.update(name, INGEST_DURABLE, cfg); }
     consumers.push(await js.consumers.get(name, INGEST_DURABLE));
@@ -139,7 +139,7 @@ export async function consumerLag(nc: NatsConnection) {
   const jsm = await jetstreamManager(nc);
   // INGEST=external: the Rust worker's durable (ingest-worker/src/main.rs)
   const durable = process.env.INGEST === "external" ? "ingest-worker" : INGEST_DURABLE;
-  const all = await Promise.all([INGEST_STREAM].map(({ name }) => jsm.consumers.info(name, durable)));
+  const all = await Promise.all(INGEST_STREAMS.map(({ name }) => jsm.consumers.info(name, durable)));
   return { pending: all.reduce((a, i) => a + i.num_pending, 0), ackPending: all.reduce((a, i) => a + i.num_ack_pending, 0),
            redelivered: all.reduce((a, i) => a + i.num_redelivered, 0) };
 }

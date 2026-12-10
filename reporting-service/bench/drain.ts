@@ -18,7 +18,7 @@ async function consumer() {
   const j = await (await fetch(`${MON}/jsz?consumers=true`)).json();
   const durable = process.env.DURABLE ?? (process.env.INGEST === "service" ? "reporting-ingest" : "ingest-worker");
   // the plant's central stream (OEE_<SITE>); publishing goes through the plant's leaf and back
-  const cs = (j.account_details?.[0]?.stream_detail ?? []).filter((s: any) => s.name === `OEE_${(process.env.SITE ?? "sg01").toUpperCase()}`)
+  const cs = (j.account_details?.[0]?.stream_detail ?? []).filter((s: any) => new RegExp(`^OEE_${(process.env.SITE ?? "sg01").toUpperCase()}(_[0-9]+)?$`).test(s.name))
     .map((s: any) => s.consumer_detail?.find((c: any) => c.name === durable)).filter(Boolean);
   return { pending: cs.reduce((a: number, c: any) => a + c.num_pending + c.num_ack_pending, 0) };
 }

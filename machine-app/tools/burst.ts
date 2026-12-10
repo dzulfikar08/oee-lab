@@ -23,7 +23,7 @@ const DURABLE = process.env.DURABLE ?? (process.env.INGEST === "service" ? "repo
 async function consumer() {
   const j = await (await fetch(`${MON}/jsz?consumers=true`)).json();
   // the plant's central stream (OEE_<SITE>); MQTT goes to the plant's leaf (sg01: :1883)
-  const cs = (j.account_details?.[0]?.stream_detail ?? []).filter((s: any) => s.name === `OEE_${(process.env.SITE ?? "sg01").toUpperCase()}`)
+  const cs = (j.account_details?.[0]?.stream_detail ?? []).filter((s: any) => new RegExp(`^OEE_${(process.env.SITE ?? "sg01").toUpperCase()}(_[0-9]+)?$`).test(s.name))
     .map((s: any) => s.consumer_detail?.find((c: any) => c.name === DURABLE)).filter(Boolean);
   const sum = (f: (c: any) => number) => cs.reduce((a: number, c: any) => a + (f(c) ?? 0), 0);
   return { pending: sum((c) => c.num_pending), ackPending: sum((c) => c.num_ack_pending), delivered: sum((c) => c.delivered?.stream_seq) };

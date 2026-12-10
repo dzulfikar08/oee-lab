@@ -15,7 +15,7 @@ cpu() { awk '/usage_usec/ {print $2}' "/sys/fs/cgroup/system.slice/docker-$1.sco
 id() { docker inspect -f '{{.Id}}' "$(docker compose ps -a -q "$1")"; }
 ad=$(id cfx-adapter-sg01); rb=$(id rabbitmq-sg01); nt=$(id nats)
 queued() { docker compose exec -T rabbitmq-sg01 rabbitmqctl list_queues -q name messages 2>/dev/null | awk -v q="${CFX_QUEUE:-oee-cfx}" '$1 == q {print $2}'; }
-pending() { curl -s 'localhost:8222/jsz?consumers=true' | jq '[.account_details[0].stream_detail[] | select(.name == "OEE_SG01")
+pending() { curl -s 'localhost:8222/jsz?consumers=true' | jq '[.account_details[0].stream_detail[] | select(.name | test("^OEE_SG01(_[0-9]+)?$"))
   | .consumer_detail[] | select(.name == "ingest-worker") | .num_pending + .num_ack_pending] | add // 0'; }
 echo "queued in RabbitMQ: $(queued)"
 
