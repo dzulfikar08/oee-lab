@@ -62,7 +62,7 @@ On the same laptop as the rest of the lab, 200 PLCs (simulated by `machine-app` 
   (`tools/e2e-latency.mjs`, 100 changes). Polling is most of it; publishing directly from the
   machine simulator, without a gateway, measured p50 31 ms.
 - **Outbox replay** (`tools/outbox-replay.sh 200000`): 200,000 messages waiting on disk went
-  to JetStream in 11.7–14.5 s (13,800–17,100 messages/s) while the plant kept running, the
+  to JetStream in 11.6–14.5 s (13,700–17,200 messages/s) while the plant kept running, the
   ingest caught up 0.1–0.2 s later; the gateway used 0.7–0.8 cores. The limit is the broker
   and the database sharing the laptop, not the gateway: see the main README. JetStream atomic
   batches (one confirmation per 1,000 messages) were slower here, 9,300/s.

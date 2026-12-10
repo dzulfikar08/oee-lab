@@ -468,19 +468,20 @@ messages waiting in its SQLite outbox (a long outage), publishes them to JetStre
 
 | Stream | Outbox empty after | Messages/s, end to end | Gateway | NATS server |
 |---|---:|---:|---:|---:|
-| One stream, 4 runs | 11.7–14.5 s | 13,700–16,800 | 0.7–0.8 cores | 1.3–1.6 cores |
+| One stream, 5 runs | 11.6–14.5 s | 13,700–17,200 | 0.7–0.9 cores | 1.3–1.6 cores |
 | Four partitions (default), 3 runs | 7.7–8.6 s | **23,000–25,800** | 0.9–1.1 cores | 2.4–2.7 cores |
 
 The ingest was caught up 0.02–0.2 s after the outbox was empty in every run. How the split
 came about:
 
-- Each part alone was much faster than the 13,700–16,800/s together: JetStream stored
+- Each part alone was much faster than the 13,700–17,200/s together: JetStream stored
   57,000 messages/s with nothing reading the stream, and the ingest drained 53,000–66,000/s
   with nothing being stored. With the worker reading as messages arrived, a 200,000-message
   publish took 14.0 s instead of 3.5 s, and NATS sat at one core: one stream's storing and
   delivering take turns.
-- `nats bench` (in `natsio/nats-box`), a publisher and a consumer per stream: one stream
-  68,000 messages/s, four streams about 146,000/s together.
+- `nats bench` (in `natsio/nats-box`), a publisher and a consumer per stream: publishers at
+  68,000 messages/s on one stream, about 146,000/s together on four. (The later Rust benchmark,
+  below, measures end to end: 25,900/s on one stream, 40,900/s on four.)
 - So the server maps `oee.v1.{site}.{area}.{line}.{machine}.{kind}` to
   `oee.{0..3}.v1....` by a hash of the machine (or feeder) token
   ([`nats/nats.conf`](nats/nats.conf)), and each partition is its own stream,

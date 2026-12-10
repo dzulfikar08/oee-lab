@@ -24,7 +24,7 @@ OEE_INGEST_0..3 ──durable "clickhouse-sink"──> contract check ──> Cl
   so it stores and delivers them in parallel. The worker reads all of them plus `OEE_INGEST`
   (subjects the mapping does not match, and history from before the split) into the same
   writer lanes, and tracks acknowledgements per stream. Replaying the gateway's outbox went
-  from 13,700–16,800 to 23,000–25,800 messages/s.
+  from 13,700–17,200 to 23,000–25,800 messages/s.
 - **Cumulative acknowledgements** (`src/acks.rs`). One "ack all up to here" per batch instead
   of one ack per message. "Ack all" covers every message the server has delivered up to that
   sequence, including messages delivered to a process that has since died, so the ack only
