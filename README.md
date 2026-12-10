@@ -694,7 +694,8 @@ language: [`tools/broker-bench`](tools/broker-bench/src/main.rs) (Rust: async-na
 rabbitmq-stream-client). K streams, one publisher per stream waiting for confirms (up to 4,096
 unconfirmed, like the gateway), one consumer per stream acknowledging every 1,000 messages
 (JetStream `AckPolicy::All` like the ingest worker; a stored offset in RabbitMQ). 1,000,000
-messages of 200 bytes, timed until the last one is consumed and acknowledged. Three runs:
+messages of 200 bytes, timed until the last one is consumed and acknowledged. Four runs (broker
+CPU from two of them; MQTT intake three runs):
 
 | | NATS JetStream 2.15 | RabbitMQ 4.2 Streams |
 |---|---:|---:|
