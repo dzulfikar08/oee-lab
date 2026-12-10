@@ -10,18 +10,18 @@ use tokio_postgres::{Client, types::Json};
 
 #[derive(Clone, Default)]
 pub struct Lookups {
-    pub reason: HashMap<String, i16>,
-    pub feeder: HashMap<String, i16>,
-    pub machine: HashMap<String, i16>,
-    pub color: HashMap<String, i16>,
-    pub product: HashMap<String, i16>,
+    pub reason: HashMap<String, i32>,
+    pub feeder: HashMap<String, i32>,
+    pub machine: HashMap<String, i32>,
+    pub color: HashMap<String, i32>,
+    pub product: HashMap<String, i32>,
 }
 
 pub async fn load_lookups(c: &Client) -> Result<Lookups> {
     let mut l = Lookups::default();
     for (t, map) in [("reason_code", &mut l.reason), ("feeder", &mut l.feeder), ("machine", &mut l.machine),
                      ("lamp_color", &mut l.color), ("product", &mut l.product)] {
-        for r in c.query(&format!("select id, code from {t}"), &[]).await? {
+        for r in c.query(&format!("select id::int, code from {t}"), &[]).await? {
             map.insert(r.get(1), r.get(0));
         }
     }
@@ -46,17 +46,17 @@ impl Lookups {
 }
 
 #[derive(Serialize, Debug)]
-struct PowerRow<'a> { feeder_id: i16, ts: &'a str, seq: i64, supply_id: i16, voltage_v: Option<f64> }
+struct PowerRow<'a> { feeder_id: i32, ts: &'a str, seq: i64, supply_id: i16, voltage_v: Option<f64> }
 #[derive(Serialize, Debug)]
 struct ReasonRow<'a> {
-    machine_id: i16, stop_ts: &'a str, ts: &'a str, seq: i64, reason_id: i16,
+    machine_id: i32, stop_ts: &'a str, ts: &'a str, seq: i64, reason_id: i32,
     failure_mode: Option<&'a str>, failure_mechanism: Option<&'a str>, failure_cause: Option<&'a str>,
     item: Option<&'a str>, note: Option<&'a str>,
 }
 #[derive(Serialize, Debug)]
-struct StateRow<'a> { machine_id: i16, ts: &'a str, seq: i64, color_id: i16, product_id: Option<i16> }
+struct StateRow<'a> { machine_id: i32, ts: &'a str, seq: i64, color_id: i32, product_id: Option<i32> }
 #[derive(Serialize, Debug)]
-struct CountRow<'a> { machine_id: i16, ts: &'a str, seq: i64, product_id: i16, window_s: i32, good: i32, reject: i32, rework: i32 }
+struct CountRow<'a> { machine_id: i32, ts: &'a str, seq: i64, product_id: i32, window_s: i32, good: i32, reject: i32, rework: i32 }
 
 // What was new (duplicates are not returned). The reporting service turns these into the live
 // board's updates, so they go out after the commit in the shape its ingest produces.
@@ -143,16 +143,16 @@ pub fn mode() -> Mode {
 fn sql(m: Mode) -> String {
     let src: [&str; 4] = match m {
         Mode::Json => [
-            "select * from jsonb_to_recordset($1::jsonb)\n        as x(feeder_id smallint, ts timestamptz, seq bigint, supply_id smallint, voltage_v real)",
-            "select * from jsonb_to_recordset($2::jsonb)\n        as x(machine_id smallint, stop_ts timestamptz, ts timestamptz, seq bigint, reason_id smallint,\n             failure_mode text, failure_mechanism text, failure_cause text, item text, note text)",
-            "select * from jsonb_to_recordset($3::jsonb)\n        as x(machine_id smallint, ts timestamptz, seq bigint, color_id smallint, product_id smallint)",
-            "select * from jsonb_to_recordset($4::jsonb)\n        as x(machine_id smallint, ts timestamptz, seq bigint, product_id smallint, window_s int, good int, reject int, rework int)",
+            "select * from jsonb_to_recordset($1::jsonb)\n        as x(feeder_id integer, ts timestamptz, seq bigint, supply_id smallint, voltage_v real)",
+            "select * from jsonb_to_recordset($2::jsonb)\n        as x(machine_id integer, stop_ts timestamptz, ts timestamptz, seq bigint, reason_id integer,\n             failure_mode text, failure_mechanism text, failure_cause text, item text, note text)",
+            "select * from jsonb_to_recordset($3::jsonb)\n        as x(machine_id integer, ts timestamptz, seq bigint, color_id smallint, product_id integer)",
+            "select * from jsonb_to_recordset($4::jsonb)\n        as x(machine_id integer, ts timestamptz, seq bigint, product_id integer, window_s int, good int, reject int, rework int)",
         ],
         Mode::Unnest => [
-            "select * from unnest($1::smallint[], $2::timestamptz[], $3::bigint[], $4::smallint[], $5::real[])",
-            "select * from unnest($6::smallint[], $7::timestamptz[], $8::timestamptz[], $9::bigint[], $10::smallint[],\n        $11::text[], $12::text[], $13::text[], $14::text[], $15::text[])",
-            "select * from unnest($16::smallint[], $17::timestamptz[], $18::bigint[], $19::smallint[], $20::smallint[])",
-            "select * from unnest($21::smallint[], $22::timestamptz[], $23::bigint[], $24::smallint[], $25::int[], $26::int[], $27::int[], $28::int[])",
+            "select * from unnest($1::int[], $2::timestamptz[], $3::bigint[], $4::smallint[], $5::real[])",
+            "select * from unnest($6::int[], $7::timestamptz[], $8::timestamptz[], $9::bigint[], $10::int[],\n        $11::text[], $12::text[], $13::text[], $14::text[], $15::text[])",
+            "select * from unnest($16::int[], $17::timestamptz[], $18::bigint[], $19::int[], $20::int[])",
+            "select * from unnest($21::int[], $22::timestamptz[], $23::bigint[], $24::int[], $25::int[], $26::int[], $27::int[], $28::int[])",
         ],
     };
     SQL.replace("{P}", src[0]).replace("{R}", src[1]).replace("{S}", src[2]).replace("{C}", src[3])
@@ -161,11 +161,11 @@ fn sql(m: Mode) -> String {
 // The batch by column, for the binary paths.
 #[derive(Default)]
 struct Cols<'a> {
-    p_feeder: Vec<i16>, p_ts: Vec<DateTime<Utc>>, p_seq: Vec<i64>, p_supply: Vec<i16>, p_volt: Vec<Option<f32>>,
-    r_machine: Vec<i16>, r_stop: Vec<DateTime<Utc>>, r_ts: Vec<DateTime<Utc>>, r_seq: Vec<i64>, r_reason: Vec<i16>,
+    p_feeder: Vec<i32>, p_ts: Vec<DateTime<Utc>>, p_seq: Vec<i64>, p_supply: Vec<i16>, p_volt: Vec<Option<f32>>,
+    r_machine: Vec<i32>, r_stop: Vec<DateTime<Utc>>, r_ts: Vec<DateTime<Utc>>, r_seq: Vec<i64>, r_reason: Vec<i32>,
     r_mode: Vec<Option<&'a str>>, r_mech: Vec<Option<&'a str>>, r_cause: Vec<Option<&'a str>>, r_item: Vec<Option<&'a str>>, r_note: Vec<Option<&'a str>>,
-    s_machine: Vec<i16>, s_ts: Vec<DateTime<Utc>>, s_seq: Vec<i64>, s_color: Vec<i16>, s_product: Vec<Option<i16>>,
-    c_machine: Vec<i16>, c_ts: Vec<DateTime<Utc>>, c_seq: Vec<i64>, c_product: Vec<i16>, c_window: Vec<i32>,
+    s_machine: Vec<i32>, s_ts: Vec<DateTime<Utc>>, s_seq: Vec<i64>, s_color: Vec<i32>, s_product: Vec<Option<i32>>,
+    c_machine: Vec<i32>, c_ts: Vec<DateTime<Utc>>, c_seq: Vec<i64>, c_product: Vec<i32>, c_window: Vec<i32>,
     c_good: Vec<i32>, c_reject: Vec<i32>, c_rework: Vec<i32>,
 }
 
@@ -221,7 +221,7 @@ pub async fn write_batch(c: &Client, l: &Lookups, msgs: &[Msg]) -> Result<Commit
     };
     let mut out = Committed { oldest_count, received: msgs.len(), ..Default::default() };
     for r in rows {
-        let (k, id, ts): (&str, i16, DateTime<Utc>) = (r.get(0), r.get(1), r.get(2));
+        let (k, id, ts): (&str, i32, DateTime<Utc>) = (r.get(0), r.get(1), r.get(2));
         let (a, b, cc): (Option<i64>, Option<i32>, Option<i32>) = (r.get(3), r.get(4), r.get(5));
         match k {
             "s" => out.states.push(serde_json::json!({ "machine_id": id, "ts": iso(ts), "seq": a, "color_id": b, "product_id": cc })),

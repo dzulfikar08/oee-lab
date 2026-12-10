@@ -34,7 +34,7 @@ WITH
       WHERE site = {site:String} AND ts >= p_from - toIntervalSecond(stale_s) AND ts < p_to)
     WHERE e > s AND e > p_from
   ),
-  chain AS (SELECT toUInt16(leaf) AS leaf, toUInt16(member) AS member, depth FROM PLANT_DB.pg_feeder_chain),
+  chain AS (SELECT toUInt32(leaf) AS leaf, toUInt32(member) AS member, depth FROM PLANT_DB.pg_feeder_chain),
   leaves AS (SELECT leaf, count() AS n FROM chain GROUP BY leaf),
   pts AS (
     SELECT DISTINCT leaf, t FROM (
@@ -70,7 +70,7 @@ WITH
   ),
 
   machines AS (
-    SELECT toUInt16(id) AS machine_id, toUInt16(ifNull(feeder_id, 0)) AS leaf FROM PLANT_DB.pg_machine
+    SELECT toUInt32(id) AS machine_id, toUInt32(ifNull(feeder_id, 0)) AS leaf FROM PLANT_DB.pg_machine
     WHERE {machine:Int32} = 0 OR id = {machine:Int32}
   ),
   points AS (
@@ -138,7 +138,7 @@ WITH
                      {grain:String} = 'week', dictGet('PLANT_DB.calendar', 'week_start', tuple(hour)),
                      toDateTime(p_from, 'UTC')) AS bucket
       FROM oee.part_count AS pc FINAL
-      INNER JOIN PLANT_DB.pg_machine_product AS mp ON toUInt16(mp.machine_id) = pc.machine_id AND toUInt16(mp.product_id) = pc.product_id
+      INNER JOIN PLANT_DB.pg_machine_product AS mp ON toUInt32(mp.machine_id) = pc.machine_id AND toUInt32(mp.product_id) = pc.product_id
       WHERE pc.site = {site:String} AND pc.ts >= p_from AND pc.ts < p_to AND ({machine:Int32} = 0 OR pc.machine_id = {machine:Int32})
         AND dictHas('PLANT_DB.calendar', tuple(toDateTime(toStartOfHour(pc.ts), 'UTC'))))
     GROUP BY bucket, m

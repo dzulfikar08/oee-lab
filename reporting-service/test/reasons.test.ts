@@ -26,7 +26,7 @@ beforeAll(async () => {
 afterAll(() => sql.end());
 
 const byReason = async () => {
-  const rows = await sql`select coalesce(r.code, 'NONE') code, l.seconds from loss_by_reason(${T("08:00")}::timestamptz, ${T("10:00")}::timestamptz, ${m}::smallint) l
+  const rows = await sql`select coalesce(r.code, 'NONE') code, l.seconds from loss_by_reason(${T("08:00")}::timestamptz, ${T("10:00")}::timestamptz, ${m}::int) l
                          left join reason_code r on r.id = l.reason_id`;
   return Object.fromEntries(rows.map((r) => [r.code, r.seconds]));
 };
@@ -36,13 +36,13 @@ test("the newest reason for a stop wins, stops without one show as unassigned", 
 });
 
 test("a reason never changes the OEE numbers", async () => {
-  const [r] = await sql`select run_s, unplanned_s from oee_report('all', ${T("08:00")}::timestamptz, ${T("09:30")}::timestamptz, ${m}::smallint)`;
+  const [r] = await sql`select run_s, unplanned_s from oee_report('all', ${T("08:00")}::timestamptz, ${T("09:30")}::timestamptz, ${m}::int)`;
   expect(r.unplanned_s).toBe(1800 + 300);
   expect(r.run_s).toBe(600 + 1200 + 1500);
 });
 
 test("failures come out as ISO 14224 events with their duration", async () => {
-  const ev = await sql`select * from failure_events(${T("08:00")}::timestamptz, ${T("10:00")}::timestamptz, ${m}::smallint)`;
+  const ev = await sql`select * from failure_events(${T("08:00")}::timestamptz, ${T("10:00")}::timestamptz, ${m}::int)`;
   expect(ev.length).toBe(1);
   expect(ev[0].failure_mode).toBe("ELU");
   expect(ev[0].failure_mechanism).toBe("1.1");

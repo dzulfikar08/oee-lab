@@ -20,7 +20,8 @@ async function ch(query: string) {
 }
 
 // The plant's tables in ClickHouse: PostgreSQL-engine tables over its database (small, read on
-// every query, so a new definition counts at once) and the calendar as a dictionary (cached,
+// every query, so a new definition counts at once; replaced on every start, so their column
+// types follow the schema) and the calendar as a dictionary (cached,
 // reloaded hourly). PG_HOST is PostgreSQL as ClickHouse reaches it.
 export async function ensureClickhouse() {
   if (!URL_) return;
@@ -32,11 +33,11 @@ export async function ensureClickhouse() {
   const pg = (table: string) => `PostgreSQL(${q(`${h}:${port}`)}, ${q(db)}, ${q(table)}, ${q(user)}, ${q(pw)})`;
   await ch(`CREATE DATABASE IF NOT EXISTS ${PLANT_DB}`);
   for (const ddl of [
-    `CREATE TABLE IF NOT EXISTS ${PLANT_DB}.pg_machine (id Int16, feeder_id Nullable(Int16)) ENGINE = ${pg("machine")}`,
-    `CREATE TABLE IF NOT EXISTS ${PLANT_DB}.pg_machine_product (machine_id Int16, product_id Int16, ideal_cycle_s Decimal(8, 2)) ENGINE = ${pg("machine_product")}`,
-    `CREATE TABLE IF NOT EXISTS ${PLANT_DB}.pg_feeder_chain (leaf Int16, member Int16, depth Int32) ENGINE = ${pg("ch_feeder_chain")}`,
-    `CREATE TABLE IF NOT EXISTS ${PLANT_DB}.pg_plant (stale_s Int32) ENGINE = ${pg("ch_plant")}`,
-    `CREATE TABLE IF NOT EXISTS ${PLANT_DB}.pg_segment_class (version Int64, color_id Int16, supply_id Int16, time_class String,
+    `CREATE OR REPLACE TABLE ${PLANT_DB}.pg_machine (id Int32, feeder_id Nullable(Int32)) ENGINE = ${pg("machine")}`,
+    `CREATE OR REPLACE TABLE ${PLANT_DB}.pg_machine_product (machine_id Int32, product_id Int32, ideal_cycle_s Decimal(8, 2)) ENGINE = ${pg("machine_product")}`,
+    `CREATE OR REPLACE TABLE ${PLANT_DB}.pg_feeder_chain (leaf Int32, member Int32, depth Int32) ENGINE = ${pg("ch_feeder_chain")}`,
+    `CREATE OR REPLACE TABLE ${PLANT_DB}.pg_plant (stale_s Int32) ENGINE = ${pg("ch_plant")}`,
+    `CREATE OR REPLACE TABLE ${PLANT_DB}.pg_segment_class (version Int64, color_id Int16, supply_id Int16, time_class String,
        valid_from DateTime('UTC'), valid_to DateTime('UTC')) ENGINE = ${pg("ch_segment_class")}`,
     `CREATE DICTIONARY IF NOT EXISTS ${PLANT_DB}.calendar (
        hour DateTime('UTC'), shift_start DateTime('UTC'), day_start DateTime('UTC'), week_start DateTime('UTC')

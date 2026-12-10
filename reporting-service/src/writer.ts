@@ -80,14 +80,14 @@ export async function writeBatch(sql: Sql, l: Lookups, states: LampState[], coun
     with p as (
       insert into power_event (feeder_id, ts, seq, supply_id, voltage_v)
       select * from jsonb_to_recordset(${sql.json(pw)}::jsonb)
-        as x(feeder_id smallint, ts timestamptz, seq bigint, supply_id smallint, voltage_v real)
+        as x(feeder_id integer, ts timestamptz, seq bigint, supply_id smallint, voltage_v real)
       on conflict do nothing
       returning feeder_id, ts, seq, supply_id
     ),
     r as (
       insert into stop_reason (machine_id, stop_ts, ts, seq, reason_id, failure_mode, failure_mechanism, failure_cause, item, note)
       select * from jsonb_to_recordset(${sql.json(rs)}::jsonb)
-        as x(machine_id smallint, stop_ts timestamptz, ts timestamptz, seq bigint, reason_id smallint,
+        as x(machine_id integer, stop_ts timestamptz, ts timestamptz, seq bigint, reason_id integer,
              failure_mode text, failure_mechanism text, failure_cause text, item text, note text)
       on conflict do nothing
       returning machine_id, stop_ts, reason_id
@@ -95,14 +95,14 @@ export async function writeBatch(sql: Sql, l: Lookups, states: LampState[], coun
     s as (
       insert into lamp_event (machine_id, ts, seq, color_id, product_id)
       select * from jsonb_to_recordset(${sql.json(s)}::jsonb)
-        as x(machine_id smallint, ts timestamptz, seq bigint, color_id smallint, product_id smallint)
+        as x(machine_id integer, ts timestamptz, seq bigint, color_id smallint, product_id integer)
       on conflict do nothing
       returning machine_id, ts, seq, color_id, product_id
     ),
     c as (
       insert into part_count (machine_id, ts, seq, product_id, window_s, good, reject, rework)
       select * from jsonb_to_recordset(${sql.json(c)}::jsonb)
-        as x(machine_id smallint, ts timestamptz, seq bigint, product_id smallint, window_s int, good int, reject int, rework int)
+        as x(machine_id integer, ts timestamptz, seq bigint, product_id integer, window_s int, good int, reject int, rework int)
       on conflict do nothing
       returning machine_id, ts, good, reject, rework
     ),

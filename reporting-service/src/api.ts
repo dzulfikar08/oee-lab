@@ -141,7 +141,7 @@ export function api({ sql, hub, lag, onDefinitionsChanged, onLayoutChanged }: De
     const pg = () => sql`
       select bucket, machine_id, run_s, unplanned_s, planned_stop_s, ideal_s, good, reject, rework,
              availability, performance, quality, oee
-      from oee_report(${grain}, ${from}::timestamptz, ${to}::timestamptz, ${machine}::smallint, ${by}, ${version}::bigint)`;
+      from oee_report(${grain}, ${from}::timestamptz, ${to}::timestamptz, ${machine}::int, ${by}, ${version}::bigint)`;
     let rows: readonly unknown[];
     if (source === "clickhouse") {
       try { rows = await clickhouseReport({ grain, from, to, by, machine, version }); }
@@ -163,18 +163,18 @@ export function api({ sql, hub, lag, onDefinitionsChanged, onLayoutChanged }: De
     const version = int(q("version"));
     const [byState, byMachine, bySupply, byReason, byMechanism] = await Promise.all([
       sql`select state_id, time_class, seconds, entries
-          from loss_by_state(${from}::timestamptz, ${to}::timestamptz, ${machine}::smallint, ${version}::bigint)`,
+          from loss_by_state(${from}::timestamptz, ${to}::timestamptz, ${machine}::int, ${version}::bigint)`,
       sql`select lh.machine_id, sum(lh.seconds) seconds
           from lamp_hourly lh
           join segment_class_asof(${version}::bigint) d
             on d.color_id = lh.color_id and d.supply_id = lh.supply_id and lh.hour >= d.valid_from and lh.hour < d.valid_to
           where lh.hour >= ${from}::timestamptz and lh.hour < ${to}::timestamptz and d.time_class = 'unplanned_stop'
           group by 1 order by 2 desc limit 12`,
-      sql`select supply_id, seconds from supply_coverage(${from}::timestamptz, ${to}::timestamptz, ${machine}::smallint)`,
+      sql`select supply_id, seconds from supply_coverage(${from}::timestamptz, ${to}::timestamptz, ${machine}::int)`,
       sql`select reason_id, time_class, seconds, entries
-          from loss_by_reason(${from}::timestamptz, ${to}::timestamptz, ${machine}::smallint, ${version}::bigint)`,
+          from loss_by_reason(${from}::timestamptz, ${to}::timestamptz, ${machine}::int, ${version}::bigint)`,
       sql`select failure_mechanism mechanism, count(*)::int events, sum(duration_s) seconds
-          from failure_events(${from}::timestamptz, ${to}::timestamptz, ${machine}::smallint)
+          from failure_events(${from}::timestamptz, ${to}::timestamptz, ${machine}::int)
           group by 1 order by 3 desc`,
     ]);
     return c.json({ from, to, byState, byMachine, bySupply, byReason, byMechanism });
@@ -193,7 +193,7 @@ export function api({ sql, hub, lag, onDefinitionsChanged, onLayoutChanged }: De
     const version = int(q("version"));
     const rows = await sql`
       select machine_id, s, e, color_id, supply_id, reason_id, state_id, time_class
-      from state_timeline(${from}::timestamptz, ${to}::timestamptz, ${machines}::smallint[], ${version}::bigint)`;
+      from state_timeline(${from}::timestamptz, ${to}::timestamptz, ${machines}::int[], ${version}::bigint)`;
     return c.json({ from, to, machines, rows });
   });
 
@@ -225,7 +225,7 @@ export function api({ sql, hub, lag, onDefinitionsChanged, onLayoutChanged }: De
       select m.code machine, a.code area, l.code line, to_json(f.stop_ts)#>>'{}' stop_start, to_json(f.stop_end)#>>'{}' stop_end,
              round(f.duration_s)::int duration_s, rc.code reason, rc.name reason_name,
              f.failure_mode, f.failure_mechanism, f.failure_cause, f.item, f.note
-      from failure_events(${from}::timestamptz, ${to}::timestamptz, ${int(q("machine"))}::smallint) f
+      from failure_events(${from}::timestamptz, ${to}::timestamptz, ${int(q("machine"))}::int) f
       join machine m on m.id = f.machine_id join line l on l.id = m.line_id join area a on a.id = l.area_id
       join reason_code rc on rc.id = f.reason_id
       order by f.stop_ts`;

@@ -1,5 +1,5 @@
 // Loading the asset register and the reason catalogue again (every service start does) must not
-// use up id sequence numbers: ids are smallint, and a plant restarted a few hundred times ran out.
+// use up id sequence numbers: when ids were smallint, a plant restarted a few hundred times ran out.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { freshDb } from "./helpers";
 import { loadAssets, loadReasons } from "../src/migrate";

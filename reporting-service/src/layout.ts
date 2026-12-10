@@ -63,7 +63,7 @@ export async function checkLayout(sql: Sql, doc: unknown): Promise<string | null
   const ids = d.machines.map((m) => m.machine_id);
   if (new Set(ids).size !== ids.length) return "a machine is placed twice";
   if (ids.length) {
-    const [{ n }] = await sql`select count(*)::int n from machine where id = any(${ids}::smallint[])`;
+    const [{ n }] = await sql`select count(*)::int n from machine where id = any(${ids}::int[])`;
     if (n !== ids.length) return "the layout places a machine that does not exist";
   }
   const all = [...d.walkways.map((w) => w.id), ...d.zones.map((z) => z.id), ...d.pois.map((p) => p.id)];

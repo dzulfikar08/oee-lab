@@ -33,9 +33,9 @@ async function ch(p: { grain: string; from: string; by?: string; machine?: numbe
   return (await r.text()).trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
 }
 const rep = (g: string, from: string, by = "plant", m: number | null = null, v: number | null = null) => () =>
-  sql`select * from oee_report(${g}, ${from}::timestamptz, ${E}::timestamptz, ${m}::smallint, ${by}, ${v}::bigint)`;
+  sql`select * from oee_report(${g}, ${from}::timestamptz, ${E}::timestamptz, ${m}::int, ${by}, ${v}::bigint)`;
 const raw = (g: string, from: string, by = "plant", m: number | null = null) => () =>
-  sql`select * from oee_report_raw(${g}, ${from}::timestamptz, ${E}::timestamptz, ${m}::smallint, ${by}, null, ${now}::timestamptz)`;
+  sql`select * from oee_report_raw(${g}, ${from}::timestamptz, ${E}::timestamptz, ${m}::int, ${by}, null, ${now}::timestamptz)`;
 
 type Q = () => PromiseLike<readonly any[]>;
 type Case = { name: string; pg: Q; pgRaw?: Q; ch: Q; slow?: boolean };

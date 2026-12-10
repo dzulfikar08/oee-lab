@@ -40,9 +40,18 @@ export async function migrate(sql: Sql) {
     const [{ n }] = await sql`select rebuild_rollups() n`;
     console.log(`rebuilt lamp_hourly: ${n} rows`);
   }
-  // 010 recreated the part count aggregate with rework: fill it from raw counts.
-  if (applied.includes("010_rework_and_targets.sql") && done.size > 0) {
-    await sql`call refresh_continuous_aggregate('part_count_hourly', null, date_bin('1 hour', now(), '2000-01-01') + interval '1 hour')`;
+  // 010 (rework) and 014 (integer ids) recreated the part count aggregate: fill it from raw counts.
+  if ((applied.includes("010_rework_and_targets.sql") || applied.includes("014_integer_ids.sql")) && done.size > 0) {
+    // The aggregate's policy may start a refresh of recent hours at the same time: wait for it.
+    for (let i = 0; ; i++) {
+      try {
+        await sql`call refresh_continuous_aggregate('part_count_hourly', null, date_bin('1 hour', now(), '2000-01-01') + interval '1 hour')`;
+        break;
+      } catch (e) {
+        if ((e as { code?: string }).code !== "55P03" || i >= 60) throw e;
+        await Bun.sleep(5000);
+      }
+    }
     console.log("refreshed part_count_hourly");
   }
 }
@@ -63,7 +72,7 @@ export async function loadAssets(sql: Sql, file = process.env.ASSETS ?? join(CON
              values (1, ${a.site}, ${a.timezone}, ${a.day_start}::interval, ${24 / a.shifts})
              on conflict (id) do nothing`;
     // Only rows that are missing: an insert that hits a conflict still takes a number from the
-    // id sequence (smallint, at most 32,767), so "on conflict do nothing" on every start used them up.
+    // id sequence (smallint until migration 014, at most 32,767), so "on conflict do nothing" on every start used them up.
     await tx`insert into product (code, name) select * from jsonb_to_recordset(${tx.json(a.products)}::jsonb) as x(code text, name text)
              where not exists (select 1 from product p where p.code = x.code)`;
     const lines = [...new Map(a.machines.map((m) => [`${m.area}/${m.line}`, { area: m.area, line: m.line }])).values()];

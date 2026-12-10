@@ -11,15 +11,15 @@ CREATE DATABASE IF NOT EXISTS oee;
 -- Raw events: same keys as PostgreSQL's primary keys, with the site first (IDs are per plant
 -- database), so redeliveries collapse on merge.
 CREATE TABLE IF NOT EXISTS oee.lamp_event (
-  site LowCardinality(String), machine_id UInt16, ts DateTime64(6, 'UTC'), seq Int64, color_id UInt8, product_id Nullable(UInt16)
+  site LowCardinality(String), machine_id UInt32, ts DateTime64(6, 'UTC'), seq Int64, color_id UInt8, product_id Nullable(UInt32)
 ) ENGINE = ReplacingMergeTree PARTITION BY toYYYYMM(ts) ORDER BY (site, machine_id, ts, seq);
 
 CREATE TABLE IF NOT EXISTS oee.part_count (
-  site LowCardinality(String), machine_id UInt16, ts DateTime64(6, 'UTC'), seq Int64, product_id UInt16,
+  site LowCardinality(String), machine_id UInt32, ts DateTime64(6, 'UTC'), seq Int64, product_id UInt32,
   window_s UInt32, good UInt32, reject UInt32, rework UInt32
 ) ENGINE = ReplacingMergeTree PARTITION BY toYYYYMM(ts) ORDER BY (site, machine_id, ts, seq);
 
 CREATE TABLE IF NOT EXISTS oee.power_event (
-  site LowCardinality(String), feeder_id UInt16, ts DateTime64(6, 'UTC'), seq Int64, supply_id UInt8, voltage_v Nullable(Float32)
+  site LowCardinality(String), feeder_id UInt32, ts DateTime64(6, 'UTC'), seq Int64, supply_id UInt8, voltage_v Nullable(Float32)
 ) ENGINE = ReplacingMergeTree PARTITION BY toYYYYMM(ts) ORDER BY (site, feeder_id, ts, seq);
 SQL

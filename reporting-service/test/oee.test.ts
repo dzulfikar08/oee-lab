@@ -24,7 +24,7 @@ const SHIFT = { from: "2026-03-02T06:00:00+08:00", to: "2026-03-02T14:00:00+08:0
 const report = async (grain: string, version: number | null = null, raw = false) => {
   const fn = raw ? sql`oee_report_raw` : sql`oee_report`;
   const rows = await sql`select * from ${fn}(${grain}, ${SHIFT.from}::timestamptz, ${SHIFT.to}::timestamptz,
-                                                ${mid}::smallint, 'machine', ${version}::bigint)`;
+                                                ${mid}::int, 'machine', ${version}::bigint)`;
   return rows;
 };
 const one = async (version: number | null = null, raw = false) => {
@@ -36,6 +36,8 @@ const version = async () => (await sql`select current_definition_version() v`)[0
 
 beforeAll(async () => {
   sql = await freshDb("oee_test_formula");
+  // An id above 32,767 (smallint until migration 014), so the example also proves ids are integer.
+  await sql`select setval('machine_id_seq', 40000)`;
   [{ id: mid }] = await sql`insert into machine (line_id, code, name) values (1, 'HC-001', 'Hand check') returning id`;
   await sql`insert into machine_product select ${mid}, id, 30 from product where code = 'P-101'`;
   const ev = [["06:00", "GREEN"], ["07:30", "RED"], ["08:00", "GREEN"], ["10:00", "YELLOW"],
@@ -49,7 +51,7 @@ beforeAll(async () => {
     await sql`insert into part_count (machine_id, ts, seq, product_id, window_s, good, reject)
               select ${mid}, ${`2026-03-02T${h}:00:00+08:00`}::timestamptz, ${seq++}, id, 3600, 98, 2 from product where code = 'P-101'`;
   }
-  await sql`select rollup_lamp('2026-03-01', '2026-03-03', array[${mid}]::smallint[], '2026-03-03')`;
+  await sql`select rollup_lamp('2026-03-01', '2026-03-03', array[${mid}]::int[], '2026-03-03')`;
   await sql`call refresh_continuous_aggregate('part_count_hourly', '2026-03-01', '2026-03-03')`;
 }, 120_000);
 afterAll(() => sql.end());
@@ -109,7 +111,7 @@ describe("OEE formula", () => {
   });
 
   test("plant view sums components before applying the formula", async () => {
-    const [plant] = await sql`select * from oee_report('shift', ${SHIFT.from}::timestamptz, ${SHIFT.to}::timestamptz, ${mid}::smallint, 'plant')`;
+    const [plant] = await sql`select * from oee_report('shift', ${SHIFT.from}::timestamptz, ${SHIFT.to}::timestamptz, ${mid}::int, 'plant')`;
     const m = await one();
     expect(near(plant.oee, m.oee)).toBe(true);
   });

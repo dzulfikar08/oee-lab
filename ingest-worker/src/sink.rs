@@ -22,14 +22,14 @@ const LINGER: Duration = Duration::from_secs(1);
 fn ts(s: &str) -> DateTime<Utc> { DateTime::parse_from_rfc3339(s).map(|t| t.with_timezone(&Utc)).unwrap_or_default() }
 
 #[derive(Row, Serialize)]
-struct LampRow { site: String, machine_id: u16, #[serde(with = "clickhouse::serde::chrono::datetime64::micros")] ts: DateTime<Utc>, seq: i64, color_id: u8, product_id: Option<u16> }
+struct LampRow { site: String, machine_id: u32, #[serde(with = "clickhouse::serde::chrono::datetime64::micros")] ts: DateTime<Utc>, seq: i64, color_id: u8, product_id: Option<u32> }
 #[derive(Row, Serialize)]
 struct CountRow {
-    site: String, machine_id: u16, #[serde(with = "clickhouse::serde::chrono::datetime64::micros")] ts: DateTime<Utc>, seq: i64,
-    product_id: u16, window_s: u32, good: u32, reject: u32, rework: u32,
+    site: String, machine_id: u32, #[serde(with = "clickhouse::serde::chrono::datetime64::micros")] ts: DateTime<Utc>, seq: i64,
+    product_id: u32, window_s: u32, good: u32, reject: u32, rework: u32,
 }
 #[derive(Row, Serialize)]
-struct PowerRow { site: String, feeder_id: u16, #[serde(with = "clickhouse::serde::chrono::datetime64::micros")] ts: DateTime<Utc>, seq: i64, supply_id: u8, voltage_v: Option<f32> }
+struct PowerRow { site: String, feeder_id: u32, #[serde(with = "clickhouse::serde::chrono::datetime64::micros")] ts: DateTime<Utc>, seq: i64, supply_id: u8, voltage_v: Option<f32> }
 
 async fn insert<T: Row + Serialize + for<'a> Row<Value<'a> = T>>(ch: &clickhouse::Client, table: &str, rows: &[T]) -> Result<()> {
     if rows.is_empty() { return Ok(()) }
@@ -73,12 +73,12 @@ pub async fn run(_js: jetstream::Context, nats: async_nats::Client, contract: Ar
             }
             let l = &lookups;
             match msg {
-                Msg::State(s) => lamp.push(LampRow { site: crate::SITE.clone(), machine_id: l.machine[&s.machine] as u16, ts: ts(&s.ts), seq: s.seq,
-                    color_id: l.color[&s.color] as u8, product_id: s.product.as_ref().map(|p| l.product[p] as u16) }),
-                Msg::Count(c) => count.push(CountRow { site: crate::SITE.clone(), machine_id: l.machine[&c.machine] as u16, ts: ts(&c.ts), seq: c.seq,
-                    product_id: l.product[&c.product] as u16, window_s: c.window_s as u32, good: c.good as u32,
+                Msg::State(s) => lamp.push(LampRow { site: crate::SITE.clone(), machine_id: l.machine[&s.machine] as u32, ts: ts(&s.ts), seq: s.seq,
+                    color_id: l.color[&s.color] as u8, product_id: s.product.as_ref().map(|p| l.product[p] as u32) }),
+                Msg::Count(c) => count.push(CountRow { site: crate::SITE.clone(), machine_id: l.machine[&c.machine] as u32, ts: ts(&c.ts), seq: c.seq,
+                    product_id: l.product[&c.product] as u32, window_s: c.window_s as u32, good: c.good as u32,
                     reject: c.reject as u32, rework: c.rework.unwrap_or(0) as u32 }),
-                Msg::Power(p) => power.push(PowerRow { site: crate::SITE.clone(), feeder_id: l.feeder[&p.feeder] as u16, ts: ts(&p.ts), seq: p.seq,
+                Msg::Power(p) => power.push(PowerRow { site: crate::SITE.clone(), feeder_id: l.feeder[&p.feeder] as u32, ts: ts(&p.ts), seq: p.seq,
                     supply_id: writer::supply(p.energized, p.cause.as_deref()) as u8, voltage_v: p.voltage_v.map(|v| v as f32) }),
                 Msg::Reason(_) => {}   // not used by the reports here
             }

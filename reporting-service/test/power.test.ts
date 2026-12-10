@@ -47,7 +47,7 @@ beforeAll(async () => {
 afterAll(() => sql.end());
 
 const losses = async (from: string, to: string, m: number | null, version: number | null = null) => {
-  const rows = await sql`select s.code, l.time_class, l.seconds from loss_by_state(${T(from)}::timestamptz, ${T(to)}::timestamptz, ${m}::smallint, ${version}::bigint) l
+  const rows = await sql`select s.code, l.time_class, l.seconds from loss_by_state(${T(from)}::timestamptz, ${T(to)}::timestamptz, ${m}::int, ${version}::bigint) l
                          join machine_state s on s.id = l.state_id`;
   return Object.fromEntries(rows.map((r) => [r.code, r.seconds]));
 };
@@ -57,7 +57,7 @@ test("a utility outage overrides the stale green lamp, with the utility as the c
   // Reports are hourly: the 09:00 hour holds the outage, the restart alarm and running again.
   expect(await losses("09:00", "10:00", im)).toEqual({ POWER_OUTAGE: 1800, BREAKDOWN: 540, RUNNING: 1260 });
   expect(await losses("09:00", "10:00", smt)).toEqual({ POWER_OUTAGE: 1800, BREAKDOWN: 540, RUNNING: 1260 });
-  const [r] = await sql`select * from oee_report('hour', ${T("09:00")}::timestamptz, ${T("10:00")}::timestamptz, ${im}::smallint, 'machine')`;
+  const [r] = await sql`select * from oee_report('hour', ${T("09:00")}::timestamptz, ${T("10:00")}::timestamptz, ${im}::int, 'machine')`;
   expect(r.unplanned_s).toBe(1800 + 540);   // outage + the RED restart 09:31-09:40
   expect(r.run_s).toBe(60 + 1200);           // 09:30-09:31 and 09:40-10:00
 });
@@ -69,7 +69,7 @@ test("a breaker trip only affects the machines on that panel", async () => {
 
 test("when the EMS goes quiet, the lamp decides and the time is marked as unverified, nothing is inferred", async () => {
   // Last heartbeat 10:55, valid 15 min: from 11:10 there is no EMS data.
-  const cov = await sql`select supply_id, seconds from supply_coverage(${T("11:00")}::timestamptz, ${T("12:00")}::timestamptz, ${im}::smallint)`;
+  const cov = await sql`select supply_id, seconds from supply_coverage(${T("11:00")}::timestamptz, ${T("12:00")}::timestamptz, ${im}::int)`;
   expect(Object.fromEntries(cov.map((r) => [r.supply_id, r.seconds]))).toEqual({ 1: 600, 2: 3000 });
   // The lamp went OFF at 11:30 without EMS data: that is "switched off" (the lamp's meaning), not an outage.
   expect(await losses("11:00", "12:00", im)).toEqual({ RUNNING: 1800, POWER_OFF: 1800 });
@@ -94,7 +94,7 @@ test("definitions from before power data existed still give the old numbers", as
 });
 
 test("the timeline shows the power loss with its cause", async () => {
-  const rows = await sql`select s.code, t.s, t.e from state_timeline(${T("08:50")}::timestamptz, ${T("09:45")}::timestamptz, array[${im}]::smallint[], null, ${T("13:00")}::timestamptz) t
+  const rows = await sql`select s.code, t.s, t.e from state_timeline(${T("08:50")}::timestamptz, ${T("09:45")}::timestamptz, array[${im}]::int[], null, ${T("13:00")}::timestamptz) t
                          join machine_state s on s.id = t.state_id order by t.s`;
   expect(rows.map((r) => r.code)).toEqual(["RUNNING", "POWER_OUTAGE", "RUNNING", "BREAKDOWN", "RUNNING"]);
   expect(+rows[1].s).toBe(Date.parse(T("09:00")));

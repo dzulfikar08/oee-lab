@@ -17,9 +17,9 @@ const [{ m1 }] = await sql`select id m1 from machine where code = 'IM-005'`;
 
 type Case = { name: string; q: () => PromiseLike<readonly unknown[]>; raw?: () => PromiseLike<readonly unknown[]>; runs?: number };
 const rep = (g: string, from: string, by = "plant", m: number | null = null) => () =>
-  sql`select * from oee_report(${g}, ${from}::timestamptz, ${E}::timestamptz, ${m}::smallint, ${by})`;
+  sql`select * from oee_report(${g}, ${from}::timestamptz, ${E}::timestamptz, ${m}::int, ${by})`;
 const raw = (g: string, from: string, by = "plant", m: number | null = null) => () =>
-  sql`select * from oee_report_raw(${g}, ${from}::timestamptz, ${E}::timestamptz, ${m}::smallint, ${by})`;
+  sql`select * from oee_report_raw(${g}, ${from}::timestamptz, ${E}::timestamptz, ${m}::int, ${by})`;
 const histDays = Math.floor((end.getTime() - new Date(lo).getTime()) / 864e5);
 
 const cases: Case[] = [
