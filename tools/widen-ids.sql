@@ -102,3 +102,5 @@ call widen_ids_table('lamp_hourly');
 call widen_ids_table('power_event');
 call widen_ids_table('stop_reason');
 drop procedure widen_ids_table(text);
+-- New tables have no planner statistics until autovacuum gets to them; reports need them now.
+analyze lamp_event, part_count, lamp_hourly, power_event, stop_reason;

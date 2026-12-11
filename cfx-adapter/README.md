@@ -71,6 +71,6 @@ open http://localhost:15672                # RabbitMQ (oee / oee)
 |---|---|---|
 | `AMQP_URL` | `amqp://oee:oee@localhost:5672` | RabbitMQ (AMQP 1.0) |
 | `QUEUE` | `oee-cfx` | |
-| `NATS_URL` | `nats://localhost:4222` | the plant's NATS (leaf node): stream `PLANT` and the recipe bucket live there |
+| `NATS_URL` | `nats://localhost:4222` | the plant's NATS (leaf node): streams `PLANT_0..3` (and `PLANT`) and the recipe bucket live there |
 | `CREDIT` | `5000` | deliveries in flight from RabbitMQ |
 | `ASSETS` | `../contract/assets/plant-sg01.json` | asset register (CFX handles) |

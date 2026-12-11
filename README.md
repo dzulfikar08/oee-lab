@@ -126,12 +126,12 @@ flowchart LR
     cfxa["cfx-adapter (Rust)"]
     subgraph leaf["NATS leaf, JetStream domain sg01"]
       mqtt["MQTT :1883"]
-      pst[("stream PLANT<br/>oee.v1.sg01.>")]
+      pst[("streams PLANT_0..3<br/>oee.0..3.v1.sg01.>, by machine")]
     end
   end
   subgraph central["central"]
     subgraph hub["NATS hub, JetStream domain hub"]
-      ingest[("stream OEE_SG01<br/>sources PLANT")]
+      ingest[("streams OEE_SG01_0..3<br/>each sources its partition")]
       dlq[("stream OEE_DLQ<br/>oee.dlq.>")]
       live[("stream OEE_LIVE_SG01<br/>last per machine")]
     end
@@ -166,10 +166,15 @@ flowchart LR
 
 1. A machine changes colour. Its PLC records the colour, the time and a change counter; the
    edge gateway sees the counter move on its next poll (every 50 ms), writes the message to its
-   disk outbox and publishes `oee.v1.sg01.moulding.im-l1.IM-001.state` to the plant's NATS,
-   where the stream `PLANT` stores and confirms it. The confirmation never crosses the WAN.
-2. The central NATS sources `PLANT` into `OEE_SG01` over the leaf connection. If the link
-   is down, the plant keeps storing and the hub picks up where it stopped.
+   disk outbox and publishes `oee.v1.sg01.moulding.im-l1.IM-001.state` to the plant's NATS.
+   That server maps it to one of four partitions by machine (`oee.2.v1.sg01....`,
+   [`nats/leaf.conf`](nats/leaf.conf)), and the partition's stream `PLANT_2` stores and
+   confirms it. The confirmation never crosses the WAN. (`PLANT` keeps subjects of any other
+   shape, to be dead-lettered centrally.)
+2. The central NATS sources each partition into its own stream, `PLANT_2` into `OEE_SG01_2`,
+   over the leaf connection. If the link is down, the plant keeps storing and the hub picks up
+   where it stopped. The four are stored, sourced and delivered in parallel; one machine is
+   always in the same one, so its messages stay in order.
 3. The plant's ingest worker validates each message against the contract's JSON Schema,
    resolves codes to IDs, writes the batch to the plant's database in one transaction and only
    then acks. A crash before the ack means redelivery; the primary key `(machine_id, ts, seq)`
@@ -191,8 +196,8 @@ Each plant runs on its own, and the central system has one of everything per pla
 
 | Where | Per plant | Shared |
 |---|---|---|
-| At the plant (its own network) | machines, edge gateway, NATS leaf node with its own JetStream domain (stream `PLANT`); `sg01` also RabbitMQ and the CFX adapter | |
-| Central | stream `OEE_<SITE>` on the hub (sources `PLANT`), database `oee_<site>`, ingest worker, reporting service | PostgreSQL server, NATS hub, ClickHouse, dashboard |
+| At the plant (its own network) | machines, edge gateway, NATS leaf node with its own JetStream domain (streams `PLANT_0..3`, four partitions by machine, and `PLANT` for the rest); `sg01` also RabbitMQ and the CFX adapter | |
+| Central | streams `OEE_<SITE>_0..3` and `OEE_<SITE>` on the hub (each sources its plant stream), database `oee_<site>`, ingest worker, reporting service | PostgreSQL server, NATS hub, ClickHouse, dashboard |
 
 - **One database per plant.** The schema, the report SQL and the rollups stay exactly as they
   were for one plant; a plant's load cannot slow another; more plants means more databases,
@@ -238,12 +243,19 @@ arrive in well under a second once it retries. A dropped link that does not clos
 TCP) was only noticed when the leaf reconnected, so both sides now ping every 10 s
 (`ping_interval`, 3 missed = dead).
 
-**Outage replay at one plant** (`tools/outbox-replay.sh`, 200,000 messages, 3 runs): the
-gateway's outbox empties into the plant's stream at 21,500–22,300 messages/s (leaf 1.1 cores);
-end to end, through the hub into the database, 11,900–12,300/s (hub 1.7 cores). The four
-partitions inside one stream reached 23,000–25,800/s; per plant there is now one stream at
-the plant and one centrally, so plants replay in parallel but a single plant replays at about
-what one stream allowed before.
+**Outage replay at one plant** (`tools/outbox-replay.sh`, 200,000 messages, 3 runs each):
+
+| Streams per plant | Outbox empties into the plant's NATS | End to end, into the database | Leaf | Hub |
+|---|---:|---:|---:|---:|
+| One at the plant, one centrally | 21,500–22,300/s | 11,900–12,300/s | 1.1 cores | 1.7 cores |
+| Four partitions at the plant, four centrally (now) | 19,600–24,900/s | **19,400–24,000/s** | 1.0–1.3 cores | 2.2–2.7 cores |
+
+With one stream per plant, a plant replayed at about half of what the four partitions of the
+one-plant lab did (23,000–25,800/s), so the partitions came back inside each plant: the plant's
+NATS maps each machine to one of four streams, and each has its own central stream that
+sources it. A WAN cut with the partitions (60 s, `sg01`) behaved like the runs above: 533
+messages behind, caught up 40.7 s after the link was back (the retry schedule again), plant
+and hub equal after.
 
 **Scale test** (`tools/scale-test.sh`): one synthetic plant (`contract/tools/gen-load-plant.ts`,
 profile `scale`) of N machines through its own leaf, the hub, its ingest and its database, at
@@ -270,13 +282,44 @@ test found two bugs that one plant of 200 machines never showed:
   start, and a conflicting insert still takes a number from the id sequence. Ids are
   `smallint`: `sg01` had used 32,600 of 32,767 for 200 machines and would not have started
   after a few more restarts. The loaders now insert only missing rows, a migration (012) reset
-  the sequences, and a test checks that reloading takes no ids.
+  the sequences, and a test checks that reloading takes no ids. And ids are now `integer`
+  (migration 014), so a plant database is no longer capped at 32,767 machines.
 
-How many machines, then. Per plant database, the hard limit is 32,767 machines (`smallint`
-ids). At 20,000 machines this laptop's PostgreSQL spent 1.74 cores and a rollup refresh took
-0.7 s, so one plant of that size is comfortable; the next limit for a single large plant is
-the replay after a long outage: 10 hours of 20,000 machines is about 52 million messages,
-about 72 minutes at 12,000/s. Across plants, the database cost was about 0.06–0.1 cores per
+**Many people watching** (`tools/viewers-test.sh`, simulated dashboard viewers of `sg01`, 120 s
+per run, the database's idle baseline 0.12–0.14 cores). Every viewer holds the event stream;
+report viewers open the OEE page (shift trend and machines, 7 days) or Losses (24 hours and a
+line's timeline), half each, and refetch after a rollup notice, at most every 15 s, as the
+dashboard does. Floor viewers only hold the stream. Without the shared report cache, every
+viewer ran its own queries:
+
+| Viewers (reports + floor) | Report cache | PostgreSQL | Report requests answered | p50 / p95 | Failed |
+|---|---|---:|---:|---:|---:|
+| 50 + 200 | off | 8.38 cores | 207 | 30.5 / 53.9 s | 12 |
+| 50 + 200 | on | 1.15 cores | 766 | 28 / 57 ms | 0 |
+| 200 + 200 | off | 8.67 cores | 46 | 24.2 / 55.3 s | 353 |
+| 200 + 200 | on | 1.20 cores | 2,978 | 68 / 180 ms | 0 |
+
+Fifty people on report pages took the whole laptop. One report did most of it: the Losses
+page's failure log (`failure_events`) looks up the lamp change before each of about 50,000
+stop reasons a day one by one, 6.3 s for 24 hours of `sg01`; the shift trend takes 55–58 ms, the
+machines over 7 days 0.2–0.9 s, the timeline 0.1 s. With the cache (`reporting-service/src/cache.ts`)
+a report runs once at a time however many people watch, and after a rollup viewers get the
+previous result while one recomputation runs: the database cost stays at about one core
+(mostly recomputing that failure log after each rollup) whether 50 or 200 people watch. The
+failure log itself is next. Without the cache, requests waited about a minute and then failed.
+
+Live viewers cost little: each holds one event stream from the service's in-memory board, no
+database query per viewer; 400 streams took the dashboard server 0.12 cores. The first run with
+400 found a limit instead: Bun's `fetch` holds at most 256 requests at once by default, every
+stream the dashboard forwards is one, so viewers 257 to 400 got no live board. The dashboard
+now raises it (`BUN_CONFIG_MAX_HTTP_REQUESTS`).
+
+How many machines, then. Per plant database, ids no longer set a limit: they are `integer`
+(2.1 billion), not `smallint` (32,767). At 20,000 machines this laptop's PostgreSQL spent
+1.74 cores and a rollup refresh took 0.7 s, so one plant of that size is comfortable; the next
+limit for a single large plant is the replay after a long outage: 10 hours of 20,000 machines
+is about 52 million messages, 36–45 minutes at 19,400–24,000/s (72 minutes with one stream per
+plant). Across plants, the database cost was about 0.06–0.1 cores per
 1,000 machines; if it stays that linear (not measured beyond 20,000 machines and 3 plants), a
 PostgreSQL server with 16 cores for this would carry roughly 150,000 machines, before reports
 and BI queries take their share.
@@ -308,12 +351,12 @@ erDiagram
   supply_status ||--o{ supply_state_map : "valid_from"
   power_event ||--o{ lamp_hourly : "supply status"
 
-  lamp_event { smallint machine_id PK; timestamptz ts PK; bigint seq PK; smallint color_id; smallint product_id }
-  part_count { smallint machine_id PK; timestamptz ts PK; bigint seq PK; smallint product_id; int window_s; int good; int reject; int rework }
+  lamp_event { int machine_id PK; timestamptz ts PK; bigint seq PK; smallint color_id; int product_id }
+  part_count { int machine_id PK; timestamptz ts PK; bigint seq PK; int product_id; int window_s; int good; int reject; int rework }
   color_state_map { bigint version PK; smallint color_id; smallint state_id; timestamptz valid_from; text reason }
   state_oee_rule { bigint version PK; smallint state_id; time_class time_class; timestamptz valid_from; text reason }
-  lamp_hourly { smallint machine_id PK; timestamptz hour PK; smallint color_id PK; smallint supply_id PK; float seconds; int entries }
-  power_event { smallint feeder_id PK; timestamptz ts PK; bigint seq PK; smallint supply_id }
+  lamp_hourly { int machine_id PK; timestamptz hour PK; smallint color_id PK; smallint supply_id PK; float seconds; int entries }
+  power_event { int feeder_id PK; timestamptz ts PK; bigint seq PK; smallint supply_id }
   calendar_hour { timestamptz hour PK; date production_date; smallint shift_no; timestamptz shift_start }
 ```
 
@@ -325,6 +368,14 @@ erDiagram
 | Hourly rollups | `lamp_hourly` (hypertable, compressed after 7 days), `part_count_hourly` (continuous aggregate) | Stored per **colour and supply status**, not per state |
 | Calendar | `calendar_hour` | Hour → production date, shift (06:00, 14:00, 22:00 Singapore time), week |
 | Reports | SQL functions `oee_report`, `loss_by_state`, `state_timeline`; BI views | One formula: `oee_metrics()` |
+
+Ids of master data (machine, line, area, product, feeder, reason) are `integer`; lamp colours,
+states and supply states are small fixed sets and stay `smallint`. They were all `smallint`
+until migration 014, which capped a plant at 32,767 machines. A database with history needs
+[`tools/widen-ids.sh`](tools/widen-ids.sh) first: TimescaleDB cannot change a column type in
+compressed chunks, so it rebuilds the raw hypertables chunk by chunk with the ingest stopped
+(the events wait in the streams). For `sg01` (6.3 GB) that took 8 minutes;
+the ingest then caught up in about a second.
 
 **Why lamp time is rolled up per colour.** A colour is a fact; what it means is a
 definition. Rolling up colours keeps the rollups valid whatever the definitions say, so a
@@ -583,15 +634,15 @@ things learned on the way:
 **Outbox replay** (`tools/outbox-replay.sh 200000`): the gateway restarts with 200,000
 messages waiting in its SQLite outbox (a long outage), publishes them to JetStream with up to
 4,096 unconfirmed, and the ingest writes them while the plant keeps running. These runs were
-with one plant on one NATS server; with many plants each plant has its own stream at the plant
-and one centrally instead of the partitions (see [Many plants](#many-plants-one-central-system):
-11,900–12,300/s end to end per plant).
+with one plant on one NATS server until the many-plants rows: there, the plant's NATS stores
+first and the hub sources it (see [Many plants](#many-plants-one-central-system)).
 
 | Stream | Outbox empty after | Messages/s, end to end | Gateway | NATS server |
 |---|---:|---:|---:|---:|
 | One stream, 5 runs | 11.6–14.5 s | 13,700–17,200 | 0.7–0.9 cores | 1.3–1.6 cores |
 | Four partitions, 3 runs | 7.7–8.6 s | **23,000–25,800** | 0.9–1.1 cores | 2.4–2.7 cores |
-| Many plants: plant stream, then the hub's (now), 3 runs | 9.0–9.3 s | 11,900–12,300 | 0.85–0.89 cores | leaf 1.1, hub 1.7 cores |
+| Many plants, one stream at the plant and one centrally, 3 runs | 9.0–9.3 s | 11,900–12,300 | 0.85–0.89 cores | leaf 1.1, hub 1.7 cores |
+| Many plants, four partitions at the plant and four centrally (now), 3 runs | 8.0–10.2 s | **19,400–24,000** | 0.7–0.9 cores | leaf 1.0–1.3, hub 2.2–2.7 cores |
 
 The ingest was caught up 0.02–0.2 s after the outbox was empty in every run. How the split
 came about:
@@ -606,12 +657,15 @@ came about:
   below, measures end to end: 25,900/s on one stream, 40,900/s on four.)
 - So the server maps `oee.v1.{site}.{area}.{line}.{machine}.{kind}` to
   `oee.{0..3}.v1....` by a hash of the machine (or feeder) token
-  ([`nats/nats.conf`](nats/nats.conf)), and each partition is its own stream,
-  `OEE_INGEST_0..3`. One machine always lands in the same partition, so its messages stay
-  in order. Publishers, the gateway and MQTT devices alike, do not change. `OEE_INGEST` stays
-  for subjects the mapping does not match (to be dead-lettered) and the history from before
-  the split. The ingest worker, the ClickHouse sink and the TypeScript ingest read all five,
-  with acknowledgements per stream.
+  (now in each plant's [`nats/leaf.conf`](nats/leaf.conf)), and each partition is its own
+  stream: `PLANT_0..3` at the plant, `OEE_<SITE>_0..3` centrally. One machine always lands in
+  the same partition, so its messages stay in order. Publishers, the gateway and MQTT devices
+  alike, do not change. `PLANT` and `OEE_<SITE>` stay for subjects the mapping does not match
+  (to be dead-lettered) and the history from before the split. The ingest worker, the
+  ClickHouse sink and the TypeScript ingest read all five, with acknowledgements per stream.
+  When the lab first became many plants, each plant had one stream at the plant and one
+  centrally, and a plant replayed at about what one stream allowed (11,900–12,300/s); with the
+  partitions back inside each plant it is 19,400–24,000/s.
 - JetStream's batch publishing, one confirmation per batch, was slower: atomic batches of
   1,000 replayed at 9,300/s (the server took 0.8–1.5 s to commit each batch), and the
   fast-ingest mode published 15,600/s from Bun against 17,500/s for one-by-one publishes.
@@ -926,8 +980,7 @@ CPU from two of them; MQTT intake three runs):
   long-running, predictable memory, disk buffering) and the ingest (it moved the limit from
   Bun's one thread back to the database). The API, live board and rollups stay TypeScript.
   Next for the gateway: OPC UA as well as Modbus, TLS and a client certificate, and an outbox
-  size limit with an alarm. Next for the ingest: partitions inside a plant again (four streams
-  at the plant, four centrally), so one large plant replays an outage faster.
+  size limit with an alarm.
 - **Data.** Equipment-class-specific ISO 14224 failure modes and the remaining mechanism codes
   (from the standard itself, not public summaries), planned
   production schedules from the ERP instead of inferring "no order" from a white lamp, and

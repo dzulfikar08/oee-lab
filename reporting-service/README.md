@@ -15,20 +15,23 @@ src/
   live.ts       committed lamp states: OEE_LIVE stream -> in-memory map -> SSE clients
   rollup.ts     keeps the hourly rollups current
   api.ts        HTTP API
+  cache.ts      shared report cache: one query per report for all viewers until the data changes
   layout.ts     floor layout validation and the generated first layout
   import.ts     bulk history import (NDJSON from the machine team)
   migrate.ts    SQL migrations, master data from the asset register
 db/migrations/  schema, functions (the OEE formula lives here, once), reference data
 test/           formula, hand-checked shift, definition versioning, idempotency, power (EMS), layouts, stop reasons
 bench/          report queries (bench.ts), PostgreSQL vs ClickHouse (clickhouse.ts),
-                backlog drain (drain.ts, run by ../tools/drain-bench.sh)
+                backlog drain (drain.ts, run by ../tools/drain-bench.sh), a synthetic plant's
+                load (plant-load.ts), simulated dashboard viewers (viewers.ts, ../tools/viewers-test.sh)
 ```
 
 ## Streams
 
 | Stream | Subjects | Kept | Purpose |
 |---|---|---|---|
-| `OEE_<SITE>` | none: sources `PLANT` from the plant's NATS (JetStream domain `<site>`) | 7 days | Everything the plant publishes (gateway, CFX adapter, MQTT devices) |
+| `OEE_<SITE>_0..3` | none: each sources `PLANT_0..3` from the plant's NATS (JetStream domain `<site>`) | 7 days | Everything the plant publishes (gateway, CFX adapter, MQTT devices), in four partitions by machine (`PARTITIONS`, must match `nats/leaf.conf`) |
+| `OEE_<SITE>` | none: sources `PLANT` | 7 days | Subjects the partition mapping does not match (dead-lettered), and the history from before the partitions |
 | `OEE_DLQ` | `oee.dlq.>` | 30 days | Rejected messages of all plants (`oee.dlq.<site>.<reason>`), reason in headers |
 | `OEE_LIVE_<SITE>` | `oee.live.v1.<site>.>` | last message per subject | Committed lamp states per machine and EMS reports per feeder, for live views |
 
@@ -63,6 +66,15 @@ the Rust worker's second consumer, for ClickHouse.
 
 `version` reproduces a report as it was under an older set of definitions.
 
+**Shared report cache** (`src/cache.ts`). `/report`, `/losses`, `/timeline`, `/countboard` and
+the OEE part of `/summary` are answered from one cache for all viewers, keyed by path and
+parameters (the dashboard asks for whole hours, so viewers of the same page ask for the same
+thing). The first request runs the queries and requests arriving meanwhile wait for the same
+result; later ones get the stored JSON (`x-cache: hit`). After a rollup refresh the next
+request starts one recomputation, and until it lands everyone gets the previous result at once
+(`x-cache: stale`), so a report costs one run at a time however many people watch. A new
+definition drops everything. `REPORT_CACHE=off` turns it off, to measure without it.
+
 ## Run and test
 
 ```sh
@@ -79,3 +91,4 @@ bun bench/bench.ts         # times report queries against the data that is loade
 | `DATABASE_URL` | `postgres://oee:oee@localhost:5433/oee_<site>` |
 | `NATS_URL` | `nats://localhost:4222` |
 | `PORT` | `8787` |
+| `REPORT_CACHE` | `on` (`off`: every request runs its own queries) |

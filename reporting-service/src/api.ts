@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { streamSSE } from "hono/streaming";
 import { HTTPException } from "hono/http-exception";
@@ -7,8 +7,9 @@ import type { LiveHub } from "./live";
 import { stats } from "./stats";
 import { checkLayout, defaultLayout } from "./layout";
 import { clickhouseEnabled, clickhouseReport, pickSource } from "./clickhouse";
+import type { SharedCache } from "./cache";
 
-type Deps = { sql: Sql; hub: LiveHub; lag: () => Promise<unknown>; onDefinitionsChanged: () => void; onLayoutChanged: (revision: number) => void };
+type Deps = { sql: Sql; hub: LiveHub; cache: SharedCache; lag: () => Promise<unknown>; onDefinitionsChanged: () => void; onLayoutChanged: (revision: number) => void };
 
 const GRAINS = new Set(["hour", "shift", "day", "week", "all"]);
 const MAX_SPAN_DAYS = 400;
@@ -34,7 +35,15 @@ const range = (q: (k: string) => string | undefined) => {
   return { from, to };
 };
 
-export function api({ sql, hub, lag, onDefinitionsChanged, onLayoutChanged }: Deps) {
+export function api({ sql, hub, cache, lag, onDefinitionsChanged, onLayoutChanged }: Deps) {
+  // A read-only report answered from the shared cache (cache.ts), keyed by path and parameters.
+  const shared = async (c: Context, compute: () => Promise<unknown>) => {
+    const u = new URL(c.req.url);
+    u.searchParams.sort();
+    const r = await cache.get(u.pathname + "?" + u.searchParams, compute);
+    return c.body(r.body, 200, { "content-type": "application/json; charset=utf-8", "x-cache": r.cache });
+  };
+
   const app = new Hono().basePath("/api");
   app.use("*", cors());
   app.onError((e, c) => {
@@ -68,25 +77,31 @@ export function api({ sql, hub, lag, onDefinitionsChanged, onLayoutChanged }: De
 
   // One plant at a glance, for the all-plants overview: OEE of the production day and the shift
   // so far (each in this plant's calendar), and the machines by what their lamp means now.
+  // The OEE figures come from the shared cache (they change with rollups); the machines by
+  // lamp are counted from the live board on every request.
   app.get("/summary", async (c) => {
-    const [p] = await sql`select code, timezone, target_oee::float8 target_oee from plant`;
-    const [cal] = await sql`select production_date::text, shift_no, shift_start, day_start
-                            from calendar_hour where hour = date_bin('1 hour', now(), '2000-01-01')`;
-    const kpi = async (from: Date) => {
-      const [r] = await sql`select availability, performance, quality, oee, good, reject + rework as not_good
-                            from oee_report('all', ${from}::timestamptz, now(), null, 'plant', null)`;
-      return r ?? null;
-    };
-    const [day, shift, classes] = await Promise.all([
-      kpi(cal.day_start), kpi(cal.shift_start),
-      sql<{ color_id: number; time_class: string }[]>`select color_id, time_class from segment_class_asof(null)
-                                                         where supply_id = 1 and valid_to = 'infinity'`,
-    ]);
+    const { body } = await cache.get("/summary", async () => {
+      const [p] = await sql`select code, timezone, target_oee::float8 target_oee from plant`;
+      const [cal] = await sql`select production_date::text, shift_no, shift_start, day_start
+                              from calendar_hour where hour = date_bin('1 hour', now(), '2000-01-01')`;
+      const kpi = async (from: Date) => {
+        const [r] = await sql`select availability, performance, quality, oee, good, reject + rework as not_good
+                              from oee_report('all', ${from}::timestamptz, now(), null, 'plant', null)`;
+        return r ?? null;
+      };
+      const [day, shift, classes, [{ machines }]] = await Promise.all([
+        kpi(cal.day_start), kpi(cal.shift_start),
+        sql<{ color_id: number; time_class: string }[]>`select color_id, time_class from segment_class_asof(null)
+                                                           where supply_id = 1 and valid_to = 'infinity'`,
+        sql`select count(*)::int machines from machine`,
+      ]);
+      return { plant: p, calendar: cal, day, shift, machines, classes };
+    });
+    const { classes, ...s } = JSON.parse(body) as { classes: { color_id: number; time_class: string }[] };
     const cls = new Map(classes.map((r) => [r.color_id, r.time_class]));
     const now: Record<string, number> = { running: 0, unplanned_stop: 0, planned_stop: 0, unknown: 0 };
-    for (const s of hub.states.values()) now[cls.get(s.color_id) ?? "unknown"]++;
-    const [{ machines }] = await sql`select count(*)::int machines from machine`;
-    return c.json({ plant: p, calendar: cal, day, shift, machines, now, at: new Date().toISOString() });
+    for (const st of hub.states.values()) now[cls.get(st.color_id) ?? "unknown"]++;
+    return c.json({ ...s, now, at: new Date().toISOString() });
   });
 
   app.get("/calendar/now", async (c) => {
@@ -124,7 +139,7 @@ export function api({ sql, hub, lag, onDefinitionsChanged, onLayoutChanged }: De
     }),
   );
 
-  app.get("/report", async (c) => {
+  app.get("/report", (c) => shared(c, async () => {
     const q = (k: string) => c.req.query(k);
     const grain = q("grain") ?? "shift";
     if (!GRAINS.has(grain)) throw bad("grain must be hour, shift, day, week or all");
@@ -152,11 +167,11 @@ export function api({ sql, hub, lag, onDefinitionsChanged, onLayoutChanged }: De
       }
     } else rows = await pg();
     const [{ v }] = await sql`select coalesce(${version}::bigint, current_definition_version()) v`;
-    return c.json({ grain, from, to, by, version: v, source, ms: +(performance.now() - t0).toFixed(1), rows });
-  });
+    return { grain, from, to, by, version: v, source, ms: +(performance.now() - t0).toFixed(1), rows };
+  }));
 
   // Downtime Pareto: lost time by state, and the machines that lost the most.
-  app.get("/losses", async (c) => {
+  app.get("/losses", (c) => shared(c, async () => {
     const q = (k: string) => c.req.query(k);
     const { from, to } = range(q);
     const machine = int(q("machine"));
@@ -177,10 +192,10 @@ export function api({ sql, hub, lag, onDefinitionsChanged, onLayoutChanged }: De
           from failure_events(${from}::timestamptz, ${to}::timestamptz, ${machine}::int)
           group by 1 order by 3 desc`,
     ]);
-    return c.json({ from, to, byState, byMachine, bySupply, byReason, byMechanism });
-  });
+    return { from, to, byState, byMachine, bySupply, byReason, byMechanism };
+  }));
 
-  app.get("/timeline", async (c) => {
+  app.get("/timeline", (c) => shared(c, async () => {
     const q = (k: string) => c.req.query(k);
     const { from, to } = range(q);
     if ((Date.parse(to) - Date.parse(from)) / 864e5 > 8) throw bad("timeline range is limited to 8 days");
@@ -194,13 +209,14 @@ export function api({ sql, hub, lag, onDefinitionsChanged, onLayoutChanged }: De
     const rows = await sql`
       select machine_id, s, e, color_id, supply_id, reason_id, state_id, time_class
       from state_timeline(${from}::timestamptz, ${to}::timestamptz, ${machines}::int[], ${version}::bigint)`;
-    return c.json({ from, to, machines, rows });
-  });
+    // Segments end at now (state_timeline): so does the chart.
+    return { from, to: new Date(Math.min(Date.parse(to), Date.now())).toISOString(), machines, rows };
+  }));
 
   // Count board: per machine, how much planned production time the shift has had so far and the
   // ideal cycle of the product it is making now, so the target to date can be worked out. The
   // counts themselves come live over the stream.
-  app.get("/countboard", async (c) => {
+  app.get("/countboard", (c) => shared(c, async () => {
     const [cal] = await sql`select shift_start, shift_start + interval '8 hours' shift_end, shift_no, production_date::text
                             from calendar_hour where hour = date_bin('1 hour', now(), '2000-01-01')`;
     const [{ target }] = await sql`select target_oee::float8 target from plant`;
@@ -214,8 +230,8 @@ export function api({ sql, hub, lag, onDefinitionsChanged, onLayoutChanged }: De
       left join machine_product mp on mp.machine_id = m.id and mp.product_id = cur.product_id
       left join lateral (select min(ideal_cycle_s) ideal_cycle_s from machine_product x where x.machine_id = m.id) dflt on true
       order by m.id`;
-    return c.json({ ...cal, target_oee: target, machines: rows });
-  });
+    return { ...cal, target_oee: target, machines: rows };
+  }));
 
   // Failure event log in ISO 14224 terms, for reliability analysis and predictive maintenance.
   app.get("/failures", async (c) => {
@@ -331,6 +347,7 @@ export function api({ sql, hub, lag, onDefinitionsChanged, onLayoutChanged }: De
       rollupMs: { p50: rollupMs.pct(50), p95: rollupMs.pct(95), max: rollupMs.pct(100), n: rollupMs.n },
       consumer: await lag().catch(() => null),
       sseClients: hub.clients,
+      reportCache: { enabled: cache.enabled, hits: cache.hits, stale: cache.stale, misses: cache.misses, entries: cache.size },
     });
   });
 

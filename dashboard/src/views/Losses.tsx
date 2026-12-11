@@ -49,11 +49,12 @@ export default function Losses() {
     queryFn: () => api.losses({ ...range(), version: version() }),
     placeholderData: (p) => p,
   }));
-  // The timeline reads raw events, so keep it to at most a day.
+  // The timeline reads raw events, so keep it to at most a day. Whole hours, like the other
+  // reports, so every viewer asks for the same thing (the service shares the result); the
+  // segments and the chart end at now.
   const tlRange = createMemo(() => {
     const r = range();
-    const to = Math.min(Date.parse(r.to), Date.now());
-    return { from: new Date(Math.max(Date.parse(r.from), to - 24 * 36e5)).toISOString(), to: new Date(to).toISOString() };
+    return { from: new Date(Math.max(Date.parse(r.from), Date.parse(r.to) - 24 * 36e5)).toISOString(), to: r.to };
   });
   const timeline = createQuery(() => ({
     queryKey: ["timeline", lineId(), tlRange().from, version()],
@@ -199,7 +200,7 @@ export default function Losses() {
           />
         </div>
         <Show when={timeline.data} fallback={<Status q={[timeline]} what="the timeline" />}>
-          <Gantt data={timeline.data!} labels={labels()} title={`Lamp states, ${dateTime(tlRange().from)} to ${dateTime(tlRange().to)}`} />
+          <Gantt data={timeline.data!} labels={labels()} title={`Lamp states, ${dateTime(timeline.data!.from)} to ${dateTime(timeline.data!.to)}`} />
           <ul class="legend" aria-label="Lamp colours">
             <For each={meta.data?.colors ?? []}>
               {(c) => <li><Swatch hex={c.hex} code={c.code} /> {labels().stateOfColor(c.id)?.name ?? c.code}</li>}

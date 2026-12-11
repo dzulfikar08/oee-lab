@@ -4,11 +4,11 @@ The reporting service's ingest on a multi-threaded runtime: tokio, async-nats, t
 It is the default ingest; the reporting service keeps the API, the live board and the rollups.
 
 ```
-OEE_<SITE> ──durable "ingest-worker"──> contract check ──> writer lane (by machine) ──> TimescaleDB
+OEE_<SITE>_0..3 ──durable "ingest-worker"──> contract check ──> writer lane (by machine) ──> TimescaleDB
                                              │ invalid                    │ after commit
                                              └──> oee.dlq.<site>.<reason>      ├──> cumulative ack
                                                                           └──> oee.internal.<site>.committed ──> reporting service
-OEE_<SITE> ──durable "clickhouse-sink"──> contract check ──> ClickHouse (optional, CLICKHOUSE_URL)
+OEE_<SITE>_0..3 ──durable "clickhouse-sink"──> contract check ──> ClickHouse (optional, CLICKHOUSE_URL)
 ```
 
 - **Same rules as the TypeScript ingest** (`reporting-service/src/ingest.ts`): the JSON Schemas
@@ -22,12 +22,11 @@ OEE_<SITE> ──durable "clickhouse-sink"──> contract check ──> ClickHo
 - **Writer lanes.** `WRITERS` (default 8) connections; a message goes to the lane of its
   machine (or feeder), so one machine's events are written in order. A failed batch is retried
   in place until it commits.
-- **One worker per plant** (`SITE`). It reads the plant's central stream `OEE_<SITE>`, which
-  the hub sources from the plant's own NATS, and writes the plant's database `oee_<site>`.
-  (With one plant, the stream was split in four partitions by machine; replaying the gateway's
-  outbox went from 13,700–17,200 to 23,000–25,800 messages/s. Per plant it is now one stream at
-  the plant and one centrally: 11,900–12,300/s end to end.) The worker still reads a list of
-  streams with acknowledgements per stream, so partitions inside a plant can come back.
+- **One worker per plant** (`SITE`). It reads the plant's central streams `OEE_<SITE>_0..3`
+  (four partitions by machine, `PARTITIONS`) and `OEE_<SITE>`, which the hub sources from the
+  plant's own NATS, with acknowledgements per stream, and writes the plant's database
+  `oee_<site>`. Replaying the gateway's outbox end to end: 19,400–24,000 messages/s with the
+  partitions, 11,900–12,300/s when each plant had one stream.
 - **Cumulative acknowledgements** (`src/acks.rs`). One "ack all up to here" per batch instead
   of one ack per message. "Ack all" covers every message the server has delivered up to that
   sequence, including messages delivered to a process that has since died, so the ack only
@@ -50,7 +49,8 @@ this worker begins where the TypeScript ingest stood); a replay is a no-op in th
 
 | Variable | Default | |
 |---|---|---|
-| `SITE` | `sg01` | the plant: stream `OEE_<SITE>`, subjects `oee.*.<site>....` |
+| `SITE` | `sg01` | the plant: streams `OEE_<SITE>_0..3` and `OEE_<SITE>`, subjects `oee.*.<site>....` |
+| `PARTITIONS` | `4` | partition streams per plant; must match `nats/leaf.conf` |
 | `DATABASE_URL` | `postgres://oee:oee@localhost:5433/oee_<site>` | the plant's database |
 | `NATS_URL` | `nats://localhost:4222` | |
 | `WRITERS` | `8` | writer lanes (database connections) |

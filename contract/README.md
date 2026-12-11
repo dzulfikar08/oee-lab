@@ -40,10 +40,10 @@ oee/v1/{site}/energy/ems/{feeder}/power    feeder energized or not, and why (sch
 No dots or spaces in any level (NATS would turn a `.` into `//`).
 
 As NATS subjects: `oee.v1.sg01.moulding.im-l1.IM-001.state`, which is what publishers use, on
-the plant's own NATS (a leaf node of the central one, stream `PLANT`). Centrally the plant's
-messages sit in stream `OEE_SG01`. Subscribe with `oee.v1.sg01.>` for one plant or
-`oee.v1.sg01.moulding.>` for one area. (Consumers also accept `oee.<n>.v1....`, a partition
-token from when one plant's stream was split in four.)
+the plant's own NATS (a leaf node of the central one). That server puts each machine in one of
+four partitions, `oee.<0..3>.v1.sg01....` (streams `PLANT_0..3`; centrally `OEE_SG01_0..3`), so
+consumers accept an optional partition token after `oee`. Subscribe with `oee.*.v1.sg01.>`
+for one plant or `oee.*.v1.sg01.moulding.>` for one area.
 
 ## Payloads
 

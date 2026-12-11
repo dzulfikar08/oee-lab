@@ -7,6 +7,7 @@ import { LiveHub } from "./live";
 import { api } from "./api";
 import { stats } from "./stats";
 import { ensureClickhouse } from "./clickhouse";
+import { SharedCache } from "./cache";
 
 await ensureDatabase();
 const sql = connect(undefined, 10 + Number(process.env.WRITERS ?? 4));
@@ -26,8 +27,13 @@ await hub.seedCounts(sql);
 setInterval(() => hub.seedCounts(sql).catch((e) => console.error("count seed failed:", e.message)), 30_000);
 await hub.follow(nc);
 
+// Reports are shared between viewers (cache.ts). A rollup refresh makes them out of date (the
+// next request recomputes, viewers get the previous result meanwhile); a new definition drops
+// them, before the browsers hear of it.
+const cache = new SharedCache();
 const rollup = startRollup(sql, (rows, ms) => {
   stats.rollups++; stats.rollupMs.push(ms);
+  cache.invalidate();
   hub.broadcast("rollup", { rows, ms: Math.round(ms), at: new Date().toISOString() });
 });
 let lastCodes = new Map<number, string>();
@@ -49,9 +55,9 @@ const ingest = external ? { stop: async () => {} } : await startIngest(nc, sql, 
 console.log(`ingest: ${external ? "external worker" : "in this service"}`);
 
 const app = api({
-  sql, hub,
+  sql, hub, cache,
   lag: () => consumerLag(nc),
-  onDefinitionsChanged: () => hub.broadcast("definitions", { at: new Date().toISOString() }),
+  onDefinitionsChanged: () => { cache.invalidate(true); hub.broadcast("definitions", { at: new Date().toISOString() }); },
   onLayoutChanged: (revision) => hub.broadcast("layout", { revision }),
 });
 

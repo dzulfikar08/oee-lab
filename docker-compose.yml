@@ -30,6 +30,7 @@ x-reporting-env: &reporting-env
   # with the analytics profile: long-range reports from ClickHouse
   CLICKHOUSE_URL: ${CLICKHOUSE_URL:-}
   CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-oee}
+  REPORT_CACHE: ${REPORT_CACHE:-on}   # "off": every viewer's report runs its own queries (to measure)
 
 x-ingest: &ingest
   restart: on-failure
@@ -128,6 +129,9 @@ services:
     build: { context: ., dockerfile: dashboard/Dockerfile }
     environment:
       PLANTS: sg01=http://reporting-sg01:8787,mx01=http://reporting-mx01:8787
+      # Bun's fetch holds at most 256 requests at once by default, and every open event stream
+      # it forwards is one: viewer 257 got no live board (measured with tools/viewers-test.sh).
+      BUN_CONFIG_MAX_HTTP_REQUESTS: 16384
     ports: ["127.0.0.1:${DASHBOARD_PORT:-8080}:8080"]
     depends_on:
       reporting-sg01: { condition: service_healthy }
