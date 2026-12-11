@@ -401,9 +401,8 @@ panicked on its first TLS connection; it now selects `ring` at startup.
 **Not done yet.** Every plant's login can still publish any subject on the hub's account, so
 plants are not isolated from each other (next: an account per plant, or per-subject
 permissions). MQTT has no TLS. PostgreSQL, ClickHouse and RabbitMQ still use the lab's default
-passwords, and the dashboard and API have no login. The hub, PostgreSQL and ClickHouse are
-still one instance each (next: a NATS cluster with three copies of each stream, a PostgreSQL
-replica, and failover measured like the rotations above).
+passwords, and the dashboard and API have no login. ClickHouse is still one instance (the hub and
+PostgreSQL no longer are: see "Losing a central server").
 
 ## Installing without internet
 
