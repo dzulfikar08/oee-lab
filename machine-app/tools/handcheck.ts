@@ -22,7 +22,7 @@ const at = (hm: string) => `${day}T${hm}:00.000+08:00`;
 const SEQ = 9_000_000_000;
 const expected = { availability: 22500 / 28800, performance: (910 * 23) / 22500, quality: 889 / 910, oee: (889 * 23) / 28800 };
 
-const c = await mqtt.connectAsync(MQTT_URL, { clientId: `handcheck-${Date.now()}` });
+const c = await mqtt.connectAsync(MQTT_URL, { clientId: `handcheck-${Date.now()}`, ...(process.env.NATS_PLANT_DEVICES_PASSWORD ? { username: process.env.MQTT_USER ?? "devices", password: process.env.NATS_PLANT_DEVICES_PASSWORD } : {}) });
 const lamp = [["06:00", "GREEN"], ["07:30", "RED"], ["08:00", "GREEN"], ["10:00", "YELLOW"], ["10:15", "GREEN"], ["12:00", "WHITE"], ["13:00", "GREEN"], ["14:00", "OFF"]];
 let seq = SEQ;
 for (const [t, color] of lamp)

@@ -5,11 +5,12 @@
 //   SITE=ld01 NATS_URL=nats://localhost:4225 bun bench/plant-load.ts <seconds>
 import { connect } from "@nats-io/transport-node";
 import { jetstream, jetstreamManager } from "@nats-io/jetstream";
+import { labLogin } from "../src/bus";
 
 const SITE = process.env.SITE ?? "ld01";
 const SECONDS = Number(process.argv[2] ?? 300);
 const reg = await Bun.file(new URL(`../../contract/assets/plant-${SITE}.json`, import.meta.url)).json();
-const nc = await connect({ servers: process.env.NATS_URL ?? "nats://localhost:4225" });
+const nc = await connect({ servers: process.env.NATS_URL ?? "nats://localhost:4225", ...labLogin("plant") });
 const js = jetstream(nc);
 // The plant's stream, as its gateway would create it (edge-gateway/src/main.rs).
 const jsm = await jetstreamManager(nc);

@@ -8,6 +8,7 @@
 #   BASE=http://localhost:8789/api tools/viewers-test.sh ld01 ...   # straight to the service
 set -euo pipefail
 cd "$(dirname "$0")/.."
+set -a; [ -f .env ] && . ./.env; set +a   # NATS logins for the tools (tools/certs.sh)
 SITE=${1:-sg01}; R=${2:-50}; F=${3:-200}; S=${4:-120}
 BASE=${BASE:-http://localhost:8080/api/$SITE}
 dc() { docker compose --profile scale "$@"; }

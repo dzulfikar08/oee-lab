@@ -7,6 +7,7 @@
 #   tools/outbox-replay.sh [N=200000]
 set -euo pipefail
 cd "$(dirname "$0")/.."
+set -a; [ -f .env ] && . ./.env; set +a   # NATS logins for the tools (tools/certs.sh)
 N=${1:-200000}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT

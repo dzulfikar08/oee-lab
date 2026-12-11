@@ -39,8 +39,23 @@ struct Stats {
     max_pending: AtomicI64,
 }
 
+/// The NATS login and TLS from the environment: NATS_USER and NATS_PASSWORD log in; NATS_CA is the
+/// CA file to trust and makes TLS required (tools/certs.sh).
+fn nats_secured(mut o: async_nats::ConnectOptions) -> async_nats::ConnectOptions {
+    if let (Ok(u), Ok(p)) = (std::env::var("NATS_USER"), std::env::var("NATS_PASSWORD")) {
+        o = o.user_and_password(u, p);
+    }
+    if let Ok(ca) = std::env::var("NATS_CA") {
+        o = o.add_root_certificates(ca.into()).require_tls(true);
+    }
+    o
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    // Two rustls crypto providers are compiled in (async-nats brings ring, reqwest aws-lc-rs) and
+    // rustls refuses to guess: pick one before any TLS connection (NATS_CA).
+    let _ = rustls::crypto::ring::default_provider().install_default();
     tracing_subscriber::fmt().with_target(false).init();
     let modbus_addr = env_s("MODBUS_ADDR", "127.0.0.1:5020");
     let nats_url = env_s("NATS_URL", "nats://127.0.0.1:4222");
@@ -129,7 +144,7 @@ async fn main() -> anyhow::Result<()> {
     // 9,300 against 17,200 messages/s replaying an outbox with the ingest running.)
     let window: usize = env("WINDOW", 4096);
     let stats_ev = stats.clone();
-    let nc = async_nats::ConnectOptions::new()
+    let nc = nats_secured(async_nats::ConnectOptions::new())
         .name(env_s("CLIENT_ID", "edge-gw-sg01"))
         .retry_on_initial_connect()
         .client_capacity(window * 2)

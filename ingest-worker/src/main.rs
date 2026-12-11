@@ -168,12 +168,27 @@ async fn lane(s: Arc<Shared>, mut rx: mpsc::Receiver<(usize, jetstream::Message)
     Ok(())
 }
 
+/// The NATS login and TLS from the environment: NATS_USER and NATS_PASSWORD log in; NATS_CA is the
+/// CA file to trust and makes TLS required (tools/certs.sh).
+fn nats_secured(mut o: async_nats::ConnectOptions) -> async_nats::ConnectOptions {
+    if let (Ok(u), Ok(p)) = (std::env::var("NATS_USER"), std::env::var("NATS_PASSWORD")) {
+        o = o.user_and_password(u, p);
+    }
+    if let Ok(ca) = std::env::var("NATS_CA") {
+        o = o.add_root_certificates(ca.into()).require_tls(true);
+    }
+    o
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
+    // Two rustls crypto providers are compiled in (async-nats brings ring, reqwest aws-lc-rs) and
+    // rustls refuses to guess: pick one before any TLS connection (NATS_CA).
+    let _ = rustls::crypto::ring::default_provider().install_default();
     tracing_subscriber::fmt().with_target(false).init();
     let writers: usize = env("WRITERS", "8").parse::<usize>()?.max(1);
     let db_url = env("DATABASE_URL", &format!("postgres://oee:oee@localhost:5433/oee_{}", SITE.replace('-', "_")));
-    let nats = async_nats::ConnectOptions::new().name("oee-ingest-worker").retry_on_initial_connect()
+    let nats = nats_secured(async_nats::ConnectOptions::new()).name("oee-ingest-worker").retry_on_initial_connect()
         .connect(env("NATS_URL", "nats://localhost:4222")).await?;
     let js = jetstream::new(nats.clone());
     let contract = Arc::new(contract::Contract::load(&PathBuf::from(env("CONTRACT_DIR", "../contract")))?);

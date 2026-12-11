@@ -6,6 +6,7 @@
 #   tools/wan-cut.sh [site=sg01] [seconds=120]
 set -euo pipefail
 cd "$(dirname "$0")/.."
+set -a; [ -f .env ] && . ./.env; set +a   # NATS logins for the tools (tools/certs.sh)
 SITE=${1:-sg01}; S=${2:-120}; UP=$(echo "$SITE" | tr a-z- A-Z_)
 LEAF_MON=${LEAF_MON:-http://localhost:8223}   # the plant leaf's monitoring port (sg01: 8223)
 leaf() { curl -s "$LEAF_MON/jsz?streams=true" | jq '.account_details[0].stream_detail[] | select(.name | test("^PLANT(_[0-9]+)?$")) | .state.messages' | jq -s add; }

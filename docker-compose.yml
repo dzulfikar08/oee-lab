@@ -14,6 +14,7 @@ name: oee-lab
 x-reporting: &reporting
   restart: unless-stopped
   build: { context: ., dockerfile: reporting-service/Dockerfile }
+  volumes: ["./certs/clients:/certs:ro"]
   depends_on:
     db: { condition: service_healthy }
     nats: { condition: service_healthy }
@@ -23,7 +24,10 @@ x-reporting: &reporting
     retries: 60
 
 x-reporting-env: &reporting-env
-  NATS_URL: nats://nats:4222
+  NATS_URL: tls://nats:4222
+  NATS_USER: reporting
+  NATS_PASSWORD: ${NATS_HUB_REPORTING_PASSWORD:?run tools/certs.sh first}
+  NATS_CA: /certs/trust.pem
   PORT: 8787
   WRITERS: ${WRITERS:-4}
   INGEST: ${INGEST:-external}   # the Rust ingest worker writes; "service": this service ingests itself
@@ -35,9 +39,13 @@ x-reporting-env: &reporting-env
 x-ingest: &ingest
   restart: on-failure
   build: { context: ., dockerfile: ingest-worker/Dockerfile }
+  volumes: ["./certs/clients:/certs:ro"]
 
 x-ingest-env: &ingest-env
-  NATS_URL: nats://nats:4222
+  NATS_URL: tls://nats:4222
+  NATS_USER: ingest
+  NATS_PASSWORD: ${NATS_HUB_INGEST_PASSWORD:?run tools/certs.sh first}
+  NATS_CA: /certs/trust.pem
   INGEST: ${INGEST:-external}
   WRITERS: ${WRITERS:-8}
   PG_WRITE: ${PG_WRITE:-unnest}    # unnest | json (ingest-worker/src/writer.rs)
@@ -57,6 +65,13 @@ x-leaf: &leaf
     test: ["CMD", "wget", "-qO-", "http://localhost:8222/healthz?js-enabled-only=true"]
     interval: 2s
     retries: 30
+
+# The plant's NATS logins (nats/leaf.conf): the same variables at every plant in this lab.
+x-plant-logins: &plant-logins
+  NATS_PLANT_GATEWAY_PASSWORD: ${NATS_PLANT_GATEWAY_PASSWORD:?run tools/certs.sh first}
+  NATS_PLANT_CFX_PASSWORD: ${NATS_PLANT_CFX_PASSWORD:?run tools/certs.sh first}
+  NATS_PLANT_DEVICES_PASSWORD: ${NATS_PLANT_DEVICES_PASSWORD:?run tools/certs.sh first}
+  NATS_PLANT_ADMIN_PASSWORD: ${NATS_PLANT_ADMIN_PASSWORD:?run tools/certs.sh first}
 
 x-gateway: &gateway
   restart: unless-stopped
@@ -88,8 +103,13 @@ services:
     restart: unless-stopped
     image: nats:2.15-alpine
     command: ["-c", "/etc/nats/nats.conf"]
+    environment:
+      NATS_HUB_INGEST_PASSWORD: ${NATS_HUB_INGEST_PASSWORD:?run tools/certs.sh first}
+      NATS_HUB_REPORTING_PASSWORD: ${NATS_HUB_REPORTING_PASSWORD:?run tools/certs.sh first}
+      NATS_HUB_ADMIN_PASSWORD: ${NATS_HUB_ADMIN_PASSWORD:?run tools/certs.sh first}
     volumes:
       - ./nats/nats.conf:/etc/nats/nats.conf:ro
+      - ./certs/hub:/etc/nats/certs:ro    # server certificate and the CAs it trusts (tools/certs.sh)
       - natsdata:/data
     ports:
       - "127.0.0.1:4222:4222"
@@ -183,9 +203,10 @@ services:
   nats-sg01:
     networks: [default, plant-sg01]
     <<: *leaf
-    environment: { SITE: sg01, SERVER_NAME: oee-sg01 }
+    environment: { <<: *plant-logins, SITE: sg01, SERVER_NAME: oee-sg01 }
     volumes:
       - ./nats/leaf.conf:/etc/nats/leaf.conf:ro
+      - ./certs/plant-sg01:/etc/nats/certs:ro   # this plant's identity on the hub, and the CAs it trusts
       - natsdata-sg01:/data
     ports:
       - "127.0.0.1:4223:4222"
@@ -200,6 +221,8 @@ services:
     environment:
       MODBUS_ADDR: machines-sg01:5020
       NATS_URL: nats://nats-sg01:4222
+      NATS_USER: gateway
+      NATS_PASSWORD: ${NATS_PLANT_GATEWAY_PASSWORD}
       ASSETS: /app/contract/assets/plant-sg01.json
       POLL_MS: 50
       CONNECTIONS: 8
@@ -240,6 +263,8 @@ services:
       AMQP_URL: amqp://oee:oee@rabbitmq-sg01:5672
       QUEUE: ${CFX_QUEUE:-oee-cfx}
       NATS_URL: nats://nats-sg01:4222
+      NATS_USER: cfx
+      NATS_PASSWORD: ${NATS_PLANT_CFX_PASSWORD}
       ASSETS: /app/contract/assets/plant-sg01.json
       RUST_LOG: info
     depends_on:
@@ -253,7 +278,7 @@ services:
     <<: *machines
     environment:
       SITE: sg01
-      MQTT_URL: mqtt://nats-sg01:1883
+      MQTT_URL: mqtt://devices:${NATS_PLANT_DEVICES_PASSWORD}@nats-sg01:1883
       MODE: ${MACHINE_MODE:-gateway}
       MODBUS_PORT: 5020
       GATEWAY_STATUS_URL: http://gateway-sg01:8082/
@@ -270,9 +295,10 @@ services:
   nats-mx01:
     networks: [default, plant-mx01]
     <<: *leaf
-    environment: { SITE: mx01, SERVER_NAME: oee-mx01 }
+    environment: { <<: *plant-logins, SITE: mx01, SERVER_NAME: oee-mx01 }
     volumes:
       - ./nats/leaf.conf:/etc/nats/leaf.conf:ro
+      - ./certs/plant-mx01:/etc/nats/certs:ro   # this plant's identity on the hub, and the CAs it trusts
       - natsdata-mx01:/data
     ports: ["127.0.0.1:8224:8222"]
 
@@ -282,6 +308,8 @@ services:
     environment:
       MODBUS_ADDR: machines-mx01:5020
       NATS_URL: nats://nats-mx01:4222
+      NATS_USER: gateway
+      NATS_PASSWORD: ${NATS_PLANT_GATEWAY_PASSWORD}
       ASSETS: /app/contract/assets/plant-mx01.json
       POLL_MS: 50
       CONNECTIONS: 4
@@ -296,7 +324,7 @@ services:
     <<: *machines
     environment:
       SITE: mx01
-      MQTT_URL: mqtt://nats-mx01:1883
+      MQTT_URL: mqtt://devices:${NATS_PLANT_DEVICES_PASSWORD}@nats-mx01:1883
       MODE: ${MACHINE_MODE:-gateway}
       MODBUS_PORT: 5020
       GATEWAY_STATUS_URL: http://gateway-mx01:8082/
@@ -312,9 +340,10 @@ services:
   nats-ld01:
     <<: *leaf
     profiles: ["scale"]
-    environment: { SITE: ld01, SERVER_NAME: oee-ld01 }
+    environment: { <<: *plant-logins, SITE: ld01, SERVER_NAME: oee-ld01 }
     volumes:
       - ./nats/leaf.conf:/etc/nats/leaf.conf:ro
+      - ./certs/plant-ld01:/etc/nats/certs:ro   # this plant's identity on the hub, and the CAs it trusts
       - natsdata-ld01:/data
     ports: ["127.0.0.1:4225:4222", "127.0.0.1:8225:8222"]
 
@@ -325,7 +354,7 @@ services:
       <<: *reporting-env
       SITE: ld01
       DATABASE_URL: postgres://oee:${POSTGRES_PASSWORD:-oee}@db:5432/oee_ld01
-    volumes: ["./contract/assets/plant-ld01.json:/app/contract/assets/plant-ld01.json:ro"]
+    volumes: ["./contract/assets/plant-ld01.json:/app/contract/assets/plant-ld01.json:ro", "./certs/clients:/certs:ro"]
     ports: ["127.0.0.1:8789:8787"]
 
   ingest-ld01:

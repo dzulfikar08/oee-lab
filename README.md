@@ -72,6 +72,7 @@ Needs Docker (with Compose) and, for the benchmark and tests, [Bun](https://bun.
 
 ```sh
 cp .env.example .env                 # optional, only to change ports or the machine count
+tools/certs.sh                       # once: a CA and certificates in certs/, NATS passwords in .env
 docker compose up -d --build         # central: PostgreSQL, NATS hub, dashboard; per plant: leaf NATS,
                                      # gateway, machines, ingest, reporting (sg01 also RabbitMQ, CFX adapter)
 
@@ -107,6 +108,8 @@ tools/outbox-replay.sh 200000                          # gateway outbox replay a
 tools/cfx-replay.sh 200000                             # CFX replay from RabbitMQ after an outage
 tools/broker-compare.sh                                # NATS JetStream against RabbitMQ Streams and MQTT
 tools/wan-cut.sh sg01 120                              # a plant loses the central network for 120 s
+tools/security-check.sh                                # what NATS refuses: no TLS, no login, foreign certificates
+tools/cert-rotate.sh leaf sg01                         # a plant's new certificate (also: hub, ca <name>)
 tools/scale-test.sh 20000 300                          # one synthetic plant of 20,000 machines (profile scale)
 cd machine-app && bun tools/burst.ts 100000            # ingest throughput
 node tools/e2e-latency.mjs                             # machine -> dashboard latency, sg01 (needs Playwright; ONLY=SMT for CFX machines)
@@ -329,6 +332,71 @@ ClickHouse with the plants' data (`tools/clickhouse-backfill.sh`, then the repor
 sources through each plant's API): `sg01` over 25 days by day and by machine, and `mx01` over
 its first hours, gave the same rows, the same good count (8,206,639 for `sg01`) and OEE equal
 to within 1e-16.
+
+## Security: TLS and logins on NATS
+
+The first version of the lab had none: the plant's NATS talked to the hub in plain text, and
+anyone on either network could publish. Now, in IEC 62443 terms, each plant is a zone, the
+central system is a zone, and the WAN link between a plant's NATS and the hub is the conduit:
+
+| Where | Before | Now |
+|---|---|---|
+| Plant NATS to hub (WAN, port 7422) | plain TCP, anyone | mutual TLS. The plant's client certificate is its identity: `CN=leaf-<site>` must be listed in `nats/nats.conf` |
+| Central services to hub (port 4222) | plain TCP, no login | TLS, a login per service (`ingest`, `reporting`, `admin` for tools) |
+| Plant clients and MQTT devices (port 4222, 1883) | no login | a login per kind (`gateway`, `cfx`, `devices`, `admin`), plain TCP: PLCs, line HMIs and meters often can't do TLS, and the plant network is its own zone |
+
+The link is outbound from the plant: the hub never connects into a plant network.
+`tools/certs.sh` makes a CA, the hub's server certificate and one client certificate per plant,
+one folder per machine with only what that machine needs (`certs/hub/`, `certs/plant-<site>/`,
+`certs/clients/`; the CA's key in `certs/ca/` is never mounted), and random passwords in `.env`.
+Compose refuses to start without them.
+
+`tools/security-check.sh` checks 18 cases, all passing. Refused:
+- a client without TLS on the hub, even with the right password;
+- no login, a wrong password, or another zone's login (a plant's login on the hub, the hub's at
+  a plant), and MQTT without a login;
+- a NATS server joining the hub as a plant with a certificate from another CA, with one from the
+  lab CA for a plant the hub doesn't list, without a certificate, or (after a CA switch) with a
+  certificate from the retired CA.
+
+**What it cost.** Nothing measurable here. The laptop was busy with other work during the
+baseline, so the rate varies a lot from run to run. NATS CPU time per message varies much less,
+which makes it the better comparison:
+
+| 200,000-message outbox replay, sg01 | Runs | Messages/s, end to end | NATS CPU per message (hub and plant) |
+|---|---:|---:|---:|
+| No TLS, no logins | 5 | 10,835–20,879 | 167–184 µs |
+| Mutual TLS on the WAN link, TLS to the hub, logins | 3 | 18,443–21,243 | 178–179 µs |
+
+A 400,000-message drain (through the plant's NATS and back) ran at 12,112–15,294 messages/s
+before and 13,443–15,178 after. A 60 s WAN cut with TLS: the hub was 541 messages behind,
+caught up 46 s after the link came back (40.7 s before, the same retry schedule), and plant
+and hub held the same messages.
+
+**Changing certificates.** `tools/cert-rotate.sh` does it on the running lab and measures it
+(each plant's link sampled every 0.2 s, the gateway's outbox, the dashboard API):
+
+| | How | Longest without a WAN link | Gateway outbox at most | Lost or doubled | Hub TLS/login errors |
+|---|---|---:|---:|---:|---:|
+| New hub certificate | reload (SIGHUP) | 0 s | 0 | 0 | 0 |
+| New certificate for plant `sg01` | restart the plant's NATS | 0.9 s | 7 | 0 | 0 |
+| Every certificate to a new CA (a customer's own), 19 s | trust both, new plant and hub certificates, trust only the new | 1.2 s (`sg01`), 1.9 s (`mx01`) | 5 | 0 | 0 |
+
+A plant's NATS has to restart for a new client certificate: a reload re-reads the file but
+keeps using the old certificate for the WAN link. During the CA switch the dashboard API missed
+3 of 113 samples, while the reporting service restarted to load the new trust list. After the
+switch, both plants reconnected from scratch to a hub that trusts only the new CA. Two things
+went wrong while building this. A certificate mounted as a single file stayed the old one in the
+container, because the tool replaces the file; so each machine now gets a folder. And the Rust
+services had two TLS crypto libraries compiled in, so rustls refused to pick one and the ingest
+panicked on its first TLS connection; it now selects `ring` at startup.
+
+**Not done yet.** Every plant's login can still publish any subject on the hub's account, so
+plants are not isolated from each other (next: an account per plant, or per-subject
+permissions). MQTT has no TLS. PostgreSQL, ClickHouse and RabbitMQ still use the lab's default
+passwords, and the dashboard and API have no login. The hub, PostgreSQL and ClickHouse are
+still one instance each (next: a NATS cluster with three copies of each stream, a PostgreSQL
+replica, and failover measured like the rotations above).
 
 ## Data model
 
@@ -964,8 +1032,8 @@ CPU from two of them; MQTT intake three runs):
 - **Edge.** Real PLC or IO-Link signals into an edge gateway on a UPS (like the EMS) that buffers to disk while the
   network is down and publishes to JetStream with TLS and its own NATS credentials. MQTT stays
   open for devices that only speak MQTT (HMIs, meters, third-party sensors).
-  NATS leaf nodes per site (done here), with their own credentials and TLS on the link.
-- **Auth.** Broker accounts with per-gateway publish permissions (`oee.v1.sg01.moulding.>`),
+  NATS leaf nodes per site, with mutual TLS on the link and logins (done here).
+- **Auth.** An account per plant and per-gateway publish permissions (`oee.v1.sg01.moulding.>`),
   OIDC for the dashboard and API, roles for who may change definitions.
 - **Validation and governance.** The contract versioned in its own repository with a CI check
   on both sides; a schema registry if more teams join. DLQ alerting and a replay tool.

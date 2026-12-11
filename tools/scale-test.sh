@@ -7,6 +7,7 @@
 #   tools/scale-test.sh 2000 300
 set -euo pipefail
 cd "$(dirname "$0")/.."
+set -a; [ -f .env ] && . ./.env; set +a   # NATS logins for the tools (tools/certs.sh)
 N=${1:-2000}; S=${2:-300}
 (cd contract && bun tools/gen-load-plant.ts "$N" ld01 >/dev/null)
 docker compose --profile scale up -d nats-ld01 >/dev/null 2>&1

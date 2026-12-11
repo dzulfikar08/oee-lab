@@ -6,6 +6,7 @@
 #   INGEST=service tools/drain-bench.sh 200000 "1 2 4 8"    # ingest in the reporting service
 set -euo pipefail
 cd "$(dirname "$0")/.."
+set -a; [ -f .env ] && . ./.env; set +a   # NATS logins for the tools (tools/certs.sh)
 N=${1:-200000}; WS=${2:-"1 2 4 8"}
 id() { docker inspect -f '{{.Id}}' "$1"; }
 for w in $WS; do

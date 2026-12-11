@@ -1,8 +1,27 @@
 // NATS connection and the JetStream streams this plant's service owns, on the central NATS.
+import { existsSync } from "node:fs";
 import { connect, type NatsConnection } from "@nats-io/transport-node";
 import { jetstreamManager, RetentionPolicy, StorageType, DiscardPolicy, type StreamConfig } from "@nats-io/jetstream";
 
 export const NATS_URL = process.env.NATS_URL ?? "nats://localhost:4222";
+
+/** The NATS login and TLS from the environment: NATS_USER and NATS_PASSWORD log in; NATS_CA is
+ *  the CA file to trust and makes TLS required (tools/certs.sh). Tools pass their own defaults. */
+export function natsLogin(defaults: { user?: string; password?: string; ca?: string } = {}) {
+  const user = process.env.NATS_USER ?? defaults.user, pass = process.env.NATS_PASSWORD ?? defaults.password;
+  const ca = process.env.NATS_CA ?? defaults.ca;
+  return { ...(user && pass ? { user, pass } : {}), ...(ca ? { tls: { caFile: ca } } : {}) };
+}
+
+/** For tools on the host: the lab's admin login (from .env) and CA (certs/), where they exist. */
+export function labLogin(zone: "hub" | "plant") {
+  const ca = new URL("../../certs/clients/trust.pem", import.meta.url).pathname;
+  return natsLogin({
+    user: "admin",
+    password: process.env[zone === "hub" ? "NATS_HUB_ADMIN_PASSWORD" : "NATS_PLANT_ADMIN_PASSWORD"],
+    ca: zone === "hub" && existsSync(ca) ? ca : undefined,   // plant clients: no TLS
+  });
+}
 
 // One reporting service (and one ingest worker, one database) per plant. SITE is the plant's
 // site code, the third token of every subject it publishes: oee.v1.{site}.{area}.{line}.{machine}.{kind}.
@@ -46,7 +65,7 @@ export const STREAMS = {
 export const INGEST_DURABLE = "reporting-ingest";
 
 export async function connectBus(name: string): Promise<NatsConnection> {
-  const nc = await connect({ servers: NATS_URL, name: `${name}-${SITE}`, maxReconnectAttempts: -1 });
+  const nc = await connect({ servers: NATS_URL, name: `${name}-${SITE}`, maxReconnectAttempts: -1, ...natsLogin() });
   const jsm = await jetstreamManager(nc);
   for (const cfg of [...INGEST_STREAMS, ...Object.values(STREAMS)]) {
     try {

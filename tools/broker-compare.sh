@@ -7,6 +7,7 @@
 #   tools/broker-compare.sh [N=1000000]
 set -euo pipefail
 cd "$(dirname "$0")/.."
+set -a; [ -f .env ] && . ./.env; set +a   # NATS logins for the tools (tools/certs.sh)
 N=${1:-1000000}
 tmp=$(mktemp -d)
 chmod 755 "$tmp"   # RabbitMQ in the container runs as its own user and must read the mounted files

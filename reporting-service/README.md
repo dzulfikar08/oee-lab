@@ -90,5 +90,7 @@ bun bench/bench.ts         # times report queries against the data that is loade
 | `SITE` | `sg01` |
 | `DATABASE_URL` | `postgres://oee:oee@localhost:5433/oee_<site>` |
 | `NATS_URL` | `nats://localhost:4222` |
+| `NATS_USER`, `NATS_PASSWORD` | unset |
+| `NATS_CA` | unset |
 | `PORT` | `8787` |
 | `REPORT_CACHE` | `on` (`off`: every request runs its own queries) |

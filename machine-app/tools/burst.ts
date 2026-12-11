@@ -15,7 +15,7 @@ const MON = process.env.NATS_MON ?? "http://localhost:8222";
 const reg = await loadRegister();
 const machines = reg.machines;
 const lines = [...new Set(machines.map((m) => m.line))];
-const clients = await Promise.all(lines.map((l, i) => mqtt.connectAsync(MQTT_URL, { clientId: `burst-${i}-${Date.now()}`, clean: true })));
+const clients = await Promise.all(lines.map((l, i) => mqtt.connectAsync(MQTT_URL, { clientId: `burst-${i}-${Date.now()}`, clean: true, ...(process.env.NATS_PLANT_DEVICES_PASSWORD ? { username: process.env.MQTT_USER ?? "devices", password: process.env.NATS_PLANT_DEVICES_PASSWORD } : {}) })));
 const byLine = new Map(lines.map((l, i) => [l, clients[i]]));
 
 // The ingest's durable: the Rust worker's by default, "reporting-ingest" with INGEST=service.

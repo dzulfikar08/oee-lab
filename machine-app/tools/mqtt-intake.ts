@@ -8,7 +8,7 @@ const N = Number(process.argv[2] ?? 100_000);
 const URL_ = process.env.MQTT_URL ?? "mqtt://localhost:1883";
 const machines = (await loadRegister()).machines;
 const lines = [...new Set(machines.map((m) => m.line))].slice(0, 24);
-const clients = await Promise.all(lines.map((l, i) => mqtt.connectAsync(URL_, { clientId: `intake-${i}-${Date.now()}`, clean: true })));
+const clients = await Promise.all(lines.map((l, i) => mqtt.connectAsync(URL_, { clientId: `intake-${i}-${Date.now()}`, clean: true, ...(process.env.NATS_PLANT_DEVICES_PASSWORD ? { username: process.env.MQTT_USER ?? "devices", password: process.env.NATS_PLANT_DEVICES_PASSWORD } : {}) })));
 const ts = new Date(Math.floor((Date.now() - 60_000) / 60_000) * 60_000).toISOString();
 const run = (Date.now() % 1e6) * 1e6;
 const t0 = performance.now();

@@ -335,6 +335,7 @@ dependencies = [
  "async-nats",
  "chrono",
  "rusqlite",
+ "rustls",
  "serde",
  "serde_json",
  "tokio",

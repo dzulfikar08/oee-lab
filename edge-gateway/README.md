@@ -92,6 +92,8 @@ curl localhost:8082/                            # status: outbox, PLCs answering
 |---|---|---|
 | `MODBUS_ADDR` | `127.0.0.1:5020` | PLC network (here: the simulator) |
 | `NATS_URL` | `nats://127.0.0.1:4222` | The plant's NATS (a leaf node); the gateway creates its streams: `PLANT_0..3` (`oee.<0..3>.v1.<site>.>`, the server's four partitions by machine, `nats/leaf.conf`) and `PLANT` (`oee.v1.<site>.>`, anything else), 7 days |
+| `NATS_USER`, `NATS_PASSWORD` | unset | the login at the plant's NATS (compose: `gateway`) |
+| `NATS_CA` | unset | CA file to trust; set, TLS is required (unset at the plant in compose) |
 | `PARTITIONS` | `4` | Partition streams to create; must match the mapping in `nats/leaf.conf` |
 | `WINDOW` | `4096` | Publishes awaiting JetStream's confirmation |
 | `POLL_MS` | `100` (compose: 50) | Poll interval |

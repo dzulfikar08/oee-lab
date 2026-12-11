@@ -1097,6 +1097,7 @@ dependencies = [
  "futures",
  "jsonschema",
  "regex",
+ "rustls",
  "serde",
  "serde_json",
  "tokio",

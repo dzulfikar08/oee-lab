@@ -143,6 +143,7 @@ dependencies = [
  "fe2o3-amqp",
  "flate2",
  "futures",
+ "rustls",
  "serde",
  "serde_json",
  "tokio",

@@ -53,6 +53,8 @@ this worker begins where the TypeScript ingest stood); a replay is a no-op in th
 | `PARTITIONS` | `4` | partition streams per plant; must match `nats/leaf.conf` |
 | `DATABASE_URL` | `postgres://oee:oee@localhost:5433/oee_<site>` | the plant's database |
 | `NATS_URL` | `nats://localhost:4222` | |
+| `NATS_USER`, `NATS_PASSWORD` | unset | the login on the hub (compose: `ingest`) |
+| `NATS_CA` | unset | CA file to trust; set, TLS is required (compose: `/certs/trust.pem`) |
 | `WRITERS` | `8` | writer lanes (database connections) |
 | `BATCH` | `10000` | messages per transaction, at most (a backlog fills it; live messages go after 5 ms) |
 | `PG_WRITE` | `unnest` | `unnest` (typed arrays) or `json` (as before, for comparison) |

@@ -31,14 +31,29 @@ struct Register { machines: Vec<Asset> }
 #[derive(Default)]
 struct Stats { received: u64, published: u64, recipes: u64, ignored: u64, dead: u64 }
 
+/// The NATS login and TLS from the environment: NATS_USER and NATS_PASSWORD log in; NATS_CA is the
+/// CA file to trust and makes TLS required (tools/certs.sh).
+fn nats_secured(mut o: async_nats::ConnectOptions) -> async_nats::ConnectOptions {
+    if let (Ok(u), Ok(p)) = (std::env::var("NATS_USER"), std::env::var("NATS_PASSWORD")) {
+        o = o.user_and_password(u, p);
+    }
+    if let Ok(ca) = std::env::var("NATS_CA") {
+        o = o.add_root_certificates(ca.into()).require_tls(true);
+    }
+    o
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
+    // Two rustls crypto providers are compiled in (async-nats brings ring, reqwest aws-lc-rs) and
+    // rustls refuses to guess: pick one before any TLS connection (NATS_CA).
+    let _ = rustls::crypto::ring::default_provider().install_default();
     tracing_subscriber::fmt().with_target(false).init();
     let reg: Register = serde_json::from_str(&std::fs::read_to_string(env("ASSETS", "../contract/assets/plant-sg01.json"))?)?;
     let site = reg.machines.first().map(|a| a.site.clone()).unwrap_or_default();
     let by_handle: HashMap<String, Asset> = reg.machines.into_iter().filter_map(|a| a.cfx.clone().map(|h| (h, a))).collect();
 
-    let nats = async_nats::ConnectOptions::new().name("oee-cfx-adapter").retry_on_initial_connect()
+    let nats = nats_secured(async_nats::ConnectOptions::new()).name("oee-cfx-adapter").retry_on_initial_connect()
         .connect(env("NATS_URL", "nats://localhost:4222")).await?;
     let js = jetstream::new(nats);
     // The plant's streams on its own NATS (leaf node, JetStream domain = site), as the gateway

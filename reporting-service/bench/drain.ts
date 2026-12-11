@@ -9,6 +9,7 @@
 // tools/drain-bench.sh runs it for several writer counts.
 import { connect } from "@nats-io/transport-node";
 import { jetstream } from "@nats-io/jetstream";
+import { labLogin } from "../src/bus";
 
 const [cmd, nArg] = process.argv.slice(2);
 const NATS_URL = process.env.NATS_URL ?? "nats://localhost:4222";
@@ -26,7 +27,7 @@ async function consumer() {
 if (cmd === "publish") {
   const N = Number(nArg ?? 200_000);
   const reg = await Bun.file(new URL("../../contract/assets/plant-sg01.json", import.meta.url)).json();
-  const nc = await connect({ servers: NATS_URL });
+  const nc = await connect({ servers: NATS_URL, ...labLogin("hub") });
   const js = jetstream(nc);
   const ts = new Date(Math.floor((Date.now() - 60_000) / 60_000) * 60_000).toISOString();
   const run = (Date.now() % 1e6) * 1e6;

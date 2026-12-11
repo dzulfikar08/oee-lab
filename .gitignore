@@ -8,3 +8,6 @@ target/
 
 # scale test plants (contract/tools/gen-load-plant.ts)
 contract/assets/plant-ld*.json
+
+# private keys and certificates (tools/certs.sh)
+certs/
