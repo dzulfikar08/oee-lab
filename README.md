@@ -2,11 +2,12 @@
 
 A small, working OEE system for several plants and one central system: Singapore (`sg01`, 200
 machines) and Monterrey (`mx01`, 60 machines), each in its own timezone and shift calendar. At
-each plant an edge gateway publishes the machines' tower-lamp changes and part counts to the
-plant's own NATS (a leaf node with its own JetStream; the SMT machines speak IPC-CFX through
-RabbitMQ and an adapter; line HMIs and energy meters use MQTT). The central NATS pulls each
-plant's stream, and per plant an ingest worker writes it to the plant's own TimescaleDB
-database, a reporting service computes OEE per hour, shift, day and week, and a dashboard
+each plant a Rust edge gateway polls the PLCs over Modbus TCP and publishes the machines'
+tower-lamp changes and part counts to the plant's own NATS (a leaf node with its own
+JetStream; the SMT machines speak IPC-CFX through RabbitMQ and a Rust adapter; line HMIs and
+energy meters use MQTT). The central NATS pulls each plant's stream, and per plant a Rust
+ingest worker writes it to the plant's own TimescaleDB database, a TypeScript reporting
+service (Hono on Bun) computes OEE per hour, shift, day and week, and a SolidJS dashboard
 shows each floor live and all plants side by side. Optionally, ClickHouse beside it answers
 long-range and cross-plant reports straight from raw events.
 
