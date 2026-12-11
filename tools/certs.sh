@@ -3,8 +3,10 @@
 #   tools/certs.sh               a CA, the hub's server certificate, one client certificate per plant;
 #                                random NATS passwords added to .env (only those not set yet)
 #   tools/certs.sh leaf <site>   a new certificate for one plant's leaf node (rotation)
-#   tools/certs.sh hub           a new server certificate for the hub (rotation)
+#   tools/certs.sh hub           a new server certificate for the hub (rotation); HUB_NAMES adds the
+#                                names plants on other servers use for it ("DNS:central.plant.lan,IP:10.0.0.5")
 #   tools/certs.sh ca <name>     a second CA in certs/ca-<name>/ (a customer's own CA)
+#   tools/certs.sh passwords     only the NATS passwords in .env (a plant server: its CA is central)
 #   tools/certs.sh trust <dir>.. the CAs everyone trusts: certs/ca*/ca.pem of the dirs given, copied
 #                                to every folder below (during a CA switch: the old and the new one)
 # New certificates are signed by the CA in $CA_DIR (default certs/ca). tools/cert-rotate.sh uses this.
@@ -57,7 +59,7 @@ sign() {   # <out dir> <base name> <subject CN> <extKeyUsage> <SAN or "">: key a
   echo "$cn: $dir/$base.pem (serial $(openssl x509 -noout -serial -in "$dir/$base.pem" | cut -d= -f2), CA $(openssl x509 -noout -issuer -in "$dir/$base.pem" | sed 's/.*CN *= *//'), until $(openssl x509 -noout -enddate -in "$dir/$base.pem" | cut -d= -f2))"
 }
 
-hub()  { sign "$D/hub" server hub serverAuth "DNS:nats,DNS:localhost,IP:127.0.0.1"; }
+hub()  { sign "$D/hub" server hub serverAuth "DNS:nats,DNS:localhost,IP:127.0.0.1${HUB_NAMES:+,$HUB_NAMES}"; }
 leaf() { sign "$D/plant-$1" leaf "leaf-$1" clientAuth ""; }
 
 trust() {   # <ca dir>...: the bundle of their CA certificates, into every machine's folder
@@ -92,5 +94,6 @@ case "${1:-all}" in
   hub)   hub ;;
   ca)    ca "$D/ca-$2" "$2 CA" ;;
   trust) shift; trust "$@" ;;
-  *)     echo "usage: $0 [all | leaf <site> | hub | ca <name> | trust <ca dir>...]" >&2; exit 2 ;;
+  passwords) passwords ;;
+  *)     echo "usage: $0 [all | leaf <site> | hub | ca <name> | trust <ca dir>... | passwords]" >&2; exit 2 ;;
 esac

@@ -277,12 +277,22 @@ async fn main() -> anyhow::Result<()> {
         });
     }
 
-    // Track the outbox high-water mark every second for the status page.
+    // Track the outbox high-water mark every second for the status page, until told to stop.
+    // Stopping at once is safe: what JetStream has not confirmed is still in the outbox on disk and
+    // goes out again at the next start (the receiver drops duplicates). As PID 1 in a container,
+    // a SIGTERM without a handler is ignored, and Docker waits 10 s before killing.
+    let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     loop {
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        tokio::select! {
+            _ = tokio::time::sleep(Duration::from_secs(1)) => {}
+            _ = term.recv() => break,
+            _ = tokio::signal::ctrl_c() => break,
+        }
         let p = outbox.lock().unwrap().pending().unwrap_or(0);
         stats.max_pending.fetch_max(p, Relaxed);
     }
+    info!("stopping; {} messages wait in the outbox", outbox.lock().unwrap().pending().unwrap_or(0));
+    Ok(())
 }
 
 static POLLER_ONLINE: std::sync::LazyLock<Mutex<HashMap<usize, u64>>> = std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));

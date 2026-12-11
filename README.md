@@ -73,6 +73,8 @@ Needs Docker (with Compose) and, for the benchmark and tests, [Bun](https://bun.
 ```sh
 cp .env.example .env                 # optional, only to change ports or the machine count
 tools/certs.sh                       # once: a CA and certificates in certs/, NATS passwords in .env
+# (for a site without internet: tools/bundle.sh <version>, then install.sh from the bundle; see
+#  "Installing without internet")
 docker compose up -d --build         # central: PostgreSQL, NATS hub, dashboard; per plant: leaf NATS,
                                      # gateway, machines, ingest, reporting (sg01 also RabbitMQ, CFX adapter)
 
@@ -110,6 +112,8 @@ tools/broker-compare.sh                                # NATS JetStream against 
 tools/wan-cut.sh sg01 120                              # a plant loses the central network for 120 s
 tools/security-check.sh                                # what NATS refuses: no TLS, no login, foreign certificates
 tools/cert-rotate.sh leaf sg01                         # a plant's new certificate (also: hub, ca <name>)
+tools/bundle.sh 0.1.0                                  # offline bundle in dist/ (--since <version>: upgrade bundle)
+tools/airgap-test.sh install 0.1.0                     # install it on two site servers with no internet (then: upgrade, down)
 tools/scale-test.sh 20000 300                          # one synthetic plant of 20,000 machines (profile scale)
 cd machine-app && bun tools/burst.ts 100000            # ingest throughput
 node tools/e2e-latency.mjs                             # machine -> dashboard latency, sg01 (needs Playwright; ONLY=SMT for CFX machines)
@@ -397,6 +401,80 @@ permissions). MQTT has no TLS. PostgreSQL, ClickHouse and RabbitMQ still use the
 passwords, and the dashboard and API have no login. The hub, PostgreSQL and ClickHouse are
 still one instance each (next: a NATS cluster with three copies of each stream, a PostgreSQL
 replica, and failover measured like the rotations above).
+
+## Installing without internet
+
+Plants often have no internet, and a release has to reach them some other way. `tools/bundle.sh`
+builds an offline bundle on the connected side, and the site installs and upgrades from it with one
+command per server.
+
+- **Pinned.** Every upstream image (TimescaleDB, NATS, RabbitMQ, ClickHouse) and every base image
+  in the Dockerfiles is pinned by digest. Before this, the lab ran `timescaledb:latest`.
+- **The bundle.** It holds:
+  - one zstd file per image (`docker load` reads them as they are);
+  - a release compose file with no build steps that never pulls;
+  - the configuration the services mount, and the install tools;
+  - a Trivy scan;
+  - `SHA256SUMS`.
+
+  The installer checks the bundle, and after loading it checks every image by its id. An upgrade
+  bundle (`--since <previous>`) carries only the images whose content changed.
+- **Roles.** `./install.sh central sg01` sets up the database, hub, ingest, reporting service and
+  dashboard. It makes the CA and writes `handover/plant-sg01.tar`, the plant's certificate. On the
+  plant's server, `./install.sh plant sg01 --hub tls://<central>:7422 --certs plant-sg01.tar` loads
+  only the plant's images. `./install.sh all` puts everything on one server. The plant's NATS no
+  longer waits for the hub to start, so a plant starts without its WAN link.
+- **Upgrades.** `./upgrade.sh --from <old folder>` takes over the settings, logins, certificates and
+  role. The services run through a stable path (`/opt/oee-lab`, a link to the release folder), so an
+  upgrade recreates only what changed, plus any service whose mounted configuration changed.
+
+`tools/airgap-test.sh` tests it on two "site servers". Each has its own Docker daemon, and they are
+joined by a network with no route out: DNS to the outside fails, and `docker pull` fails. Each gets
+only the bundle files its role needs:
+
+| | Central server | Plant `sg01` server |
+|---|---:|---:|
+| Bundle copied (0.1.0, full: 1.2 GB with ClickHouse) | 937 MB | 216 MB |
+| Fresh install, 1 command, 3 runs | 51–70 s | 35–40 s |
+| Upgrade 0.1.0 to 0.2.0 (304 MB bundle, 6 of 10 images) | 11 s | 19 s |
+
+After the install, the plant's events reached the central database within a second. During the
+upgrade, the dashboard API (probed every 0.25 s) failed for 2.1 s, while the reporting service and
+the dashboard were replaced. The gateway's outbox held at most 193 messages, and the hub had every
+message the plant stored (866 of 866). After restarting both servers, as after a power cut, every
+service came back by itself and data flowed again.
+
+Release 0.2.0 is a security patch. The base images' packages are upgraded in the six images built
+here, and Trivy's count of HIGH and CRITICAL vulnerabilities with a fix available went to 0:
+
+| Images | 0.1.0 | 0.2.0 |
+|---|---:|---:|
+| Rust services (Debian base): gateway, ingest, CFX adapter | 16 each | 0 |
+| Bun services (Alpine base): reporting, dashboard, machines | 7 each | 0 |
+| Upstream, as published: TimescaleDB, NATS, RabbitMQ, ClickHouse | 43, 7, 7, 2 | the same |
+
+**What only a fresh install showed.** None of these appeared in the lab, which had been upgraded
+step by step since day one:
+- On an empty database, migration 014 dropped the hourly aggregate while TimescaleDB's background
+  job (registered by migration 010 seconds earlier) was refreshing it: `tuple concurrently deleted`.
+  A migration that fails that way now runs again (it is one transaction).
+- PostgreSQL's image sets itself up first, refusing TCP connections while already passing
+  `pg_isready`. The reporting service connected in that gap and exited, five times. It waits now.
+- `docker compose up --wait` gives up at the first unhealthy state and leaves dependents unstarted.
+  The installer gives services two minutes to settle and starts the rest.
+- The ingest's `restart: on-failure` is not applied when Docker itself starts. After a server
+  restart it stayed down. It is `unless-stopped` now, like everything else.
+
+**And what the upgrade measurements showed.** The first upgrade took the dashboard API down for
+17.3 s and recreated the hub and the plant's NATS too, because each release folder gives every
+mount a new path. With the stable path it was down for 11.9 s, and only the changed services were
+recreated. The remaining 10 s was Docker waiting to stop the dashboard. The dashboard and the
+gateway run as PID 1 in their containers with no SIGTERM handler, so they ignored the signal until
+Docker killed them. Both now stop in about a second, and the API is down for 2.1 s.
+
+**Not done yet.** The upstream images' vulnerabilities are their makers' to fix: the next releases
+of those images, pinned and scanned the same way. There is no rollback test yet. Nothing
+signs the bundle; `SHA256SUMS` catches damage, not a forged bundle.
 
 ## Data model
 

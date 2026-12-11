@@ -11,9 +11,12 @@ name: oee-lab
 # Adding a plant: its asset register (contract/tools/gen-assets.ts), a copy of the four *-mx01
 # services and the two at the plant, and an entry in the dashboard's PLANTS.
 
+# Versions: upstream images are pinned by digest, and so are the base images in each Dockerfile.
+# The images built here are oee-lab/<name>:$OEE_VERSION (tools/bundle.sh builds a release).
 x-reporting: &reporting
   restart: unless-stopped
   build: { context: ., dockerfile: reporting-service/Dockerfile }
+  image: oee-lab/reporting:${OEE_VERSION:-dev}
   volumes: ["./certs/clients:/certs:ro"]
   depends_on:
     db: { condition: service_healthy }
@@ -24,6 +27,7 @@ x-reporting: &reporting
     retries: 60
 
 x-reporting-env: &reporting-env
+  OEE_VERSION: ${OEE_VERSION:-dev}   # shown by /api/health
   NATS_URL: tls://nats:4222
   NATS_USER: reporting
   NATS_PASSWORD: ${NATS_HUB_REPORTING_PASSWORD:?run tools/certs.sh first}
@@ -37,8 +41,9 @@ x-reporting-env: &reporting-env
   REPORT_CACHE: ${REPORT_CACHE:-on}   # "off": every viewer's report runs its own queries (to measure)
 
 x-ingest: &ingest
-  restart: on-failure
+  restart: unless-stopped   # also after a reboot (on-failure is not applied when Docker starts)
   build: { context: ., dockerfile: ingest-worker/Dockerfile }
+  image: oee-lab/ingest:${OEE_VERSION:-dev}
   volumes: ["./certs/clients:/certs:ro"]
 
 x-ingest-env: &ingest-env
@@ -57,10 +62,9 @@ x-ingest-env: &ingest-env
 
 x-leaf: &leaf
   restart: unless-stopped
-  image: nats:2.15-alpine
+  image: nats:2.15.3-alpine@sha256:558394a23dd3c36f2d3a64b51865fd09908010e80a542cea5e75c2af543ed62a
   command: ["-c", "/etc/nats/leaf.conf"]
-  depends_on:
-    nats: { condition: service_healthy }
+  # no depends_on the hub: a plant starts and runs without its WAN link
   healthcheck:
     test: ["CMD", "wget", "-qO-", "http://localhost:8222/healthz?js-enabled-only=true"]
     interval: 2s
@@ -68,6 +72,7 @@ x-leaf: &leaf
 
 # The plant's NATS logins (nats/leaf.conf): the same variables at every plant in this lab.
 x-plant-logins: &plant-logins
+  HUB_URL: ${HUB_URL:-tls://nats:7422}   # the hub's leaf port; another server: tls://<central host>:7422
   NATS_PLANT_GATEWAY_PASSWORD: ${NATS_PLANT_GATEWAY_PASSWORD:?run tools/certs.sh first}
   NATS_PLANT_CFX_PASSWORD: ${NATS_PLANT_CFX_PASSWORD:?run tools/certs.sh first}
   NATS_PLANT_DEVICES_PASSWORD: ${NATS_PLANT_DEVICES_PASSWORD:?run tools/certs.sh first}
@@ -76,16 +81,18 @@ x-plant-logins: &plant-logins
 x-gateway: &gateway
   restart: unless-stopped
   build: { context: ., dockerfile: edge-gateway/Dockerfile }
+  image: oee-lab/gateway:${OEE_VERSION:-dev}
 
 x-machines: &machines
   restart: unless-stopped
   build: { context: ., dockerfile: machine-app/Dockerfile }
+  image: oee-lab/machines:${OEE_VERSION:-dev}
 
 services:
   # ================================================================ central, shared
   db:
     restart: unless-stopped
-    image: timescale/timescaledb:latest-pg17
+    image: timescale/timescaledb:2.32.2-pg17@sha256:844aeb5302947ea03687b2d36e385632095b1aaf5c13ecea5380b25856ea33bc
     environment:
       POSTGRES_USER: oee
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-oee}
@@ -101,7 +108,7 @@ services:
   # The NATS hub: JetStream domain "hub", plants connect as leaf nodes on :7422.
   nats:
     restart: unless-stopped
-    image: nats:2.15-alpine
+    image: nats:2.15.3-alpine@sha256:558394a23dd3c36f2d3a64b51865fd09908010e80a542cea5e75c2af543ed62a
     command: ["-c", "/etc/nats/nats.conf"]
     environment:
       NATS_HUB_INGEST_PASSWORD: ${NATS_HUB_INGEST_PASSWORD:?run tools/certs.sh first}
@@ -114,6 +121,8 @@ services:
     ports:
       - "127.0.0.1:4222:4222"
       - "127.0.0.1:8222:8222"
+      # plants on other servers connect here (mutual TLS); HUB_LEAF_BIND=0.0.0.0 to allow that
+      - "${HUB_LEAF_BIND:-127.0.0.1}:7422:7422"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8222/healthz?js-enabled-only=true"]
       interval: 2s
@@ -125,7 +134,7 @@ services:
   clickhouse:
     profiles: ["analytics"]
     restart: unless-stopped
-    image: clickhouse/clickhouse-server:26.11
+    image: clickhouse/clickhouse-server:26.11.15.10@sha256:1fc009338f2267e76698d75a02a095fdc3677cd94b6d820be7f769e54d8cda17
     environment:
       CLICKHOUSE_USER: oee
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-oee}
@@ -147,15 +156,13 @@ services:
   dashboard:
     restart: unless-stopped
     build: { context: ., dockerfile: dashboard/Dockerfile }
+    image: oee-lab/dashboard:${OEE_VERSION:-dev}
     environment:
-      PLANTS: sg01=http://reporting-sg01:8787,mx01=http://reporting-mx01:8787
+      PLANTS: ${PLANTS:-sg01=http://reporting-sg01:8787,mx01=http://reporting-mx01:8787}
       # Bun's fetch holds at most 256 requests at once by default, and every open event stream
       # it forwards is one: viewer 257 got no live board (measured with tools/viewers-test.sh).
       BUN_CONFIG_MAX_HTTP_REQUESTS: 16384
-    ports: ["127.0.0.1:${DASHBOARD_PORT:-8080}:8080"]
-    depends_on:
-      reporting-sg01: { condition: service_healthy }
-      reporting-mx01: { condition: service_healthy }
+    ports: ["${DASHBOARD_BIND:-127.0.0.1}:${DASHBOARD_PORT:-8080}:8080"]
 
   # ================================================================ central, per plant
   # Team "platform/reporting": the plant's streams on the hub, its database and the OEE API.
@@ -236,7 +243,7 @@ services:
   rabbitmq-sg01:
     networks: [plant-sg01]
     restart: unless-stopped
-    image: rabbitmq:4.2-management-alpine
+    image: rabbitmq:4.2.9-management-alpine@sha256:3c183621981f7b5535650833a7bb7abf79fcce7dec753bf31ff7d1d221fce2c2
     hostname: rabbitmq-sg01
     volumes:
       - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/90-oee.conf:ro
@@ -259,6 +266,7 @@ services:
     networks: [plant-sg01]
     restart: unless-stopped
     build: { context: ., dockerfile: cfx-adapter/Dockerfile }
+    image: oee-lab/cfx-adapter:${OEE_VERSION:-dev}
     environment:
       AMQP_URL: amqp://oee:oee@rabbitmq-sg01:5672
       QUEUE: ${CFX_QUEUE:-oee-cfx}

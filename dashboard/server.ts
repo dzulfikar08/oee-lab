@@ -6,7 +6,7 @@ const PLANTS = new Map((process.env.PLANTS ?? "sg01=http://localhost:8787").spli
 const DIST = new URL("./dist/", import.meta.url).pathname;
 const port = Number(process.env.PORT ?? 8080);
 
-Bun.serve({
+const server = Bun.serve({
   port,
   idleTimeout: 0,
   async fetch(req) {
@@ -28,3 +28,6 @@ Bun.serve({
   },
 });
 console.log(`dashboard on :${port}, plants: ${[...PLANTS].map(([s, u]) => `${s} at ${u}`).join(", ")}`);
+// As PID 1 in its container, a SIGTERM without a handler is ignored and Docker waits 10 s before
+// killing: the dashboard was down that long on every upgrade.
+for (const sig of ["SIGTERM", "SIGINT"] as const) process.on(sig, () => { server.stop(true); process.exit(0); });

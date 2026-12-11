@@ -13,7 +13,16 @@ export async function ensureDatabase(url = DATABASE_URL) {
   u.pathname = "/postgres";
   const admin = postgres(u.toString(), { max: 1, onnotice: () => {} });
   try {
-    const [row] = await admin`select 1 from pg_database where datname = ${name}`;
+    // On a fresh volume the database image sets itself up first and refuses TCP connections
+    // meanwhile (it passes pg_isready all the same): wait instead of exiting.
+    let row;
+    for (let i = 0; ; i++) {
+      try { [row] = await admin`select 1 from pg_database where datname = ${name}`; break; } catch (e) {
+        if (i >= 60 || (e as { code?: string }).code !== "ECONNREFUSED") throw e;
+        if (i % 5 === 0) console.log("waiting for the database to accept connections");
+        await Bun.sleep(1000);
+      }
+    }
     if (!row) { await admin.unsafe(`create database ${name}`); console.log(`created database ${name}`); }
   } finally { await admin.end(); }
 }

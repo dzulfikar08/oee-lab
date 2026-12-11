@@ -52,7 +52,7 @@ export function api({ sql, hub, cache, lag, onDefinitionsChanged, onLayoutChange
     return c.json({ error: "internal error" }, 500);
   });
 
-  app.get("/health", (c) => c.json({ ok: true }));
+  app.get("/health", (c) => c.json({ ok: true, version: process.env.OEE_VERSION ?? "dev" }));
 
   // Everything the dashboard needs to label IDs. Cached by the client for the session.
   app.get("/meta", async (c) => {

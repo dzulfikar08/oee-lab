@@ -26,10 +26,25 @@ export async function migrate(sql: Sql) {
   for (const f of (await readdir(MIGRATIONS)).filter((f) => f.endsWith(".sql")).sort()) {
     if (done.has(f)) continue;
     const text = await Bun.file(join(MIGRATIONS, f)).text();
-    await sql.begin(async (tx) => {
-      await tx.unsafe(text);
-      await tx`insert into schema_migrations (name) values (${f})`;
-    });
+    // A migration is one transaction, so a failed one leaves nothing behind and can run again.
+    // On a fresh database, TimescaleDB's background jobs (registered by an earlier migration in
+    // the same start) can touch what a later one drops: "tuple concurrently deleted" (XX000), or
+    // a deadlock (40P01). Seen on a fresh install with 014; it passed on the next try.
+    for (let i = 1; ; i++) {
+      try {
+        await sql.begin(async (tx) => {
+          await tx.unsafe(text);
+          await tx`insert into schema_migrations (name) values (${f})`;
+        });
+        break;
+      } catch (e) {
+        const { code, message } = e as { code?: string; message?: string };
+        const transient = code === "40P01" || (code === "XX000" && /concurrently/.test(message ?? ""));
+        if (!transient || i >= 5) throw e;
+        console.log(`${f}: ${message}, again in ${i} s`);
+        await Bun.sleep(i * 1000);
+      }
+    }
     console.log(`migrated ${f}`);
     applied.push(f);
   }
