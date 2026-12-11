@@ -29,11 +29,20 @@ certificate, which is its identity on the hub. Copy it to the plant server like 
 On each plant server:
 
 ```sh
-./install.sh plant sg01 --hub tls://central.example.lan:7422 --certs plant-sg01.tar
+./install.sh plant sg01 --hub tls://central.example.lan:7422,tls://central.example.lan:7432,tls://central.example.lan:7442 --certs plant-sg01.tar
 ```
 
-Only outbound TCP 7422 from the plant to the central server has to be open. The plant stores
+The central system's NATS hub is three servers, on ports 7422, 7432 and 7442 of the central
+server (on three machines: port 7422 of each, and their names in `HUB_NAMES`). Only outbound TCP
+to those ports from the plant to the central server has to be open. The plant stores
 everything on its own server, and if the link is down it sends what it stored later.
+
+## A PostgreSQL standby
+
+`REPLICA=1 ./install.sh central ...` adds `db-2`, a standby that follows the database. If the
+database's server is lost, `tools/db-failover.sh` makes the standby the primary in one command.
+It also writes again what the standby had not received yet, from the hub. `tools/db-failover.sh
+status` shows which is which. Start the old one again and it follows the new primary by itself.
 
 ## Upgrading
 

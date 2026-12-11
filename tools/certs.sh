@@ -59,7 +59,9 @@ sign() {   # <out dir> <base name> <subject CN> <extKeyUsage> <SAN or "">: key a
   echo "$cn: $dir/$base.pem (serial $(openssl x509 -noout -serial -in "$dir/$base.pem" | cut -d= -f2), CA $(openssl x509 -noout -issuer -in "$dir/$base.pem" | sed 's/.*CN *= *//'), until $(openssl x509 -noout -enddate -in "$dir/$base.pem" | cut -d= -f2))"
 }
 
-hub()  { sign "$D/hub" server hub serverAuth "DNS:nats,DNS:localhost,IP:127.0.0.1${HUB_NAMES:+,$HUB_NAMES}"; }
+# the three hub servers share one certificate; clientAuth too: they prove themselves to each other on the
+# cluster routes (mutual TLS) with it
+hub()  { sign "$D/hub" server hub serverAuth,clientAuth "DNS:nats,DNS:nats-2,DNS:nats-3,DNS:localhost,IP:127.0.0.1${HUB_NAMES:+,$HUB_NAMES}"; }
 leaf() { sign "$D/plant-$1" leaf "leaf-$1" clientAuth ""; }
 
 trust() {   # <ca dir>...: the bundle of their CA certificates, into every machine's folder

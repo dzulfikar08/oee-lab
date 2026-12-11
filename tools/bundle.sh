@@ -11,8 +11,8 @@
 #                        upstream ones by digest), pull_policy never
 #   images/*.tar.zst     one file per image (docker load reads zstd), images.txt lists them:
 #                        <image> <image id> <file or "-" when the site has it already>
-#   nats/ rabbitmq/ clickhouse/   the configuration the services mount
-#   install.sh upgrade.sh tools/certs.sh tools/cert-rotate.sh .env.example INSTALL.md
+#   nats/ rabbitmq/ clickhouse/ db/   the configuration the services mount
+#   install.sh upgrade.sh tools/certs.sh tools/cert-rotate.sh tools/db-failover.sh .env.example INSTALL.md
 #   scan.txt             Trivy: HIGH and CRITICAL vulnerabilities with a fix available, per image
 #   SHA256SUMS           checked by install.sh and upgrade.sh before anything else
 set -euo pipefail
@@ -56,7 +56,7 @@ grep -q "build:" "$OUT/docker-compose.yml" && { echo "build: left in the release
 echo "== images"
 # the passwords are required by the compose file; for listing images any value does
 placeholders=$(grep -o '^NATS_[A-Z_]*_PASSWORD' .env.example | sed 's/$/=x/' | tr '\n' ' ')
-mapfile -t IMAGES < <(env $placeholders docker compose -f "$OUT/docker-compose.yml" --profile analytics config --images | sort -u)
+mapfile -t IMAGES < <(env $placeholders docker compose -f "$OUT/docker-compose.yml" --profile analytics --profile replica config --images | sort -u)
 [ ${#IMAGES[@]} -gt 0 ] || { echo "no images listed from the release compose file" >&2; exit 1; }
 declare -A PINNED   # version tag -> the digest-pinned reference in the lab's compose file
 while read -r ref; do [[ $ref == *@sha256:* ]] && PINNED[${ref%@*}]=$ref; done \
@@ -80,8 +80,8 @@ for img in "${IMAGES[@]}"; do
 done
 
 echo "== configuration and tools"
-cp -r nats rabbitmq clickhouse "$OUT/"
-cp tools/certs.sh tools/cert-rotate.sh "$OUT/tools/"
+cp -r nats rabbitmq clickhouse db "$OUT/"
+cp tools/certs.sh tools/cert-rotate.sh tools/db-failover.sh "$OUT/tools/"
 cp tools/install.sh tools/upgrade.sh "$OUT/"
 cp tools/INSTALL.md "$OUT/INSTALL.md"
 grep -v '^CLICKHOUSE_URL' .env.example > "$OUT/.env.example"

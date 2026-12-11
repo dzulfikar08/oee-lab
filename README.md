@@ -75,7 +75,7 @@ cp .env.example .env                 # optional, only to change ports or the mac
 tools/certs.sh                       # once: a CA and certificates in certs/, NATS passwords in .env
 # (for a site without internet: tools/bundle.sh <version>, then install.sh from the bundle; see
 #  "Installing without internet")
-docker compose up -d --build         # central: PostgreSQL, NATS hub, dashboard; per plant: leaf NATS,
+docker compose up -d --build         # central: PostgreSQL, NATS hub (3 servers), dashboard; per plant: leaf NATS,
                                      # gateway, machines, ingest, reporting (sg01 also RabbitMQ, CFX adapter)
 
 # Optional: six months of history for sg01 (about 7 million messages, 4 to 5 minutes here)
@@ -114,6 +114,9 @@ tools/security-check.sh                                # what NATS refuses: no T
 tools/cert-rotate.sh leaf sg01                         # a plant's new certificate (also: hub, ca <name>)
 tools/bundle.sh 0.1.0                                  # offline bundle in dist/ (--since <version>: upgrade bundle)
 tools/airgap-test.sh install 0.1.0                     # install it on two site servers with no internet (then: upgrade, down)
+tools/failover-test.sh nats                            # kill a hub server under load (db: the PostgreSQL primary;
+                                                       #  needs --profile replica, the standby db-2)
+tools/db-failover.sh status                            # which database is the primary (no argument: fail over)
 tools/scale-test.sh 20000 300                          # one synthetic plant of 20,000 machines (profile scale)
 cd machine-app && bun tools/burst.ts 100000            # ingest throughput
 node tools/e2e-latency.mjs                             # machine -> dashboard latency, sg01 (needs Playwright; ONLY=SMT for CFX machines)
@@ -475,6 +478,77 @@ Docker killed them. Both now stop in about a second, and the API is down for 2.1
 **Not done yet.** The upstream images' vulnerabilities are their makers' to fix: the next releases
 of those images, pinned and scanned the same way. There is no rollback test yet. Nothing
 signs the bundle; `SHA256SUMS` catches damage, not a forged bundle.
+
+## Losing a central server
+
+Plants keep running without the centre (they store and send later), but without the centre
+nobody sees a report. Two central parts can now be lost without losing data:
+
+- **The NATS hub is three servers** (`nats`, `nats-2`, `nats-3`, one cluster, mutual TLS on the
+  routes between them). Each central stream has a copy on all three (`HUB_REPLICAS=3`), a Raft
+  group that goes on while two have it. Plants list all three hub addresses as leaf remotes, and
+  the central services list all three too.
+- **PostgreSQL has a standby** (`db-2`, profile `replica`), fed by streaming replication. The
+  services' database URLs name both servers with `target_session_attrs=read-write`, so they write
+  to whichever is the primary now. [`tools/db-failover.sh`](tools/db-failover.sh) promotes the
+  standby in one command.
+
+Promotion is a command, not automatic. With two database servers and no third vote, a server
+that promotes itself when it stops hearing the other is how a network split gets two primaries.
+Roles live in each server's data and change only through the tool
+([`db/start.sh`](db/start.sh)):
+
+1. It fences the old primary: stops it if it still runs, and leaves `oee.rejoin` in its data.
+2. It stops the ingest workers, notes the last commit the standby received, and promotes it.
+3. It replays each plant's central streams from two minutes before that commit. Replication is
+   asynchronous, so the old primary may have committed what the standby never got. The hub still
+   has those messages, and the ingest's writes are idempotent (`on conflict do nothing`): what the
+   new primary already has costs a lookup, not a row.
+4. It starts the ingest workers again.
+
+When the old primary starts again it finds `oee.rejoin`, rewinds to the new primary's history
+(`pg_rewind`, or a full copy if that fails) and follows it. Without the file it would come back as
+a second primary.
+
+[`tools/failover-test.sh`](tools/failover-test.sh) kills a server while both plants run. It probes
+the dashboard API, the sg01 gateway's outbox and the ingest's progress every 0.25 s. It ran on a
+separate, fresh stack on the same laptop, so "a server" here is a container: this shows what the
+software does, not what three machines in three racks would do.
+
+| Killed | Dashboard API | Longest pause in writing | Gateway outbox | Afterwards |
+|---|---|---:|---:|---|
+| The hub server that was the cluster's leader, led 3 of sg01's 5 streams and held sg01's link | 0 of 273 probes failed | 8.6 s | 0 | plant and hub agree: 5,877 and 2,026 messages |
+| The PostgreSQL primary, then `db-failover.sh` | 0 of 166 failed | 14.1 s | 1 | 0 rows lost, old primary following in 9 s |
+
+The database pause starts when the primary dies and ends when the new one takes writes. It
+includes the 13.3 s the tool took, not the time someone takes to notice and run it. "0 rows lost"
+is a check, not an assumption. The plants are cut off from the hub so nothing new arrives, every
+message since the test began is written again, and the ingest counts the rows that adds. Each run
+added 0. In the first run, the old primary's log showed it had committed WAL the standby never
+received (the timeline forked before its last record), which is the case the replay is for.
+
+**What the first runs found.** `pg_rewind` refused the old primary: before rewinding, it replays
+a server that was killed in single-user mode, without the server's options, and that run wrote
+`wal_log_hints = off` into the control file. `db/start.sh` now does that recovery itself, with the
+option. Next, `pg_rewind` could not find the WAL back to the checkpoint before the fork, because that
+recovery's checkpoint had recycled it, so the servers keep 1 GB of WAL now (`wal_keep_size`). And
+`docker compose start` for the ingest started the fenced old primary too, as a dependency. The
+marker made it rewind rather than come back as a primary, and the tool now starts the containers
+directly. The first failover took 45 s: the ingest workers, stuck retrying a batch against the
+dead server, ignored the stop request for 10 s each. They are stopped at once now.
+
+**Moving an existing hub to three servers.** The new cluster does not adopt the single server's
+streams: they are made again and source the plants from the start. The plants keep 7 days, like
+the hub, so nothing is missing, and the ingest reads those 7 days again with nothing doubled. On
+the lab that meant re-reading the week's backlog once.
+
+**On one machine** the three hub servers and the standby guard against a server process or its
+disk failing, not against the machine. In production they run on three machines (the standby on a
+second one); `install.sh central` with `REPLICA=1`, and plants given all three addresses
+(`--hub tls://a:7422,tls://b:7422,tls://c:7422`).
+
+**Not done yet.** No measured restore from a backup. No test of `upgrade.sh` from 0.2.0 to the
+three-server hub through a bundle. ClickHouse's PostgreSQL tables still name `db` only.
 
 ## Data model
 

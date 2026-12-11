@@ -4,10 +4,14 @@
 #   ./install.sh all                                   central system and plants sg01 and mx01 on this server
 #   ./install.sh central [site...]                     the central system for these plants (default: sg01 mx01);
 #                                                      writes handover/plant-<site>.tar for each plant server
-#   ./install.sh plant <site> --hub tls://<central>:7422 --certs plant-<site>.tar
-#                                                      one plant's server: its NATS, gateway and machines
+#   ./install.sh plant <site> --hub tls://<central>:7422,tls://<central>:7432,tls://<central>:7442 --certs plant-<site>.tar
+#                                                      one plant's server: its NATS, gateway and machines;
+#                                                      --hub lists the hub's three servers (the central
+#                                                      server's ports 7422, 7432, 7442; one address will do)
 # Options (environment): HUB_NAMES="DNS:central.example,IP:10.0.0.5" (names plants use for the
-# central server, in the hub's certificate), ANALYTICS=1 (ClickHouse too).
+# central server, in the hub's certificate), ANALYTICS=1 (ClickHouse too), REPLICA=1 (a PostgreSQL
+# standby, db-2, that tools/db-failover.sh promotes; on the same server it guards against a
+# damaged database, not against losing the server).
 # Needs Docker with Compose v2, bash, openssl, sha256sum.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -32,7 +36,8 @@ esac
 # folder: the services' mounts stay the same across upgrades, so an upgrade recreates only what changed.
 LIVE="$(dirname "$PWD")/oee-lab"
 [ ! -e "$LIVE" ] || [ -L "$LIVE" ] || die "$LIVE exists and is not a link to a release folder"
-C="docker compose --project-directory $LIVE -f $LIVE/docker-compose.yml"; [ "${ANALYTICS:-}" = 1 ] && C="$C --profile analytics"
+PROFILES="${ANALYTICS:+--profile analytics} ${REPLICA:+--profile replica}"
+C="docker compose --project-directory $LIVE -f $LIVE/docker-compose.yml $PROFILES"
 
 # Logins first: the compose file needs them before it answers anything (random, only where missing).
 [ -f .env ] || cp .env.example .env
@@ -43,7 +48,7 @@ all_services=$(docker compose config --services) || die "docker compose not foun
 has() { grep -qx "$1" <<<"$all_services"; }
 SERVICES=()
 if [ "$ROLE" != plant ]; then
-  SERVICES+=(db nats dashboard); [ "${ANALYTICS:-}" = 1 ] && SERVICES+=(clickhouse)
+  SERVICES+=(db nats nats-2 nats-3 dashboard); [ "${ANALYTICS:-}" = 1 ] && SERVICES+=(clickhouse); [ "${REPLICA:-}" = 1 ] && SERVICES+=(db-2)
   for s in "${SITES[@]}"; do has "reporting-$s" || die "no plant $s in this release"; SERVICES+=("reporting-$s" "ingest-$s"); done
 fi
 if [ "$ROLE" != central ]; then
@@ -59,7 +64,7 @@ echo "  bundle $V OK"
 
 step "Load the images these services need"
 # this release's compose file (the stable link points at it only once the services start)
-mapfile -t NEED < <(docker compose ${ANALYTICS:+--profile analytics} config --images "${SERVICES[@]}" | sort -u)
+mapfile -t NEED < <(docker compose $PROFILES config --images "${SERVICES[@]}" | sort -u)
 for img in "${NEED[@]}"; do
   read -r id file < <(awk -v i="$img" '$1 == i {print $2, $3}' images.txt)
   [ -n "${id:-}" ] || die "$img is not in images.txt"
@@ -78,7 +83,8 @@ if [ "$ROLE" = plant ]; then
   mkdir -p "certs/plant-${SITES[0]}" && chmod 700 certs
   tar -xf "$CERTS" -C "certs/plant-${SITES[0]}"
   for f in leaf.pem leaf-key.pem trust.pem; do [ -f "certs/plant-${SITES[0]}/$f" ] || die "$CERTS has no $f"; done
-  setenv HUB_URL "$HUB"
+  IFS=, read -r -a H <<<"$HUB"   # up to three hub addresses; fewer: the last one again
+  setenv HUB_URL "${H[0]}"; setenv HUB_URL_2 "${H[1]:-${H[0]}}"; setenv HUB_URL_3 "${H[2]:-${H[1]:-${H[0]}}}"
   echo "  plant ${SITES[0]}: certificate from the central install, hub $HUB"
 else
   SITES="${SITES[*]}" tools/certs.sh all | grep -v '^NATS_' | sed 's/^/  /'
@@ -95,7 +101,7 @@ else
     done
   fi
 fi
-printf '%s\n' "ROLE=$ROLE" "SITES=\"${SITES[*]}\"" "ANALYTICS=${ANALYTICS:-}" "SERVICES=\"${SERVICES[*]}\"" > installed.env
+printf '%s\n' "ROLE=$ROLE" "SITES=\"${SITES[*]}\"" "ANALYTICS=${ANALYTICS:-}" "REPLICA=${REPLICA:-}" "SERVICES=\"${SERVICES[*]}\"" > installed.env
 
 step "Start ${#SERVICES[@]} services"
 ln -sfn "$(basename "$PWD")" "$LIVE"; echo "  $LIVE -> $(basename "$PWD")"

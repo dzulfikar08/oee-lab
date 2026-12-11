@@ -3,7 +3,9 @@ import { existsSync } from "node:fs";
 import { connect, type NatsConnection } from "@nats-io/transport-node";
 import { jetstreamManager, RetentionPolicy, StorageType, DiscardPolicy, type StreamConfig } from "@nats-io/jetstream";
 
+// One address or several, comma-separated: the hub's three servers (nats/nats.conf).
 export const NATS_URL = process.env.NATS_URL ?? "nats://localhost:4222";
+export const SERVERS = NATS_URL.split(",").map((s) => s.trim()).filter(Boolean);
 
 /** The NATS login and TLS from the environment: NATS_USER and NATS_PASSWORD log in; NATS_CA is
  *  the CA file to trust and makes TLS required (tools/certs.sh). Tools pass their own defaults. */
@@ -35,9 +37,12 @@ const S = SITE.toUpperCase().replaceAll("-", "_");
 // leaf connection (OEE_<SITE>_0..n-1, OEE_<SITE>): during a WAN outage the plant keeps storing and
 // these catch up afterwards, in order, the partitions in parallel. PARTITIONS must match leaf.conf.
 export const PARTITIONS = Number(process.env.PARTITIONS ?? 4);
+// Copies of each central stream on the hub's servers: 3 on the three-server hub (a stream goes on
+// while two have it), 1 on a single server. Changing it on an existing stream is an update.
+export const REPLICAS = Number(process.env.HUB_REPLICAS ?? 1);
 const central = (name: string, source: string) => ({
   name, retention: RetentionPolicy.Limits, storage: StorageType.File,
-  max_age: 7 * 24 * 3600e9, discard: DiscardPolicy.Old,
+  max_age: 7 * 24 * 3600e9, discard: DiscardPolicy.Old, num_replicas: REPLICAS,
   sources: [{ name: source, external: { api: `$JS.${SITE}.API`, deliver: "" } }],
 }) satisfies Partial<StreamConfig>;
 export const INGEST_STREAMS = [
@@ -56,16 +61,16 @@ export const STREAMS = {
   // Messages the ingest could not accept, with the reason in headers. Kept 30 days. One stream
   // for all plants; the site is in the subject.
   dlq: { name: "OEE_DLQ", subjects: ["oee.dlq.>"], retention: RetentionPolicy.Limits,
-         storage: StorageType.File, max_age: 30 * 24 * 3600e9 },
+         storage: StorageType.File, num_replicas: REPLICAS, max_age: 30 * 24 * 3600e9 },
   // Committed lamp states, one subject per machine, last message only: the live board's source.
   live: { name: `OEE_LIVE_${S}`, subjects: [`${SUBJECTS.live}.>`], retention: RetentionPolicy.Limits,
-          storage: StorageType.File, max_msgs_per_subject: 1 },
+          storage: StorageType.File, num_replicas: REPLICAS, max_msgs_per_subject: 1 },
 } satisfies Record<string, Partial<StreamConfig>>;
 
 export const INGEST_DURABLE = "reporting-ingest";
 
 export async function connectBus(name: string): Promise<NatsConnection> {
-  const nc = await connect({ servers: NATS_URL, name: `${name}-${SITE}`, maxReconnectAttempts: -1, ...natsLogin() });
+  const nc = await connect({ servers: SERVERS, name: `${name}-${SITE}`, maxReconnectAttempts: -1, ...natsLogin() });
   const jsm = await jetstreamManager(nc);
   for (const cfg of [...INGEST_STREAMS, ...Object.values(STREAMS)]) {
     try {

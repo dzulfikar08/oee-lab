@@ -38,6 +38,11 @@ const DURABLE: &str = "ingest-worker";
 pub const ACK_WAIT: Duration = Duration::from_secs(10);
 const TS_DURABLE: &str = "reporting-ingest";   // the reporting service's own ingest
 
+/// NATS_URL lists one server or several, comma-separated: the hub's three (nats/nats.conf).
+fn hub_servers(url: &str) -> Result<Vec<async_nats::ServerAddr>> {
+    url.split(',').map(str::trim).filter(|u| !u.is_empty()).map(|u| u.parse().map_err(|e| anyhow::anyhow!("NATS_URL {u}: {e}"))).collect()
+}
+
 fn env(k: &str, d: &str) -> String { std::env::var(k).unwrap_or_else(|_| d.to_string()) }
 
 // Same lane choice as the TypeScript ingest: hash of the machine (or feeder) token, the
@@ -189,7 +194,7 @@ async fn main() -> Result<()> {
     let writers: usize = env("WRITERS", "8").parse::<usize>()?.max(1);
     let db_url = env("DATABASE_URL", &format!("postgres://oee:oee@localhost:5433/oee_{}", SITE.replace('-', "_")));
     let nats = nats_secured(async_nats::ConnectOptions::new()).name("oee-ingest-worker").retry_on_initial_connect()
-        .connect(env("NATS_URL", "nats://localhost:4222")).await?;
+        .connect(hub_servers(&env("NATS_URL", "nats://localhost:4222"))?).await?;
     let js = jetstream::new(nats.clone());
     let contract = Arc::new(contract::Contract::load(&PathBuf::from(env("CONTRACT_DIR", "../contract")))?);
     let lookups = writer::load_lookups(&connect_db(&db_url).await.context("database")?).await?;

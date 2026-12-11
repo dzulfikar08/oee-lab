@@ -28,6 +28,7 @@ declare -A MON=([sg01]=8223 [mx01]=8224 [ld01]=8225)
 
 log() { printf '%s %s\n' "$(date +%H:%M:%S.%3N)" "$*"; }
 hup() { docker compose kill -s HUP "$1" >/dev/null 2>&1; }
+hup_hub() { hup nats; hup nats-2; hup nats-3; }   # the three hub servers share the certificate
 leafs() { curl -s localhost:8222/leafz | jq -r '[.leafs[].name] | join(" ")'; }
 wait_leaf() {   # <site>: until the hub has its leaf connection again
   local t0; t0=$(date +%s%N)
@@ -67,7 +68,7 @@ t_start=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 case "${1:-}" in
   hub)
     log "hub: new certificate"; tools/certs.sh hub
-    hup nats; sleep 2; log "hub reloaded" ;;
+    hup_hub; sleep 2; log "hub reloaded" ;;
   leaf)
     [ -n "${2:-}" ] || { echo "usage: $0 leaf <site>" >&2; exit 2; }
     tools/certs.sh leaf "$2"; restart_leaf "$2" ;;
@@ -75,11 +76,11 @@ case "${1:-}" in
     name=${2:?usage: $0 ca <name>}; new=certs/ca-$name
     tools/certs.sh ca "$name"
     log "1. trust the old and the new CA";  tools/certs.sh trust certs/ca "$new"
-    hup nats; restart_central; for s in $SITES; do restart_leaf "$s"; done
+    hup_hub; restart_central; for s in $SITES; do restart_leaf "$s"; done
     log "2. plants: certificates from the new CA"
     for s in $SITES; do CA_DIR=$new tools/certs.sh leaf "$s"; restart_leaf "$s"; done
-    log "3. hub: certificate from the new CA"; CA_DIR=$new tools/certs.sh hub; hup nats; sleep 2
-    log "4. trust only the new CA";        tools/certs.sh trust "$new"; hup nats; sleep 2
+    log "3. hub: certificate from the new CA"; CA_DIR=$new tools/certs.sh hub; hup_hub; sleep 2
+    log "4. trust only the new CA";        tools/certs.sh trust "$new"; hup_hub; sleep 2
     retired=certs/ca-retired-$(date +%Y%m%d%H%M%S); mv certs/ca "$retired"; mv "$new" certs/ca
     log "certs/ca is now the $name CA; the old one is in $retired" ;;
   *) sed -n '2,5p' "$0" >&2; exit 2 ;;

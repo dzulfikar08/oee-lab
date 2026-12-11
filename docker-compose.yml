@@ -13,6 +13,39 @@ name: oee-lab
 
 # Versions: upstream images are pinned by digest, and so are the base images in each Dockerfile.
 # The images built here are oee-lab/<name>:$OEE_VERSION (tools/bundle.sh builds a release).
+x-db: &db
+  restart: unless-stopped
+  image: timescale/timescaledb:2.32.2-pg17@sha256:844aeb5302947ea03687b2d36e385632095b1aaf5c13ecea5380b25856ea33bc
+  entrypoint: ["/oee/start.sh"]
+  # wal_log_hints: a former primary can be rewound (pg_rewind) instead of copied whole;
+  # wal_keep_size: pg_rewind reads back to the last checkpoint before the fork, so that WAL stays;
+  # max_slot_wal_keep_size: a standby that is gone for long stops holding WAL on the primary
+  command: ["postgres", "-c", "shared_buffers=1GB", "-c", "work_mem=64MB", "-c", "max_parallel_workers_per_gather=4", "-c", "timescaledb.max_background_workers=16",
+            "-c", "wal_log_hints=on", "-c", "wal_keep_size=1GB", "-c", "max_slot_wal_keep_size=4GB", "-c", "hba_file=/oee/pg_hba.conf"]
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U oee -d postgres"]
+    interval: 2s
+    retries: 30
+
+x-db-env: &db-env
+  POSTGRES_USER: oee
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-oee}
+  POSTGRES_DB: postgres          # each plant's reporting service creates oee_<site>
+
+x-hub: &hub
+  restart: unless-stopped
+  image: nats:2.15.3-alpine@sha256:558394a23dd3c36f2d3a64b51865fd09908010e80a542cea5e75c2af543ed62a
+  command: ["-c", "/etc/nats/nats.conf"]
+  healthcheck:
+    test: ["CMD", "wget", "-qO-", "http://localhost:8222/healthz?js-enabled-only=true"]
+    interval: 2s
+    retries: 30
+
+x-hub-env: &hub-env
+  NATS_HUB_INGEST_PASSWORD: ${NATS_HUB_INGEST_PASSWORD:?run tools/certs.sh first}
+  NATS_HUB_REPORTING_PASSWORD: ${NATS_HUB_REPORTING_PASSWORD:?run tools/certs.sh first}
+  NATS_HUB_ADMIN_PASSWORD: ${NATS_HUB_ADMIN_PASSWORD:?run tools/certs.sh first}
+
 x-reporting: &reporting
   restart: unless-stopped
   build: { context: ., dockerfile: reporting-service/Dockerfile }
@@ -28,7 +61,8 @@ x-reporting: &reporting
 
 x-reporting-env: &reporting-env
   OEE_VERSION: ${OEE_VERSION:-dev}   # shown by /api/health
-  NATS_URL: tls://nats:4222
+  NATS_URL: tls://nats:4222,tls://nats-2:4222,tls://nats-3:4222   # the hub's three servers
+  HUB_REPLICAS: ${HUB_REPLICAS:-3}   # copies of each central stream (reporting-service/src/bus.ts)
   NATS_USER: reporting
   NATS_PASSWORD: ${NATS_HUB_REPORTING_PASSWORD:?run tools/certs.sh first}
   NATS_CA: /certs/trust.pem
@@ -47,7 +81,7 @@ x-ingest: &ingest
   volumes: ["./certs/clients:/certs:ro"]
 
 x-ingest-env: &ingest-env
-  NATS_URL: tls://nats:4222
+  NATS_URL: tls://nats:4222,tls://nats-2:4222,tls://nats-3:4222
   NATS_USER: ingest
   NATS_PASSWORD: ${NATS_HUB_INGEST_PASSWORD:?run tools/certs.sh first}
   NATS_CA: /certs/trust.pem
@@ -72,7 +106,10 @@ x-leaf: &leaf
 
 # The plant's NATS logins (nats/leaf.conf): the same variables at every plant in this lab.
 x-plant-logins: &plant-logins
-  HUB_URL: ${HUB_URL:-tls://nats:7422}   # the hub's leaf port; another server: tls://<central host>:7422
+  # the hub's three servers, their leaf port; on other servers tls://<central host>:7422 (install.sh --hub)
+  HUB_URL: ${HUB_URL:-tls://nats:7422}
+  HUB_URL_2: ${HUB_URL_2:-tls://nats-2:7422}
+  HUB_URL_3: ${HUB_URL_3:-tls://nats-3:7422}
   NATS_PLANT_GATEWAY_PASSWORD: ${NATS_PLANT_GATEWAY_PASSWORD:?run tools/certs.sh first}
   NATS_PLANT_CFX_PASSWORD: ${NATS_PLANT_CFX_PASSWORD:?run tools/certs.sh first}
   NATS_PLANT_DEVICES_PASSWORD: ${NATS_PLANT_DEVICES_PASSWORD:?run tools/certs.sh first}
@@ -90,43 +127,46 @@ x-machines: &machines
 
 services:
   # ================================================================ central, shared
+  # PostgreSQL, primary and standby (db/start.sh). db-2 (profile "replica") copies db and follows
+  # it by streaming replication; tools/db-failover.sh promotes it when db is lost, and db, once
+  # back, follows db-2. The services name both and write to whichever is the primary
+  # (target_session_attrs=read-write). Without db-2 the second name is never tried.
   db:
-    restart: unless-stopped
-    image: timescale/timescaledb:2.32.2-pg17@sha256:844aeb5302947ea03687b2d36e385632095b1aaf5c13ecea5380b25856ea33bc
-    environment:
-      POSTGRES_USER: oee
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-oee}
-      POSTGRES_DB: postgres          # each plant's reporting service creates oee_<site>
-    command: ["postgres", "-c", "shared_buffers=1GB", "-c", "work_mem=64MB", "-c", "max_parallel_workers_per_gather=4", "-c", "timescaledb.max_background_workers=16"]
+    <<: *db
+    environment: { <<: *db-env, NAME: db, PEER: db-2, ROLE: primary }
     ports: ["127.0.0.1:${DB_PORT:-5433}:5432"]
-    volumes: [dbdata:/var/lib/postgresql/data]
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U oee -d postgres"]
-      interval: 2s
-      retries: 30
+    volumes: ["./db:/oee:ro", "dbdata:/var/lib/postgresql/data"]
 
-  # The NATS hub: JetStream domain "hub", plants connect as leaf nodes on :7422.
+  db-2:
+    <<: *db
+    profiles: ["replica"]
+    environment: { <<: *db-env, NAME: db-2, PEER: db, ROLE: standby }
+    ports: ["127.0.0.1:${DB2_PORT:-5434}:5432"]
+    volumes: ["./db:/oee:ro", "dbdata-2:/var/lib/postgresql/data"]
+
+  # The NATS hub: three servers, one cluster, JetStream domain "hub" (nats/nats.conf). Plants
+  # connect as leaf nodes on :7422 of any of them; each central stream has a copy on all three.
   nats:
-    restart: unless-stopped
-    image: nats:2.15.3-alpine@sha256:558394a23dd3c36f2d3a64b51865fd09908010e80a542cea5e75c2af543ed62a
-    command: ["-c", "/etc/nats/nats.conf"]
-    environment:
-      NATS_HUB_INGEST_PASSWORD: ${NATS_HUB_INGEST_PASSWORD:?run tools/certs.sh first}
-      NATS_HUB_REPORTING_PASSWORD: ${NATS_HUB_REPORTING_PASSWORD:?run tools/certs.sh first}
-      NATS_HUB_ADMIN_PASSWORD: ${NATS_HUB_ADMIN_PASSWORD:?run tools/certs.sh first}
-    volumes:
-      - ./nats/nats.conf:/etc/nats/nats.conf:ro
-      - ./certs/hub:/etc/nats/certs:ro    # server certificate and the CAs it trusts (tools/certs.sh)
-      - natsdata:/data
+    <<: *hub
+    environment: { <<: *hub-env, SERVER_NAME: oee-hub }
+    volumes: ["./nats/nats.conf:/etc/nats/nats.conf:ro", "./certs/hub:/etc/nats/certs:ro", "natsdata:/data"]
     ports:
       - "127.0.0.1:4222:4222"
       - "127.0.0.1:8222:8222"
       # plants on other servers connect here (mutual TLS); HUB_LEAF_BIND=0.0.0.0 to allow that
       - "${HUB_LEAF_BIND:-127.0.0.1}:7422:7422"
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:8222/healthz?js-enabled-only=true"]
-      interval: 2s
-      retries: 30
+
+  nats-2:
+    <<: *hub
+    environment: { <<: *hub-env, SERVER_NAME: oee-hub-2 }
+    volumes: ["./nats/nats.conf:/etc/nats/nats.conf:ro", "./certs/hub:/etc/nats/certs:ro", "natsdata-2:/data"]
+    ports: ["127.0.0.1:8232:8222", "${HUB_LEAF_BIND:-127.0.0.1}:7432:7422"]
+
+  nats-3:
+    <<: *hub
+    environment: { <<: *hub-env, SERVER_NAME: oee-hub-3 }
+    volumes: ["./nats/nats.conf:/etc/nats/nats.conf:ro", "./certs/hub:/etc/nats/certs:ro", "natsdata-3:/data"]
+    ports: ["127.0.0.1:8242:8222", "${HUB_LEAF_BIND:-127.0.0.1}:7442:7422"]
 
   # Analytics beside PostgreSQL, all plants: raw events from the stream (each ingest's sink),
   # each plant's master data and definitions read live from its database.
@@ -171,7 +211,7 @@ services:
     environment:
       <<: *reporting-env
       SITE: sg01
-      DATABASE_URL: postgres://oee:${POSTGRES_PASSWORD:-oee}@db:5432/oee_sg01
+      DATABASE_URL: postgres://oee:${POSTGRES_PASSWORD:-oee}@${DB_HOSTS:-db:5432,db-2:5432}/oee_sg01?target_session_attrs=read-write&connect_timeout=5
     ports: ["127.0.0.1:${API_PORT:-8787}:8787"]
 
   # Same team: the plant's ingest, Rust. With INGEST=service the reporting service ingests
@@ -181,7 +221,7 @@ services:
     environment:
       <<: *ingest-env
       SITE: sg01
-      DATABASE_URL: postgres://oee:${POSTGRES_PASSWORD:-oee}@db:5432/oee_sg01
+      DATABASE_URL: postgres://oee:${POSTGRES_PASSWORD:-oee}@${DB_HOSTS:-db:5432,db-2:5432}/oee_sg01?target_session_attrs=read-write&connect_timeout=5
     depends_on:
       db: { condition: service_healthy }
       reporting-sg01: { condition: service_healthy }
@@ -191,7 +231,7 @@ services:
     environment:
       <<: *reporting-env
       SITE: mx01
-      DATABASE_URL: postgres://oee:${POSTGRES_PASSWORD:-oee}@db:5432/oee_mx01
+      DATABASE_URL: postgres://oee:${POSTGRES_PASSWORD:-oee}@${DB_HOSTS:-db:5432,db-2:5432}/oee_mx01?target_session_attrs=read-write&connect_timeout=5
     ports: ["127.0.0.1:${API_MX01_PORT:-8788}:8787"]
 
   ingest-mx01:
@@ -199,7 +239,7 @@ services:
     environment:
       <<: *ingest-env
       SITE: mx01
-      DATABASE_URL: postgres://oee:${POSTGRES_PASSWORD:-oee}@db:5432/oee_mx01
+      DATABASE_URL: postgres://oee:${POSTGRES_PASSWORD:-oee}@${DB_HOSTS:-db:5432,db-2:5432}/oee_mx01?target_session_attrs=read-write&connect_timeout=5
     depends_on:
       db: { condition: service_healthy }
       reporting-mx01: { condition: service_healthy }
@@ -361,7 +401,7 @@ services:
     environment:
       <<: *reporting-env
       SITE: ld01
-      DATABASE_URL: postgres://oee:${POSTGRES_PASSWORD:-oee}@db:5432/oee_ld01
+      DATABASE_URL: postgres://oee:${POSTGRES_PASSWORD:-oee}@${DB_HOSTS:-db:5432,db-2:5432}/oee_ld01?target_session_attrs=read-write&connect_timeout=5
     volumes: ["./contract/assets/plant-ld01.json:/app/contract/assets/plant-ld01.json:ro", "./certs/clients:/certs:ro"]
     ports: ["127.0.0.1:8789:8787"]
 
@@ -371,7 +411,7 @@ services:
     environment:
       <<: *ingest-env
       SITE: ld01
-      DATABASE_URL: postgres://oee:${POSTGRES_PASSWORD:-oee}@db:5432/oee_ld01
+      DATABASE_URL: postgres://oee:${POSTGRES_PASSWORD:-oee}@${DB_HOSTS:-db:5432,db-2:5432}/oee_ld01?target_session_attrs=read-write&connect_timeout=5
     depends_on:
       db: { condition: service_healthy }
       reporting-ld01: { condition: service_healthy }
@@ -379,7 +419,10 @@ services:
 volumes:
   rabbitdata:
   dbdata:
+  dbdata-2:
   natsdata:
+  natsdata-2:
+  natsdata-3:
   natsdata-sg01:
   natsdata-mx01:
   natsdata-ld01:

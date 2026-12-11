@@ -18,7 +18,8 @@ OLD=$(cd "$2" && pwd)
 read -r -a SVC <<<"$SERVICES"
 LIVE="$(dirname "$PWD")/oee-lab"   # the stable path install.sh made, a link to the running release
 [ -L "$LIVE" ] || die "$LIVE is not a link (install with this release's install.sh first)"
-C="docker compose --project-directory $LIVE -f $LIVE/docker-compose.yml"; [ "${ANALYTICS:-}" = 1 ] && C="$C --profile analytics"
+PROFILES="${ANALYTICS:+--profile analytics} ${REPLICA:+--profile replica}"
+C="docker compose --project-directory $LIVE -f $LIVE/docker-compose.yml $PROFILES"
 echo "upgrade $ROLE ($SITES) from $(cat "$OLD/VERSION") to $V"
 
 step "Check the bundle (SHA256SUMS)"
@@ -30,10 +31,13 @@ cp "$OLD/.env" .env; cp "$OLD/installed.env" installed.env
 rm -rf certs && cp -a "$OLD/certs" certs
 [ -d "$OLD/handover" ] && cp -a "$OLD/handover" handover
 sed -i "/^OEE_VERSION=/d" .env; echo "OEE_VERSION=$V" >> .env
+# services this release adds to the role: the hub's second and third server (0.3.0)
+if [ "$ROLE" != plant ]; then for n in nats-2 nats-3; do [[ " ${SVC[*]} " == *" $n "* ]] || SVC+=("$n"); done; fi
+sed -i "/^SERVICES=/d" installed.env; echo "SERVICES=\"${SVC[*]}\"" >> installed.env
 
 step "Load the images that changed"
 # this release's compose file (the stable link points at it only once the services start)
-mapfile -t NEED < <(docker compose ${ANALYTICS:+--profile analytics} config --images "${SVC[@]}" | sort -u)
+mapfile -t NEED < <(docker compose $PROFILES config --images "${SVC[@]}" | sort -u)
 for img in "${NEED[@]}"; do
   read -r id file < <(awk -v i="$img" '$1 == i {print $2, $3}' images.txt)
   [ -n "${id:-}" ] || die "$img is not in images.txt"
@@ -51,10 +55,11 @@ FORCE=()
 changed() { ! cmp -s "$OLD/$1" "$1"; }
 for svc in "${SVC[@]}"; do
   case $svc in
-    nats)         changed nats/nats.conf && FORCE+=("$svc") ;;
+    nats|nats-2|nats-3) changed nats/nats.conf && FORCE+=("$svc") ;;
     nats-*)       changed nats/leaf.conf && FORCE+=("$svc") ;;
     rabbitmq-*)   { changed rabbitmq/rabbitmq.conf || changed rabbitmq/definitions.json; } && FORCE+=("$svc") ;;
     clickhouse)   changed clickhouse/init.sh && FORCE+=("$svc") ;;
+    db|db-2)      { changed db/start.sh || changed db/pg_hba.conf; } && FORCE+=("$svc") ;;
   esac
 done
 [ ${#FORCE[@]} -eq 0 ] || echo "  configuration changed for: ${FORCE[*]}"
