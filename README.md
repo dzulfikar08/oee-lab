@@ -166,7 +166,8 @@ flowchart LR
   pst -- "leaf connection (the WAN)<br/>sourced, resumes after an outage" --> ingest --> consumer
   consumer -- "invalid" --> dlq
   consumer -- "insert ... on conflict do nothing" --> db
-  consumer -- "committed rows" --> api
+  ingest -- "live path: ordered consumer,<br/>beside the ingest" --> api
+  consumer -- "committed: counts, archive watermark" --> api
   api -- "lamp and power states" --> live --> api
   ingest -- "second consumer" --> ch
   refresher --> db
@@ -190,10 +191,14 @@ flowchart LR
    resolves codes to IDs, writes the batch to the plant's database in one transaction and only
    then acks. A crash before the ack means redelivery; the primary key `(machine_id, ts, seq)`
    makes that a no-op. Anything invalid goes to `oee.dlq.sg01.<reason>` with the error in headers.
-4. The worker tells the plant's reporting service what it committed
-   (`oee.internal.sg01.committed`), and the service publishes the lamp states to
-   `oee.live.v1.sg01.<machine>`. The `OEE_LIVE_SG01` stream keeps the last one per machine, so
-   a restarted service starts with a full picture.
+4. At the same time, the plant's reporting service reads the same streams for the floor screen
+   (the live path, [`livepath.ts`](reporting-service/src/livepath.ts)): an ordered consumer, no
+   acks, the same contract and the same message-to-row mapping as the writer. It shows a lamp,
+   power or stop-reason change as soon as it arrives, whether or not the database has it yet,
+   and publishes it to `oee.live.v1.sg01.<machine>`. The `OEE_LIVE_SG01` stream keeps the last
+   one per machine, so a restarted service starts with a full picture. The worker's notice of
+   what it committed (`oee.internal.sg01.committed`) moves the archive watermark and the shift
+   counts, which are sums: only the database's primary key tells a redelivered count from a new one.
 5. The API keeps that picture in memory and pushes each change to every dashboard on that
    plant's page over SSE. The dashboard writes it into the TanStack Query cache; only the
    changed tile re-renders.
@@ -820,16 +825,32 @@ is where an operator gives the stop reason.
 
 | From | To | p50 | p95 | p99 | Samples |
 |---|---|---:|---:|---:|---:|
-| Lamp set on the machine (PLC), through the Rust gateway | Machine repainted on the dashboard's floor plan (MutationObserver, next frame) | 82 ms | 121 ms | 162 ms | 100 |
-| Machine timestamp, every live lamp change, through the gateway | Event received in the browser | 68 ms | 102 ms | 152 ms | 195 |
+| Lamp set on the machine (PLC), through the Rust gateway | Machine repainted on the dashboard's floor plan (MutationObserver, next frame) | 59 ms | 88–99 ms | 103–108 ms | 2 × 100 |
+| Machine timestamp, every live lamp change, through the gateway | Event received in the browser | 44 ms | 77 ms | 86–94 ms | 205, 171 |
+| The same two, the floor waiting for the database commit (before the live path), same day | | 80 ms, 61 ms | 123 ms, 101 ms | 210 ms, 156 ms | 100, 211 |
+| The same two, before the live path, first measured | | 82 ms, 68 ms | 121 ms, 102 ms | 162 ms, 152 ms | 100, 195 |
 | Lamp set, machines publishing MQTT directly (`MACHINE_MODE=direct`) | Machine repainted on the floor plan | 31 ms | 47 ms | 62 ms | 100 |
+
+**Show and archive at the same time.** The floor screen used to wait for the database: the ingest
+committed a batch, told the reporting service, and only then did the change go out. Now the
+reporting service reads the plant's streams on the hub itself, beside the ingest, the way a SCADA
+event manager sends each change to the screens and to the archive in parallel. That took about
+20 ms off the median and half the p99. The trade-off: during an archive backlog the screen is
+ahead of history, so a report can briefly not yet have a state the floor shows. `/api/<site>/health`
+says by how much (`archive.behind_s`: the newest event shown against the newest committed).
+
+With PostgreSQL paused for 61 s (`docker pause`) during a run of 150 forced changes, the floor
+kept going: 149 were painted, at 64 / 94 / 107 ms (p50 / p95 / p99; one timed out after 5 s). The
+archive fell behind in step, to 60.2 s, and was level again within half a second of the database
+coming back. Before the live path the floor would have stood still for as long as the database did,
+since it waited for the commit (by construction; not measured).
 
 With the gateway, most of the path is polling: a 50 ms poll interval and 31–36 ms to read all
 200 PLCs over 8 connections. (With the ingest in the reporting service, the first row was
-90 / 144 / 371 ms; the direct-MQTT row was measured then.) Without it, it is the 5 ms batching window in the ingest consumer
-and the database commit.
-While a 100,000-message burst is being ingested, live changes wait behind it; a separate
-consumer for live state would avoid that (not done here).
+90 / 144 / 371 ms; the direct-MQTT row was measured then.) Without it, it was the 5 ms batching window in the ingest consumer
+and the database commit; the live path skips both.
+During a 100,000-message burst the live path reads the burst too, in stream order, but no longer
+waits for it to be written (not measured yet).
 
 **Ingest throughput** (`machine-app/tools/burst.ts 100000`, 24 MQTT connections, QoS 1, while the
 simulator kept running): the broker accepted and acknowledged 100,000 messages in 3.5 s
@@ -1160,8 +1181,10 @@ CPU from two of them; MQTT intake three runs):
   history is generated at normal speed. About 1 % of live messages are sent twice on purpose.
 - Server-sent events rather than WebSockets: the browser only listens, SSE reconnects by itself
   and passes through proxies as plain HTTP.
-- Live fan-out happens after the database commit, so the floor never shows a state the reports
-  do not have. It costs a few milliseconds.
+- Live fan-out runs beside the archive, not after it: the floor shows a change when it reaches the
+  hub, and the database commit follows. During an archive backlog the floor is ahead of the
+  reports, and `/api/<site>/health` shows by how much. Shift counts still wait for the commit
+  (they are sums, and duplicates are only known there).
 - Power distribution: one utility incomer feeding one main panel per area; the EMS reports
   every feeder at least every 5 minutes and a report is trusted for 15 minutes.
 - Machines are PLCs read by the Rust gateway (`MACHINE_MODE=gateway`, the default); setting

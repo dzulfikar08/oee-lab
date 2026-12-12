@@ -1,7 +1,11 @@
-// Live fan-out. The ingest publishes each committed lamp state to oee.live.v1.<site>.<machine>.
-// OEE_LIVE keeps the last message per machine, so this ordered consumer starts with a
-// full snapshot and then follows changes. Every dashboard connection is served from
-// this in-memory map: no database query and no polling per client.
+// Live fan-out, beside the archive rather than behind it. The live path (livepath.ts) reads each
+// plant's events from the hub as they arrive and shows them here at once, while the ingest writes
+// the same events to TimescaleDB. A slow or stopped database delays history, not the floor screen.
+// Each change is also published to oee.live.v1.<site>.<machine>: OEE_LIVE keeps the last message
+// per machine, so a restarted service starts from a full snapshot. Every dashboard connection is
+// served from these in-memory maps: no database query and no polling per client.
+// Shift counts are the exception: they are sums, and only the database's primary key tells a
+// redelivered count from a new one, so they still come from the committed rows.
 import { jetstream, DeliverPolicy } from "@nats-io/jetstream";
 import type { NatsConnection } from "@nats-io/transport-node";
 import type { Sql } from "./db";
@@ -12,7 +16,7 @@ const L = SUBJECTS.live;   // oee.live.v1.<site>
 
 export type LiveState = {
   machine_id: number; machine: string; color_id: number; product_id: number | null;
-  ts: string; seq: number; committed_at: string;
+  ts: string; seq: number; seen_at: string;   // when the live path saw it (not when it was archived)
 };
 export type LivePower = { feeder_id: number; feeder: string; supply_id: number; ts: string; seq: number };
 // Running totals of the current shift, per machine (ISO 22400: good GQ, scrap SQ, rework RQ).
@@ -27,6 +31,9 @@ export class LiveHub {
   readonly counts = new Map<number, LiveCount>();   // current shift totals
   shift = { start: "", end: "" };
   private countDirty = new Set<number>();
+  // How far the archive has got: the newest lamp event the database has committed, and when.
+  // The floor can be ahead of it during a backlog; /api/health shows by how much.
+  archive = { through: "", at: "" };
   private listeners = new Set<Listener>();
 
   subscribe(l: Listener) {
@@ -44,6 +51,12 @@ export class LiveHub {
     if (cur && (cur.ts > s.ts || (cur.ts === s.ts && cur.seq >= s.seq))) return false;   // stale
     this.states.set(s.machine_id, s);
     return true;
+  }
+
+  // a reason for a later stop, or a different reason for the same stop (an operator's correction)
+  private newReason(r: LiveReason): boolean {
+    const cur = this.reasons.get(r.machine_id);
+    return !cur || cur.stop_ts < r.stop_ts || (cur.stop_ts === r.stop_ts && cur.reason_id !== r.reason_id);
   }
 
   private applyPower(p: LivePower): boolean {
@@ -99,7 +112,7 @@ export class LiveHub {
     for (const p of pw) this.applyPower(p);
     const rows = await sql<LiveState[]>`
       select m.id machine_id, m.code machine, e.color_id, e.product_id,
-             to_json(e.ts)#>>'{}' ts, e.seq, to_json(e.received_at)#>>'{}' committed_at
+             to_json(e.ts)#>>'{}' ts, e.seq, to_json(e.received_at)#>>'{}' seen_at
       from machine m
       cross join lateral (select * from lamp_event e where e.machine_id = m.id order by ts desc, seq desc limit 1) e`;
     for (const r of rows) this.apply(r);
@@ -131,7 +144,7 @@ export class LiveHub {
         if (m.subject.startsWith(`${L}.reason.`)) {
           const r = m.json<LiveReason>();
           const cur = this.reasons.get(r.machine_id);
-          if (!cur || cur.stop_ts <= r.stop_ts) { this.reasons.set(r.machine_id, r); this.broadcast("reason", r); }
+          if (this.newReason(r)) { this.reasons.set(r.machine_id, r); this.broadcast("reason", r); }
           continue;
         }
         if (m.subject.startsWith(`${L}.power.`)) {
@@ -146,28 +159,50 @@ export class LiveHub {
     })();
   }
 
-  publishReasons(nc: NatsConnection, rows: InsertedReason[], codes: Map<number, string>) {
+  // A change seen by the live path: shown now (if it is newer than what is shown), and kept in
+  // OEE_LIVE for the next start. follow() gets it back from there and drops it as not newer.
+  showStates(nc: NatsConnection, rows: InsertedState[], codes: Map<number, string>) {
+    const seen_at = new Date().toISOString();
     for (const r of rows) {
       const code = codes.get(r.machine_id)!;
-      nc.publish(`${L}.reason.${code}`, JSON.stringify({ machine_id: r.machine_id, stop_ts: new Date(r.stop_ts).toISOString(), reason_id: r.reason_id }));
+      const s: LiveState = { machine_id: r.machine_id, machine: code, color_id: r.color_id, product_id: r.product_id,
+                             ts: r.ts.toISOString(), seq: Number(r.seq), seen_at };
+      if (!this.apply(s)) continue;
+      this.broadcast("state", s);
+      nc.publish(`${L}.${code}`, JSON.stringify(s));
     }
   }
 
-  publishPower(nc: NatsConnection, rows: InsertedPower[], codes: Map<number, string>) {
+  showReasons(nc: NatsConnection, rows: InsertedReason[], codes: Map<number, string>) {
+    for (const r of rows) {
+      const x: LiveReason = { machine_id: r.machine_id, stop_ts: r.stop_ts.toISOString(), reason_id: r.reason_id };
+      if (!this.newReason(x)) continue;
+      this.reasons.set(x.machine_id, x); this.broadcast("reason", x);
+      nc.publish(`${L}.reason.${codes.get(r.machine_id)}`, JSON.stringify(x));
+    }
+  }
+
+  showPower(nc: NatsConnection, rows: InsertedPower[], codes: Map<number, string>) {
     for (const r of rows) {
       const code = codes.get(r.feeder_id)!;
-      const p: LivePower = { feeder_id: r.feeder_id, feeder: code, supply_id: r.supply_id, ts: new Date(r.ts).toISOString(), seq: r.seq };
+      const p: LivePower = { feeder_id: r.feeder_id, feeder: code, supply_id: r.supply_id, ts: r.ts.toISOString(), seq: r.seq };
+      if (!this.applyPower(p)) continue;
+      this.broadcast("power", p);
       nc.publish(`${L}.power.${code}`, JSON.stringify(p));
     }
   }
 
-  publishCommitted(nc: NatsConnection, rows: InsertedState[], codes: Map<number, string>) {
-    const committed_at = new Date().toISOString();
-    for (const r of rows) {
-      const code = codes.get(r.machine_id)!;
-      const s: LiveState = { machine_id: r.machine_id, machine: code, color_id: r.color_id, product_id: r.product_id,
-                             ts: new Date(r.ts).toISOString(), seq: Number(r.seq), committed_at };
-      nc.publish(`${L}.${code}`, JSON.stringify(s));
-    }
+  // Rows the ingest committed: moves the archive watermark. Their lamp states were shown already.
+  archived(rows: InsertedState[]) {
+    for (const r of rows) { const t = r.ts.toISOString(); if (t > this.archive.through) this.archive.through = t; }
+    this.archive.at = new Date().toISOString();
+  }
+
+  /** The archive against the floor: the newest event shown and the newest written, and the gap. */
+  archiveLag() {
+    let shown = "";
+    for (const s of this.states.values()) if (s.ts > shown) shown = s.ts;
+    const behind = shown && this.archive.through ? Math.max(0, (Date.parse(shown) - Date.parse(this.archive.through)) / 1000) : null;
+    return { shown_through: shown, archived_through: this.archive.through, last_commit_at: this.archive.at, behind_s: behind };
   }
 }

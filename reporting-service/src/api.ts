@@ -52,7 +52,8 @@ export function api({ sql, hub, cache, lag, onDefinitionsChanged, onLayoutChange
     return c.json({ error: "internal error" }, 500);
   });
 
-  app.get("/health", (c) => c.json({ ok: true, version: process.env.OEE_VERSION ?? "dev" }));
+  // archive: how far TimescaleDB is behind the floor screen (live.ts); the floor does not wait for it
+  app.get("/health", (c) => c.json({ ok: true, version: process.env.OEE_VERSION ?? "dev", archive: hub.archiveLag() }));
 
   // Everything the dashboard needs to label IDs. Cached by the client for the session.
   app.get("/meta", async (c) => {
@@ -340,10 +341,12 @@ export function api({ sql, hub, cache, lag, onDefinitionsChanged, onLayoutChange
   });
 
   app.get("/ingest/stats", async (c) => {
-    const { edgeToCommitMs, rollupMs, ...rest } = stats;
+    const { edgeToCommitMs, edgeToLiveMs, rollupMs, ...rest } = stats;
     return c.json({
       ...rest,
+      edgeToLiveMs: { p50: edgeToLiveMs.pct(50), p95: edgeToLiveMs.pct(95), p99: edgeToLiveMs.pct(99), n: edgeToLiveMs.n },
       edgeToCommitMs: { p50: edgeToCommitMs.pct(50), p95: edgeToCommitMs.pct(95), p99: edgeToCommitMs.pct(99), n: edgeToCommitMs.n },
+      archive: hub.archiveLag(),
       rollupMs: { p50: rollupMs.pct(50), p95: rollupMs.pct(95), max: rollupMs.pct(100), n: rollupMs.n },
       consumer: await lag().catch(() => null),
       sseClients: hub.clients,

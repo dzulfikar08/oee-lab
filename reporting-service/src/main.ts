@@ -4,6 +4,7 @@ import { connectBus } from "./bus";
 import { startIngest, consumerLag, followCommitted } from "./ingest";
 import { startRollup } from "./rollup";
 import { LiveHub } from "./live";
+import { followLive } from "./livepath";
 import { api } from "./api";
 import { stats } from "./stats";
 import { ensureClickhouse } from "./clickhouse";
@@ -26,6 +27,7 @@ await hub.seedFromDb(sql);
 await hub.seedCounts(sql);
 setInterval(() => hub.seedCounts(sql).catch((e) => console.error("count seed failed:", e.message)), 30_000);
 await hub.follow(nc);
+await followLive(nc, sql, hub);   // the floor screen, beside the archive (livepath.ts)
 
 // Reports are shared between viewers (cache.ts). A rollup refresh makes them out of date (the
 // next request recomputes, viewers get the previous result meanwhile); a new definition drops
@@ -41,9 +43,9 @@ const countTimer = setInterval(() => hub.flushCounts(nc, lastCodes), 1000);
 const onCommitted: Parameters<typeof startIngest>[2] = (states, codes, oldestCount, powers, feeders, reasons, counts) => {
   lastCodes = codes;
   if (counts.length) hub.addCounts(counts);
-  if (reasons.length) hub.publishReasons(nc, reasons, codes);
-  if (states.length) hub.publishCommitted(nc, states, codes);
-  if (powers.length) hub.publishPower(nc, powers, feeders);
+  // lamp states, reasons and power were shown by the live path already; the commit moves the
+  // archive watermark, the shift counts and the rollups
+  if (states.length) hub.archived(states);
   rollup.countsFrom(oldestCount);
   rollup.poke(5000);
 };

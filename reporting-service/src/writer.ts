@@ -56,21 +56,29 @@ export function resolve(l: Lookups, kind: "state" | "count" | "power" | "reason"
 
 const SUPPLY = { UTILITY: 3, TRIP: 4, ISOLATED: 5, UNKNOWN: 6 } as const;
 
+// A message as the row it becomes: the one mapping from the contract to ids, used by the writer
+// here and by the live path (livepath.ts), which shows a change before it is written.
+export const stateRow = (l: Lookups, m: LampState): InsertedState => ({
+  machine_id: l.machine.get(m.machine)!, ts: new Date(m.ts), seq: m.seq,
+  color_id: l.color.get(m.color)!, product_id: m.product ? l.product.get(m.product)! : null,
+});
+export const powerRow = (l: Lookups, m: PowerState): InsertedPower => ({
+  feeder_id: l.feeder.get(m.feeder)!, ts: new Date(m.ts), seq: m.seq,
+  supply_id: m.energized ? 1 : SUPPLY[m.cause ?? "UNKNOWN"],
+});
+export const reasonRow = (l: Lookups, m: StopReason): InsertedReason => ({
+  machine_id: l.machine.get(m.machine)!, stop_ts: new Date(m.stop_ts), reason_id: l.reason.get(m.reason)!,
+});
+
 export async function writeBatch(sql: Sql, l: Lookups, states: LampState[], counts: PartCount[], powers: PowerState[] = [],
                                  reasons: StopReason[] = []): Promise<WriteResult> {
   const rs = reasons.map((m) => ({
-    machine_id: l.machine.get(m.machine), stop_ts: m.stop_ts, ts: m.ts, seq: m.seq, reason_id: l.reason.get(m.reason),
+    ...reasonRow(l, m), stop_ts: m.stop_ts, ts: m.ts, seq: m.seq,
     failure_mode: m.failure?.mode ?? null, failure_mechanism: m.failure?.mechanism ?? null, failure_cause: m.failure?.cause ?? null,
     item: m.item ?? null, note: m.note ?? null,
   }));
-  const pw = powers.map((m) => ({
-    feeder_id: l.feeder.get(m.feeder), ts: m.ts, seq: m.seq,
-    supply_id: m.energized ? 1 : SUPPLY[m.cause ?? "UNKNOWN"], voltage_v: m.voltage_v ?? null,
-  }));
-  const s = states.map((m) => ({
-    machine_id: l.machine.get(m.machine), ts: m.ts, seq: m.seq,
-    color_id: l.color.get(m.color), product_id: m.product ? l.product.get(m.product) : null,
-  }));
+  const pw = powers.map((m) => ({ ...powerRow(l, m), ts: m.ts, voltage_v: m.voltage_v ?? null }));
+  const s = states.map((m) => ({ ...stateRow(l, m), ts: m.ts }));
   const c = counts.map((m) => ({
     machine_id: l.machine.get(m.machine), ts: m.ts, seq: m.seq, product_id: l.product.get(m.product),
     window_s: m.window_s, good: m.good, reject: m.reject, rework: m.rework ?? 0,

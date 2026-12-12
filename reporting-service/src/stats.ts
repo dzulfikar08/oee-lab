@@ -26,6 +26,7 @@ export const stats = {
   dbErrors: 0,
   lastBatchMs: 0,
   edgeToCommitMs: new Ring(),   // machine timestamp -> committed in the database
+  edgeToLiveMs: new Ring(),     // machine timestamp -> shown on the live board (livepath.ts)
   rollups: 0,                   // refreshes of the hourly rollups (rollup.ts)
   rollupMs: new Ring(500),      // how long each took
   dlqByReason: {} as Record<string, number>,

@@ -24,7 +24,7 @@ export type CountBoard = { shift_start: string; shift_end: string; shift_no: num
                            machines: { machine_id: number; run_s: number; planned_s: number; ideal_cycle_s: number }[] };
 export type LiveState = {
   machine_id: number; machine: string; color_id: number; product_id: number | null;
-  ts: string; seq: number; committed_at: string;
+  ts: string; seq: number; seen_at: string;
 };
 export type TimeClass = "running" | "unplanned_stop" | "planned_stop";
 export type ReportRow = {
