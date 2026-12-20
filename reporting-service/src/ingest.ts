@@ -130,7 +130,7 @@ export async function startIngest(nc: NatsConnection, sql: Sql,
     },
   })));
   return {
-    stop: async () => { await Promise.all(subs.map((s) => s.close())); await Promise.all(lanes.map((l) => l.running)); },
+    stop: async () => { await Promise.all(subs.map((s) => s.close())); await Promise.all(lanes.flatMap((l) => (l.running ? [l.running] : []))); },
     reloadLookups: async () => { lookups = await loadLookups(sql); codes = codeById(); },
   };
 }
@@ -154,11 +154,17 @@ export async function followCommitted(nc: NatsConnection, sql: Sql, onCommitted:
                         feeders: new Map([...lookups.feeder].map(([c, id]) => [id, c])) });
   let m = maps();
   const sub = nc.subscribe(SUBJECTS.committed);
+  // Errors: a notice that fails (bad JSON, a throwing handler) is logged and skipped, and a failed
+  // lookup reload keeps the old lookups (it is retried with the next notice naming a new machine).
+  // Before, either was an unhandled rejection, which exits Bun: one database blip during a reload
+  // took the live board and the API down with it. If the subscription itself fails, exit with a
+  // message so the container restarts.
   (async () => {
-    for await (const msg of sub) {
+    for await (const msg of sub) try {
       const n = msg.json<Notice>();
       if (n.states.some((s) => !m.codes.has(s.machine_id)) || n.powers.some((p) => !m.feeders.has(p.feeder_id))) {
-        lookups = await loadLookups(sql); m = maps();
+        try { lookups = await loadLookups(sql); m = maps(); }
+        catch (e) { console.error("lookup reload failed, kept the old lookups:", (e as Error).message); }
       }
       const states = n.states.map((s) => ({ ...s, ts: new Date(s.ts) }));
       const now = Date.now();
@@ -172,7 +178,7 @@ export async function followCommitted(nc: NatsConnection, sql: Sql, onCommitted:
       stats.batches++;
       onCommitted(states, m.codes, n.oldest_count, n.powers.map((p) => ({ ...p, ts: new Date(p.ts) })), m.feeders,
                   n.reasons.map((r) => ({ ...r, stop_ts: new Date(r.stop_ts) })), n.counts.map((c) => ({ ...c, ts: new Date(c.ts) })));
-    }
-  })();
+    } catch (e) { console.error("committed notice skipped:", (e as Error).message); }
+  })().catch((e) => { console.error("committed notices: subscription failed:", e); process.exit(1); });
   return { stop: () => sub.unsubscribe() };
 }

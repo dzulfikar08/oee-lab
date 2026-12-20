@@ -36,6 +36,8 @@ test("a new definition drops the stored results", async () => {
 
 test("a failed query is not kept; a failed recomputation keeps the previous result", async () => {
   const cache = new SharedCache();
+  // bun-types declare rejects.toThrow() as void, but it returns a promise that must be awaited.
+  // eslint-disable-next-line @typescript-eslint/await-thenable -- see the line above
   await expect(cache.get("k", async () => { throw new Error("db down"); })).rejects.toThrow("db down");
   expect((await cache.get("k", async () => 1)).cache).toBe("miss");
   cache.invalidate();

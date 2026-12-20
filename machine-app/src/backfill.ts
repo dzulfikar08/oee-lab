@@ -30,8 +30,11 @@ const out = Bun.stdout.writer();
 let n = 0;
 const iso = (t: number) => new Date(t).toISOString();
 
+// write() only queues (it returns a promise when the pipe is full); the awaited flush() after each
+// feeder and machine and end() write the queue out. A closed pipe rejects it, and the unhandled
+// rejection ends the run with exit code 1, which is what a CLI should do when its reader is gone.
 function line(a: Asset, kind: "state" | "count" | "reason", payload: object) {
-  out.write(JSON.stringify({ topic: topic(a, kind), payload }) + "\n");
+  void out.write(JSON.stringify({ topic: topic(a, kind), payload }) + "\n");
   n++;
 }
 
@@ -45,7 +48,7 @@ for (const f of feeders) {
   const times = [...new Set([...Array.from({ length: Math.ceil((end - start) / HEARTBEAT) }, (_, i) => start + i * HEARTBEAT), ...changes])].sort((x, y) => x - y);
   for (const t of times) {
     const r = feederReading(feeders, outages, f.code, t);
-    out.write(JSON.stringify({ topic: powerTopic(reg.site, f.code), payload: {
+    void out.write(JSON.stringify({ topic: powerTopic(reg.site, f.code), payload: {
       schema: "oee.power-state/1", feeder: f.code, seq: ++seq, ts: iso(t), energized: r.energized,
       ...(r.energized ? { voltage_v: 400 } : { cause: r.cause, voltage_v: 0 }) } }) + "\n");
     n++;

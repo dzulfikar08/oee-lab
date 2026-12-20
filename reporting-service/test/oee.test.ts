@@ -160,12 +160,18 @@ describe("definition versioning", () => {
   });
 
   test("definitions and raw events are append-only", async () => {
+    // bun-types declare rejects.toThrow() as void, but it returns a promise that must be
+    // awaited (else the test ends before the assertion runs). Same below.
+    // eslint-disable-next-line @typescript-eslint/await-thenable -- see above
     await expect(sql`update color_state_map set state_id = 1 where color_id = 5`).rejects.toThrow(/append-only/);
+    // eslint-disable-next-line @typescript-eslint/await-thenable -- see above
     await expect(sql`delete from state_oee_rule`).rejects.toThrow(/append-only/);
+    // eslint-disable-next-line @typescript-eslint/await-thenable -- see above
     await expect(sql`update lamp_event set color_id = 1 where machine_id = ${mid}`).rejects.toThrow(/append-only/);
   });
 
   test("valid_from must be on the hour (the rollups are hourly)", async () => {
+    // eslint-disable-next-line @typescript-eslint/await-thenable -- see above
     await expect(sql`insert into color_state_map (color_id, state_id, valid_from, recorded_by, reason)
                values (5, 6, '2026-03-04T06:30:00+08:00', 'test', 'half past')`).rejects.toThrow(/check constraint/);
   });

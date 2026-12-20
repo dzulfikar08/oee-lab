@@ -284,7 +284,7 @@ export default function LayoutEditor() {
       qc.setQueryData(["layout"], { revision: r.revision, doc: clone(doc), note: note(), created_by: "dashboard", created_at: new Date().toISOString() });
     },
   }));
-  const discard = () => { setDirty(false); setBase(null); undo.length = 0; redo.length = 0; setHistLen({ u: 0, r: 0 }); layout.refetch(); };
+  const discard = () => { setDirty(false); setBase(null); undo.length = 0; redo.length = 0; setHistLen({ u: 0, r: 0 }); void layout.refetch(); };   // a failed refetch shows as the query's error
 
   // ---------- inspector helpers
   const selMachine = () => { const s = sel(); return s?.kind === "machine" ? doc.machines.find((m) => m.machine_id === s.id) : undefined; };

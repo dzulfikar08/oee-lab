@@ -132,8 +132,11 @@ export class LiveHub {
       this.broadcast("counts", [...pendingCounts.values()]);
       pendingCounts.clear();
     }, 1000);
+    // Errors: a message that fails (bad JSON, a throwing listener) is logged and skipped. Before, it
+    // was an unhandled rejection, which exits Bun. If the consumer itself fails, exit with a message
+    // so the container restarts. (try/catch costs nothing per message while nothing throws.)
     (async () => {
-      for await (const m of msgs) {
+      for await (const m of msgs) try {
         if (m.subject.startsWith(`${L}.count.`)) {
           const c = m.json<LiveCount>();
           if (c.shift_start !== this.shift.start) continue;   // an earlier shift
@@ -154,8 +157,8 @@ export class LiveHub {
         }
         const s = m.json<LiveState>();
         if (this.apply(s)) this.broadcast("state", s);
-      }
-    })();
+      } catch (e) { console.error(`live message on ${m.subject} skipped:`, (e as Error).message); }
+    })().catch((e) => { console.error("live stream consumer failed:", e); process.exit(1); });
   }
 
   // A change seen by the live path: shown now (if it is newer than what is shown), and kept in

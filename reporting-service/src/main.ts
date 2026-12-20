@@ -15,8 +15,8 @@ const sql = connect(undefined, 10 + Number(process.env.WRITERS ?? 4));
 await migrate(sql);
 const nc = await connectBus("reporting-service");
 // ClickHouse may start later (it is a compose profile): retried in the background; until it is
-// set up, reports fall back to PostgreSQL.
-(async () => {
+// set up, reports fall back to PostgreSQL. Not awaited; the loop catches its own errors.
+void (async () => {
   for (let i = 0; ; i++) {
     try { await ensureClickhouse(); if (i) console.log("ClickHouse set up"); return; }
     catch (e) { if (i === 0) console.error("ClickHouse not set up yet, retrying every 10 s:", (e as Error).message); await Bun.sleep(10_000); }
@@ -74,7 +74,8 @@ const shutdown = async () => {
   await ingest.stop();
   committed.stop();
   await nc.drain();
-  server.stop();
+  // Not awaited: a graceful stop waits for open requests, and the floor screens' event streams never end.
+  void server.stop();
   await sql.end();
   process.exit(0);
 };

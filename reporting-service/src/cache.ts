@@ -36,7 +36,8 @@ export class SharedCache {
     if (e) { this.entries.delete(key); this.entries.set(key, e); }   // most recently used last
     if (e?.body != null && e.gen === this.gen) { this.hits++; return { body: e.body, cache: "hit" }; }
     if (e?.body != null && Date.now() - e.at < this.maxStaleMs) {
-      if (!e.pending) this.refresh(key, e, compute);
+      // Not awaited: this viewer gets the previous result now. refresh() handles a failure itself.
+      if (!e.pending) void this.refresh(key, e, compute);
       this.stale++;
       return { body: e.body, cache: "stale" };
     }

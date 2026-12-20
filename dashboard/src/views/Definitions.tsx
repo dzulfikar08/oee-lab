@@ -42,8 +42,9 @@ export default function Definitions() {
     onSuccess: (row: any) => {
       setDone(`Version ${row.version} added, valid from ${dateTime(row.valid_from)}. Reports asked for an earlier version still return the earlier numbers.`);
       setReason("");
-      qc.invalidateQueries({ queryKey: ["definitions"] });
-      qc.invalidateQueries({ queryKey: ["report"] });
+      // Not awaited (the mutation is done): background refetches; a failed one shows as that query's error.
+      void qc.invalidateQueries({ queryKey: ["definitions"] });
+      void qc.invalidateQueries({ queryKey: ["report"] });
     },
   }));
 

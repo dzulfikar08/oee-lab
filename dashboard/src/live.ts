@@ -83,17 +83,19 @@ export function connectLive(qc: QueryClient) {
       const now = Date.now();
       if (now - lastRollupInvalidate < 15_000) return;
       lastRollupInvalidate = now;
-      qc.invalidateQueries({ queryKey: ["report"] });
-      qc.invalidateQueries({ queryKey: ["losses"] });
-      qc.invalidateQueries({ queryKey: ["timeline"] });
+      // Not awaited: the refetches run in the background and a failed one shows as that query's error.
+      void qc.invalidateQueries({ queryKey: ["report"] });
+      void qc.invalidateQueries({ queryKey: ["losses"] });
+      void qc.invalidateQueries({ queryKey: ["timeline"] });
     });
     // Someone saved a new floor layout: every map redraws.
     es.addEventListener("layout", () => qc.invalidateQueries({ queryKey: ["layout"] }));
     es.addEventListener("definitions", () => {
-      qc.invalidateQueries({ queryKey: ["definitions"] });
-      qc.invalidateQueries({ queryKey: ["report"] });
-      qc.invalidateQueries({ queryKey: ["losses"] });
-      qc.invalidateQueries({ queryKey: ["timeline"] });
+      // Background refetches, as for "rollup".
+      void qc.invalidateQueries({ queryKey: ["definitions"] });
+      void qc.invalidateQueries({ queryKey: ["report"] });
+      void qc.invalidateQueries({ queryKey: ["losses"] });
+      void qc.invalidateQueries({ queryKey: ["timeline"] });
     });
   };
   open();

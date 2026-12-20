@@ -33,8 +33,10 @@ export async function followLive(nc: NatsConnection, sql: Sql, hub: LiveHub) {
   for (const { name } of INGEST_STREAMS) {
     const c = await js.consumers.get(name, { deliver_policy: DeliverPolicy.New });
     const msgs = await c.consume();
+    // Errors as in LiveHub.follow: a failing message is logged and skipped (before, the unhandled
+    // rejection exited Bun); a failing consumer exits with a message so the container restarts.
     (async () => {
-      for await (const msg of msgs) {
+      for await (const msg of msgs) try {
         const p = parseMessage(msg.subject, msg.data);
         if (!p.ok || p.kind === "count") continue;
         if (resolve(l, p.kind, p.msg)) { reload(); continue; }
@@ -43,7 +45,7 @@ export async function followLive(nc: NatsConnection, sql: Sql, hub: LiveHub) {
           hub.showStates(nc, [stateRow(l, p.msg)], m.machines);
         } else if (p.kind === "power") hub.showPower(nc, [powerRow(l, p.msg)], m.feeders);
         else hub.showReasons(nc, [reasonRow(l, p.msg)], m.machines);
-      }
-    })();
+      } catch (e) { console.error(`live path: message on ${msg.subject} skipped:`, (e as Error).message); }
+    })().catch((e) => { console.error(`live path: consumer on ${name} failed:`, e); process.exit(1); });
   }
 }
