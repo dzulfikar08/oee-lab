@@ -1,0 +1,4 @@
+# Format-only commits: git blame skips them (GitHub does this automatically;
+# locally: git config blame.ignoreRevsFile .git-blame-ignore-revs).
+# One-time bun fmt / cargo fmt reformat, 2026-12-20
+ce58b3a6b4c864f0eea46d2ed6070d7c6216ba75

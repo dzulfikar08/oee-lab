@@ -13,7 +13,7 @@ env:
 
 jobs:
   bun:
-    name: Bun apps (check, lint, test, build)
+    name: Bun apps (check, lint, format, test, build)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -26,10 +26,12 @@ jobs:
         run: for d in dashboard machine-app reporting-service; do (cd $d && bun install --frozen-lockfile); done
       - name: Type check
         run: for d in dashboard machine-app reporting-service; do (cd $d && bun check); done
-      # Rules in bunfig.toml. Errors fail the build; no-floating-promises and
-      # await-thenable are warnings until the existing places are reviewed.
+      # Rules in bunfig.toml; all of them fail the build.
       - name: Lint
         run: bun lint dashboard machine-app reporting-service
+      # Settings in bunfig.toml [fmt]; ignored paths in .prettierignore. Fix with the same command without --check.
+      - name: Format
+        run: bun fmt --check dashboard machine-app reporting-service
       - name: Dashboard tests
         working-directory: dashboard
         run: bun test
@@ -67,7 +69,7 @@ jobs:
           DATABASE_URL: postgres://oee:oee@localhost:5433/oee_ci
 
   rust:
-    name: Rust ${{ matrix.crate }} (clippy, test)
+    name: Rust ${{ matrix.crate }} (format, clippy, test)
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -82,10 +84,11 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: clippy
+          components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ${{ matrix.crate }}
+      - run: cargo fmt --check   # settings in the crate's rustfmt.toml
       - run: cargo clippy --locked --all-targets
       - run: cargo test --locked
 
