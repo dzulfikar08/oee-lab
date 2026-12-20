@@ -1,0 +1,14 @@
+# Lint and format settings for the three Bun apps (dashboard, machine-app, reporting-service).
+[lint]
+# Not typeAware: rows from the database are `any` throughout, so the no-unsafe-* rules would
+# flag ~260 places. The two type rules that catch real bugs are on below.
+# Benchmark and tooling code is kept as it was measured.
+ignorePatterns = ["reporting-service/bench/", "machine-app/tools/", "tools/", "contract/"]
+
+[lint.rules]
+"@typescript-eslint/no-explicit-any" = "off"
+# Solid assigns `let el` through ref={el}, which this rule can't see (dashboard charts and editor).
+"no-unassigned-vars" = "off"
+# Warnings for now, not errors: 29 existing places to review one by one (see the CI annotations).
+"@typescript-eslint/no-floating-promises" = "warn"
+"@typescript-eslint/await-thenable" = "warn"

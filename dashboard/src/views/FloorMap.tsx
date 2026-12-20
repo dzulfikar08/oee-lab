@@ -3,7 +3,7 @@
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { createQuery } from "@tanstack/solid-query";
 import { api } from "../api";
-import { useLabels, useLive, useMeta, useMachinePower, useReasons, dur, time } from "../lib";
+import { useLabels, useLive, useMeta, useMachinePower, useReasons, dur } from "../lib";
 import { Zones, Walkways, Pois, pts } from "../layout/Plan";
 import { box, center, type Pt } from "../layout/types";
 import { buildGraph, route, walkTime } from "../layout/route";

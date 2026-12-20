@@ -143,7 +143,6 @@ export class LiveHub {
         }
         if (m.subject.startsWith(`${L}.reason.`)) {
           const r = m.json<LiveReason>();
-          const cur = this.reasons.get(r.machine_id);
           if (this.newReason(r)) { this.reasons.set(r.machine_id, r); this.broadcast("reason", r); }
           continue;
         }

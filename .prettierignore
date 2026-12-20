@@ -1,0 +1,5 @@
+# Benchmark and tooling code is kept as it was measured; the contract is its own spec.
+reporting-service/bench/
+machine-app/tools/
+tools/
+contract/
