@@ -1,0 +1,2 @@
+# Lab default RabbitMQ user (oee/oee, also in rabbitmq.conf and docker-compose.yml): not a secret.
+2b9614a1f6c9f0617ea6733b50d7f8cc69c69bbc:rabbitmq/definitions.json:generic-api-key:6

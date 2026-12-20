@@ -123,6 +123,17 @@ node tools/e2e-latency.mjs                             # machine -> dashboard la
 node tools/screenshots.mjs                             # README screenshots (adds one definition)
 ```
 
+## CI
+
+GitHub Actions (`.github/workflows/ci.yml`) on every push and PR:
+
+- the three Bun apps: `bun check`, `bun lint` (rules in `bunfig.toml`), the dashboard tests and build;
+- reporting-service tests against a TimescaleDB service container;
+- the three Rust services: `cargo clippy` and `cargo test`;
+- `bun audit` and `cargo audit` on dependencies, and a gitleaks secret scan over the whole history.
+
+Benchmark and tooling code (`reporting-service/bench`, `machine-app/tools`, `tools/`) is left out of lint, as it was measured.
+
 ## Event flow
 
 ```mermaid

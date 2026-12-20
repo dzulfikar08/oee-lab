@@ -1,0 +1,123 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: 1.5.0
+
+jobs:
+  bun:
+    name: Bun apps (check, lint, test, build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Install
+        run: for d in dashboard machine-app reporting-service; do (cd $d && bun install --frozen-lockfile); done
+      - name: Type check
+        run: for d in dashboard machine-app reporting-service; do (cd $d && bun check); done
+      # Rules in bunfig.toml. Errors fail the build; no-floating-promises and
+      # await-thenable are warnings until the existing places are reviewed.
+      - name: Lint
+        run: bun lint dashboard machine-app reporting-service
+      - name: Dashboard tests
+        working-directory: dashboard
+        run: bun test
+      - name: Dashboard build
+        working-directory: dashboard
+        run: bun run build
+
+  reporting-tests:
+    name: reporting-service tests (TimescaleDB)
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: timescale/timescaledb:2.32.2-pg17
+        env:
+          POSTGRES_USER: oee
+          POSTGRES_PASSWORD: oee
+          POSTGRES_DB: postgres
+        ports: ['5433:5432']
+        options: >-
+          --health-cmd "pg_isready -U oee -d postgres"
+          --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - working-directory: reporting-service
+        run: bun install --frozen-lockfile
+      # Each test file creates and drops its own database on this server.
+      - working-directory: reporting-service
+        run: bun test
+        env:
+          DATABASE_URL: postgres://oee:oee@localhost:5433/oee_ci
+
+  rust:
+    name: Rust ${{ matrix.crate }} (clippy, test)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: [cfx-adapter, edge-gateway, ingest-worker]
+    defaults:
+      run:
+        working-directory: ${{ matrix.crate }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ matrix.crate }}
+      - run: cargo clippy --locked --all-targets
+      - run: cargo test --locked
+
+  security:
+    name: Secret and dependency scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # gitleaks scans the whole history
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: bun audit
+        run: for d in dashboard machine-app reporting-service; do (cd $d && bun install --frozen-lockfile && bun audit --prod --audit-level=high); done
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - name: cargo audit
+        run: for c in cfx-adapter edge-gateway ingest-worker; do cargo audit --file $c/Cargo.lock; done
+      # Pinned release with a checksum, not a third-party action.
+      - name: Install gitleaks
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          curl -sSfL -o gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf gitleaks.tar.gz -C "$RUNNER_TEMP/bin" gitleaks
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Secret scan
+        run: gitleaks git --redact --verbose .
