@@ -18,8 +18,14 @@ const nc = await connectBus("reporting-service");
 // set up, reports fall back to PostgreSQL. Not awaited; the loop catches its own errors.
 void (async () => {
   for (let i = 0; ; i++) {
-    try { await ensureClickhouse(); if (i) console.log("ClickHouse set up"); return; }
-    catch (e) { if (i === 0) console.error("ClickHouse not set up yet, retrying every 10 s:", (e as Error).message); await Bun.sleep(10_000); }
+    try {
+      await ensureClickhouse();
+      if (i) console.log("ClickHouse set up");
+      return;
+    } catch (e) {
+      if (i === 0) console.error("ClickHouse not set up yet, retrying every 10 s:", (e as Error).message);
+      await Bun.sleep(10_000);
+    }
   }
 })();
 const hub = new LiveHub();
@@ -27,14 +33,15 @@ await hub.seedFromDb(sql);
 await hub.seedCounts(sql);
 setInterval(() => hub.seedCounts(sql).catch((e) => console.error("count seed failed:", e.message)), 30_000);
 await hub.follow(nc);
-await followLive(nc, sql, hub);   // the floor screen, beside the archive (livepath.ts)
+await followLive(nc, sql, hub); // the floor screen, beside the archive (livepath.ts)
 
 // Reports are shared between viewers (cache.ts). A rollup refresh makes them out of date (the
 // next request recomputes, viewers get the previous result meanwhile); a new definition drops
 // them, before the browsers hear of it.
 const cache = new SharedCache();
 const rollup = startRollup(sql, (rows, ms) => {
-  stats.rollups++; stats.rollupMs.push(ms);
+  stats.rollups++;
+  stats.rollupMs.push(ms);
   cache.invalidate();
   hub.broadcast("rollup", { rows, ms: Math.round(ms), at: new Date().toISOString() });
 });
@@ -57,9 +64,14 @@ const ingest = external ? { stop: async () => {} } : await startIngest(nc, sql, 
 console.log(`ingest: ${external ? "external worker" : "in this service"}`);
 
 const app = api({
-  sql, hub, cache,
+  sql,
+  hub,
+  cache,
   lag: () => consumerLag(nc),
-  onDefinitionsChanged: () => { cache.invalidate(true); hub.broadcast("definitions", { at: new Date().toISOString() }); },
+  onDefinitionsChanged: () => {
+    cache.invalidate(true);
+    hub.broadcast("definitions", { at: new Date().toISOString() });
+  },
   onLayoutChanged: (revision) => hub.broadcast("layout", { revision }),
 });
 
@@ -70,7 +82,7 @@ console.log(`reporting service on :${port}`);
 const shutdown = async () => {
   console.log("shutting down");
   rollup.stop();
-  clearInterval(countTimer);   // it publishes, and the connection is about to close
+  clearInterval(countTimer); // it publishes, and the connection is about to close
   await ingest.stop();
   committed.stop();
   await nc.drain();

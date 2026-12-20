@@ -1,7 +1,7 @@
 //! Store-and-forward. Every message goes into SQLite first, together with the machine state
 //! that produced it (one transaction), and leaves only when the broker has acknowledged it.
 use crate::edge::{MachineState, Out};
-use rusqlite::{params, Connection};
+use rusqlite::{Connection, params};
 use std::collections::HashMap;
 
 pub struct Outbox {
@@ -85,8 +85,21 @@ mod tests {
         let p = path.to_str().unwrap();
         {
             let mut ob = Outbox::open(p).unwrap();
-            let st = MachineState { seq: 7, online: true, ..Default::default() };
-            let msgs = vec![Out { topic: "a".into(), payload: "1".into() }, Out { topic: "b".into(), payload: "2".into() }];
+            let st = MachineState {
+                seq: 7,
+                online: true,
+                ..Default::default()
+            };
+            let msgs = vec![
+                Out {
+                    topic: "a".into(),
+                    payload: "1".into(),
+                },
+                Out {
+                    topic: "b".into(),
+                    payload: "2".into(),
+                },
+            ];
             ob.commit(&msgs, &[("IM-001".into(), &st)], 0).unwrap();
             let rows = ob.next(0, 10).unwrap();
             assert_eq!(rows.len(), 2);
@@ -103,7 +116,10 @@ mod tests {
     fn ids_keep_rising_after_everything_was_acknowledged() {
         let path = std::env::temp_dir().join(format!("outbox-ids-{}.db", std::process::id()));
         let mut ob = Outbox::open(path.to_str().unwrap()).unwrap();
-        let one = vec![Out { topic: "a".into(), payload: "1".into() }];
+        let one = vec![Out {
+            topic: "a".into(),
+            payload: "1".into(),
+        }];
         ob.commit(&one, &[], 0).unwrap();
         let first = ob.next(0, 10).unwrap()[0].0;
         ob.delete(&[first]).unwrap();

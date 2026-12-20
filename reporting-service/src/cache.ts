@@ -20,7 +20,10 @@ export class SharedCache {
   readonly enabled = process.env.REPORT_CACHE !== "off";
 
   /** maxStaleMs: older than this, a request waits for the new result instead. */
-  constructor(private maxEntries = 300, private maxStaleMs = 300_000) {}
+  constructor(
+    private maxEntries = 300,
+    private maxStaleMs = 300_000,
+  ) {}
 
   /** The data changed (a rollup refresh). drop: also forget the results (a new definition). */
   invalidate(drop = false) {
@@ -28,13 +31,24 @@ export class SharedCache {
     if (drop) this.entries.clear();
   }
 
-  get size() { return this.entries.size; }
+  get size() {
+    return this.entries.size;
+  }
 
   async get(key: string, compute: () => Promise<unknown>): Promise<{ body: string; cache: "hit" | "stale" | "miss" }> {
-    if (!this.enabled) { this.misses++; return { body: JSON.stringify(await compute()), cache: "miss" }; }
+    if (!this.enabled) {
+      this.misses++;
+      return { body: JSON.stringify(await compute()), cache: "miss" };
+    }
     let e = this.entries.get(key);
-    if (e) { this.entries.delete(key); this.entries.set(key, e); }   // most recently used last
-    if (e?.body != null && e.gen === this.gen) { this.hits++; return { body: e.body, cache: "hit" }; }
+    if (e) {
+      this.entries.delete(key);
+      this.entries.set(key, e);
+    } // most recently used last
+    if (e?.body != null && e.gen === this.gen) {
+      this.hits++;
+      return { body: e.body, cache: "hit" };
+    }
     if (e?.body != null && Date.now() - e.at < this.maxStaleMs) {
       // Not awaited: this viewer gets the previous result now. refresh() handles a failure itself.
       if (!e.pending) void this.refresh(key, e, compute);
@@ -54,9 +68,18 @@ export class SharedCache {
     const gen = this.gen;
     const p = compute().then((v) => JSON.stringify(v));
     e.pending = p;
-    p.then((body) => { e.body = body; e.gen = gen; e.at = Date.now(); },
-           () => { if (e.body == null && this.entries.get(key) === e) this.entries.delete(key); })
-     .finally(() => { if (e.pending === p) e.pending = null; });
+    p.then(
+      (body) => {
+        e.body = body;
+        e.gen = gen;
+        e.at = Date.now();
+      },
+      () => {
+        if (e.body == null && this.entries.get(key) === e) this.entries.delete(key);
+      },
+    ).finally(() => {
+      if (e.pending === p) e.pending = null;
+    });
     return p;
   }
 }

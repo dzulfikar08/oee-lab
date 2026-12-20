@@ -20,16 +20,24 @@ const FLUSH = 250_000;
 // Pause the policies; the import compresses at the end.
 const jobs = await sql`select job_id from timescaledb_information.jobs where proc_name = 'policy_compression'`;
 for (const j of jobs) await sql`select alter_job(${j.job_id}::int, scheduled => false)`;
-const resume = async () => { for (const j of jobs) await sql`select alter_job(${j.job_id}::int, scheduled => true)`; };
-process.on("SIGINT", async () => { await resume(); process.exit(130); });
+const resume = async () => {
+  for (const j of jobs) await sql`select alter_job(${j.job_id}::int, scheduled => true)`;
+};
+process.on("SIGINT", async () => {
+  await resume();
+  process.exit(130);
+});
 const t0 = performance.now();
 
 let lamp: string[] = [];
 let count: string[] = [];
 let power: string[] = [];
 let reason: string[] = [];
-let lines = 0, rejected = 0, inserted = 0;
-let minTs = Infinity, maxTs = -Infinity;
+let lines = 0,
+  rejected = 0,
+  inserted = 0;
+let minTs = Infinity,
+  maxTs = -Infinity;
 const reasons: Record<string, number> = {};
 const enc = new TextEncoder();
 
@@ -48,8 +56,14 @@ async function copy(table: string, cols: string, rows: string[]) {
   inserted += n;
 }
 async function flush() {
-  const a = lamp, b = count, c = power, d = reason;
-  lamp = []; count = []; power = []; reason = [];
+  const a = lamp,
+    b = count,
+    c = power,
+    d = reason;
+  lamp = [];
+  count = [];
+  power = [];
+  reason = [];
   await copy("stop_reason", "machine_id, stop_ts, ts, seq, reason_id, failure_mode, failure_mechanism, failure_cause, item, note", d);
   await copy("power_event", "feeder_id, ts, seq, supply_id, voltage_v", c);
   await copy("lamp_event", "machine_id, ts, seq, color_id, product_id", a);
@@ -60,10 +74,20 @@ for await (const text of console) {
   if (!text) continue;
   lines++;
   let rec: { topic: string; payload: unknown };
-  try { rec = JSON.parse(text); } catch { rejected++; reasons.bad_json = (reasons.bad_json ?? 0) + 1; continue; }
+  try {
+    rec = JSON.parse(text);
+  } catch {
+    rejected++;
+    reasons.bad_json = (reasons.bad_json ?? 0) + 1;
+    continue;
+  }
   const p = parseMessage(String(rec.topic).replaceAll("/", "."), enc.encode(JSON.stringify(rec.payload)));
   const err = p.ok ? resolve(l, p.kind, p.msg) : p.reason;
-  if (!p.ok || err) { rejected++; reasons[err!] = (reasons[err!] ?? 0) + 1; continue; }
+  if (!p.ok || err) {
+    rejected++;
+    reasons[err!] = (reasons[err!] ?? 0) + 1;
+    continue;
+  }
   const m = p.msg;
   const t = Date.parse(m.ts);
   if (t < minTs) minTs = t;
@@ -75,7 +99,9 @@ for await (const text of console) {
   } else if (p.kind === "reason") {
     const r = p.msg;
     const n = (v: string | undefined) => (v === undefined ? "\\N" : v.replace(/[\t\n\\]/g, " "));
-    reason.push(`${l.machine.get(r.machine)}\t${r.stop_ts}\t${r.ts}\t${r.seq}\t${l.reason.get(r.reason)}\t${n(r.failure?.mode)}\t${n(r.failure?.mechanism)}\t${n(r.failure?.cause)}\t${n(r.item)}\t${n(r.note)}\n`);
+    reason.push(
+      `${l.machine.get(r.machine)}\t${r.stop_ts}\t${r.ts}\t${r.seq}\t${l.reason.get(r.reason)}\t${n(r.failure?.mode)}\t${n(r.failure?.mechanism)}\t${n(r.failure?.cause)}\t${n(r.item)}\t${n(r.note)}\n`,
+    );
   } else if (p.kind === "state") {
     const s = p.msg;
     lamp.push(`${l.machine.get(s.machine)}\t${s.ts}\t${s.seq}\t${l.color.get(s.color)}\t${s.product ? l.product.get(s.product) : "\\N"}\n`);

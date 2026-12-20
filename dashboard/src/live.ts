@@ -8,7 +8,7 @@ import type { QueryClient } from "@tanstack/solid-query";
 import type { LiveState, LivePower, LiveReason, LiveCount, Counts } from "./api";
 
 export type LiveMap = Record<number, LiveState>;
-export type PowerMap = Record<number, LivePower>;   // last EMS report per feeder
+export type PowerMap = Record<number, LivePower>; // last EMS report per feeder
 export type ReasonMap = Record<number, LiveReason>; // newest reason per machine
 
 const [status, setStatus] = createSignal<"connecting" | "live" | "down">("connecting");
@@ -17,7 +17,11 @@ export { status, latency };
 
 // Machine timestamp -> this browser received it. Same host clock in the lab, so the difference is real.
 const samples: number[] = [];
-declare global { interface Window { __oeeLatency: number[] } }
+declare global {
+  interface Window {
+    __oeeLatency: number[];
+  }
+}
 window.__oeeLatency = samples;
 
 function record(ms: number) {

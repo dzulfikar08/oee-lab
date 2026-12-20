@@ -23,7 +23,11 @@ beforeAll(async () => {
   let seq = 1;
   const lamp = async (m: number, hm: string, color: string) =>
     sql`insert into lamp_event (machine_id, ts, seq, color_id) select ${m}, ${T(hm)}::timestamptz, ${seq++}, id from lamp_color where code = ${color}`;
-  for (const m of [im, smt]) { await lamp(m, "08:00", "GREEN"); await lamp(m, "09:31", "RED"); await lamp(m, "09:40", "GREEN"); }
+  for (const m of [im, smt]) {
+    await lamp(m, "08:00", "GREEN");
+    await lamp(m, "09:31", "RED");
+    await lamp(m, "09:40", "GREEN");
+  }
   await lamp(im, "11:30", "OFF");
 
   const feeders = await sql`select id, code from feeder`;
@@ -39,8 +43,7 @@ beforeAll(async () => {
       rows.push({ f: f.id, ts: new Date(t).toISOString(), s });
     }
   }
-  for (const r of rows)
-    await sql`insert into power_event (feeder_id, ts, seq, supply_id) values (${r.f}, ${r.ts}::timestamptz, ${seq++}, ${r.s})`;
+  for (const r of rows) await sql`insert into power_event (feeder_id, ts, seq, supply_id) values (${r.f}, ${r.ts}::timestamptz, ${seq++}, ${r.s})`;
   expect(fid["UTIL-IN"]).toBeDefined();
   await sql`select rollup_lamp(${T("08:00")}::timestamptz, ${T("13:00")}::timestamptz, null, ${T("13:00")}::timestamptz)`;
 }, 120_000);
@@ -58,8 +61,8 @@ test("a utility outage overrides the stale green lamp, with the utility as the c
   expect(await losses("09:00", "10:00", im)).toEqual({ POWER_OUTAGE: 1800, BREAKDOWN: 540, RUNNING: 1260 });
   expect(await losses("09:00", "10:00", smt)).toEqual({ POWER_OUTAGE: 1800, BREAKDOWN: 540, RUNNING: 1260 });
   const [r] = await sql`select * from oee_report('hour', ${T("09:00")}::timestamptz, ${T("10:00")}::timestamptz, ${im}::int, 'machine')`;
-  expect(r.unplanned_s).toBe(1800 + 540);   // outage + the RED restart 09:31-09:40
-  expect(r.run_s).toBe(60 + 1200);           // 09:30-09:31 and 09:40-10:00
+  expect(r.unplanned_s).toBe(1800 + 540); // outage + the RED restart 09:31-09:40
+  expect(r.run_s).toBe(60 + 1200); // 09:30-09:31 and 09:40-10:00
 });
 
 test("a breaker trip only affects the machines on that panel", async () => {

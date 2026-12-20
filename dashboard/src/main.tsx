@@ -5,7 +5,9 @@ import { SITE, API, plant } from "./site";
 if (!SITE) {
   (await import("./overview")).start();
 } else {
-  const meta = await fetch(`${API}/meta`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const meta = await fetch(`${API}/meta`)
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null);
   if (meta?.plant) {
     plant.code = meta.plant.code;
     plant.timezone = meta.plant.timezone;

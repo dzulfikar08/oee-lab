@@ -21,7 +21,9 @@ export function PowerBanner() {
     const below = (id: number): number[] => [id, ...m.feeders.filter((f) => f.parent_id === id).flatMap((f) => below(f.id))];
     return {
       dead: dead.map((f) => ({
-        f, cause: p[f.id].supply_id, since: p[f.id].ts,
+        f,
+        cause: p[f.id].supply_id,
+        since: p[f.id].ts,
         machines: m.machines.filter((x) => x.feeder_id !== null && below(f.id).includes(x.feeder_id)).length,
       })),
       quiet: m.feeders.filter((f) => !fresh(f.id)).map((f) => ({ f, last: p[f.id]?.ts ?? null })),
@@ -42,9 +44,14 @@ export function PowerBanner() {
         </For>
         <Show when={view().quiet.length}>
           <p class="pb-quiet">
-            <strong>No EMS data</strong> for {view().quiet.length === (meta.data?.feeders.length ?? 0) ? "any feeder" : view().quiet.map((q) => q.f.code).join(", ")}
-            {view().quiet[0]?.last ? ` since ${time(view().quiet[0].last!)} (${dur((clock() - Date.parse(view().quiet[0].last!)) / 1000)})` : ""}.
-            Power state unknown: lamps are shown as last reported, and reports mark this time as unverified.
+            <strong>No EMS data</strong> for{" "}
+            {view().quiet.length === (meta.data?.feeders.length ?? 0)
+              ? "any feeder"
+              : view()
+                  .quiet.map((q) => q.f.code)
+                  .join(", ")}
+            {view().quiet[0]?.last ? ` since ${time(view().quiet[0].last!)} (${dur((clock() - Date.parse(view().quiet[0].last!)) / 1000)})` : ""}. Power state unknown: lamps are shown as last
+            reported, and reports mark this time as unverified.
           </p>
         </Show>
       </div>

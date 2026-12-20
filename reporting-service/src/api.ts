@@ -72,8 +72,7 @@ export function api({ sql, hub, cache, lag, onDefinitionsChanged, onLayoutChange
       sql`select code, name from iso14224_failure_cause order by code`,
     ]);
     const [{ stale }] = await sql`select extract(epoch from ems_stale_after)::int stale from plant`;
-    return c.json({ plant: { ...plant, ems_stale_after_s: stale }, machines, colors, states, products, feeders, supplies,
-                     reasons, iso14224: { modes, mechanisms, causes } });
+    return c.json({ plant: { ...plant, ems_stale_after_s: stale }, machines, colors, states, products, feeders, supplies, reasons, iso14224: { modes, mechanisms, causes } });
   });
 
   // One plant at a glance, for the all-plants overview: OEE of the production day and the shift
@@ -91,7 +90,8 @@ export function api({ sql, hub, cache, lag, onDefinitionsChanged, onLayoutChange
         return r ?? null;
       };
       const [day, shift, classes, [{ machines }]] = await Promise.all([
-        kpi(cal.day_start), kpi(cal.shift_start),
+        kpi(cal.day_start),
+        kpi(cal.shift_start),
         sql<{ color_id: number; time_class: string }[]>`select color_id, time_class from segment_class_asof(null)
                                                            where supply_id = 1 and valid_to = 'infinity'`,
         sql`select count(*)::int machines from machine`,
@@ -111,8 +111,14 @@ export function api({ sql, hub, cache, lag, onDefinitionsChanged, onLayoutChange
     return c.json({ ...r, now: new Date().toISOString() });
   });
 
-  app.get("/live", (c) => c.json({ states: [...hub.states.values()], power: [...hub.power.values()], reasons: [...hub.reasons.values()],
-                                   counts: { shift_start: hub.shift.start, shift_end: hub.shift.end, items: [...hub.counts.values()] } }));
+  app.get("/live", (c) =>
+    c.json({
+      states: [...hub.states.values()],
+      power: [...hub.power.values()],
+      reasons: [...hub.reasons.values()],
+      counts: { shift_start: hub.shift.start, shift_end: hub.shift.end, items: [...hub.counts.values()] },
+    }),
+  );
 
   // Server-sent events: snapshot first, then lamp changes, rollup and definition notices.
   app.get("/stream", (c) =>
@@ -123,7 +129,10 @@ export function api({ sql, hub, cache, lag, onDefinitionsChanged, onLayoutChange
         queue.push({ event, data: JSON.stringify(data) });
         wake?.();
       });
-      stream.onAbort(() => { unsubscribe(); wake?.(); });
+      stream.onAbort(() => {
+        unsubscribe();
+        wake?.();
+      });
       await stream.writeSSE({ event: "snapshot", data: JSON.stringify([...hub.states.values()]) });
       await stream.writeSSE({ event: "power-snapshot", data: JSON.stringify([...hub.power.values()]) });
       await stream.writeSSE({ event: "reason-snapshot", data: JSON.stringify([...hub.reasons.values()]) });
@@ -140,88 +149,98 @@ export function api({ sql, hub, cache, lag, onDefinitionsChanged, onLayoutChange
     }),
   );
 
-  app.get("/report", (c) => shared(c, async () => {
-    const q = (k: string) => c.req.query(k);
-    const grain = q("grain") ?? "shift";
-    if (!GRAINS.has(grain)) throw bad("grain must be hour, shift, day, week or all");
-    const { from, to } = range(q);
-    const by = q("by") === "machine" ? "machine" : "plant";
-    const machine = int(q("machine"));
-    const version = int(q("version"));
-    // source: postgres (hourly rollups), clickhouse (raw events), or auto by range
-    const asked = q("source") ?? "auto";
-    if (!["auto", "postgres", "clickhouse"].includes(asked)) throw bad("source must be auto, postgres or clickhouse");
-    if (asked === "clickhouse" && !clickhouseEnabled) throw bad("ClickHouse is not configured (CLICKHOUSE_URL)");
-    let source = asked === "auto" ? pickSource((Date.parse(to) - Date.parse(from)) / 864e5, by, machine) : asked;
-    const t0 = performance.now();
-    const pg = () => sql`
+  app.get("/report", (c) =>
+    shared(c, async () => {
+      const q = (k: string) => c.req.query(k);
+      const grain = q("grain") ?? "shift";
+      if (!GRAINS.has(grain)) throw bad("grain must be hour, shift, day, week or all");
+      const { from, to } = range(q);
+      const by = q("by") === "machine" ? "machine" : "plant";
+      const machine = int(q("machine"));
+      const version = int(q("version"));
+      // source: postgres (hourly rollups), clickhouse (raw events), or auto by range
+      const asked = q("source") ?? "auto";
+      if (!["auto", "postgres", "clickhouse"].includes(asked)) throw bad("source must be auto, postgres or clickhouse");
+      if (asked === "clickhouse" && !clickhouseEnabled) throw bad("ClickHouse is not configured (CLICKHOUSE_URL)");
+      let source = asked === "auto" ? pickSource((Date.parse(to) - Date.parse(from)) / 864e5, by, machine) : asked;
+      const t0 = performance.now();
+      const pg = () => sql`
       select bucket, machine_id, run_s, unplanned_s, planned_stop_s, ideal_s, good, reject, rework,
              availability, performance, quality, oee
       from oee_report(${grain}, ${from}::timestamptz, ${to}::timestamptz, ${machine}::int, ${by}, ${version}::bigint)`;
-    let rows: readonly unknown[];
-    if (source === "clickhouse") {
-      try { rows = await clickhouseReport({ grain, from, to, by, machine, version }); }
-      catch (e) {
-        if (asked === "clickhouse") throw e;
-        console.error((e as Error).message, "- falling back to PostgreSQL");
-        source = "postgres"; rows = await pg();
-      }
-    } else rows = await pg();
-    const [{ v }] = await sql`select coalesce(${version}::bigint, current_definition_version()) v`;
-    return { grain, from, to, by, version: v, source, ms: +(performance.now() - t0).toFixed(1), rows };
-  }));
+      let rows: readonly unknown[];
+      if (source === "clickhouse") {
+        try {
+          rows = await clickhouseReport({ grain, from, to, by, machine, version });
+        } catch (e) {
+          if (asked === "clickhouse") throw e;
+          console.error((e as Error).message, "- falling back to PostgreSQL");
+          source = "postgres";
+          rows = await pg();
+        }
+      } else rows = await pg();
+      const [{ v }] = await sql`select coalesce(${version}::bigint, current_definition_version()) v`;
+      return { grain, from, to, by, version: v, source, ms: +(performance.now() - t0).toFixed(1), rows };
+    }),
+  );
 
   // Downtime Pareto: lost time by state, and the machines that lost the most.
-  app.get("/losses", (c) => shared(c, async () => {
-    const q = (k: string) => c.req.query(k);
-    const { from, to } = range(q);
-    const machine = int(q("machine"));
-    const version = int(q("version"));
-    const [byState, byMachine, bySupply, byReason, byMechanism] = await Promise.all([
-      sql`select state_id, time_class, seconds, entries
+  app.get("/losses", (c) =>
+    shared(c, async () => {
+      const q = (k: string) => c.req.query(k);
+      const { from, to } = range(q);
+      const machine = int(q("machine"));
+      const version = int(q("version"));
+      const [byState, byMachine, bySupply, byReason, byMechanism] = await Promise.all([
+        sql`select state_id, time_class, seconds, entries
           from loss_by_state(${from}::timestamptz, ${to}::timestamptz, ${machine}::int, ${version}::bigint)`,
-      sql`select lh.machine_id, sum(lh.seconds) seconds
+        sql`select lh.machine_id, sum(lh.seconds) seconds
           from lamp_hourly lh
           join segment_class_asof(${version}::bigint) d
             on d.color_id = lh.color_id and d.supply_id = lh.supply_id and lh.hour >= d.valid_from and lh.hour < d.valid_to
           where lh.hour >= ${from}::timestamptz and lh.hour < ${to}::timestamptz and d.time_class = 'unplanned_stop'
           group by 1 order by 2 desc limit 12`,
-      sql`select supply_id, seconds from supply_coverage(${from}::timestamptz, ${to}::timestamptz, ${machine}::int)`,
-      sql`select reason_id, time_class, seconds, entries
+        sql`select supply_id, seconds from supply_coverage(${from}::timestamptz, ${to}::timestamptz, ${machine}::int)`,
+        sql`select reason_id, time_class, seconds, entries
           from loss_by_reason(${from}::timestamptz, ${to}::timestamptz, ${machine}::int, ${version}::bigint)`,
-      sql`select failure_mechanism mechanism, count(*)::int events, sum(duration_s) seconds
+        sql`select failure_mechanism mechanism, count(*)::int events, sum(duration_s) seconds
           from failure_events(${from}::timestamptz, ${to}::timestamptz, ${machine}::int)
           group by 1 order by 3 desc`,
-    ]);
-    return { from, to, byState, byMachine, bySupply, byReason, byMechanism };
-  }));
+      ]);
+      return { from, to, byState, byMachine, bySupply, byReason, byMechanism };
+    }),
+  );
 
-  app.get("/timeline", (c) => shared(c, async () => {
-    const q = (k: string) => c.req.query(k);
-    const { from, to } = range(q);
-    if ((Date.parse(to) - Date.parse(from)) / 864e5 > 8) throw bad("timeline range is limited to 8 days");
-    const line = int(q("line"));
-    const ids = (q("machines") ?? "").split(",").filter(Boolean).map((x) => int(x)!);
-    const machines = line !== null
-      ? (await sql`select id from machine where line_id = ${line} order by code`).map((r) => r.id as number)
-      : ids;
-    if (!machines.length || machines.length > 60) throw bad("give a line or 1-60 machines");
-    const version = int(q("version"));
-    const rows = await sql`
+  app.get("/timeline", (c) =>
+    shared(c, async () => {
+      const q = (k: string) => c.req.query(k);
+      const { from, to } = range(q);
+      if ((Date.parse(to) - Date.parse(from)) / 864e5 > 8) throw bad("timeline range is limited to 8 days");
+      const line = int(q("line"));
+      const ids = (q("machines") ?? "")
+        .split(",")
+        .filter(Boolean)
+        .map((x) => int(x)!);
+      const machines = line !== null ? (await sql`select id from machine where line_id = ${line} order by code`).map((r) => r.id as number) : ids;
+      if (!machines.length || machines.length > 60) throw bad("give a line or 1-60 machines");
+      const version = int(q("version"));
+      const rows = await sql`
       select machine_id, s, e, color_id, supply_id, reason_id, state_id, time_class
       from state_timeline(${from}::timestamptz, ${to}::timestamptz, ${machines}::int[], ${version}::bigint)`;
-    // Segments end at now (state_timeline): so does the chart.
-    return { from, to: new Date(Math.min(Date.parse(to), Date.now())).toISOString(), machines, rows };
-  }));
+      // Segments end at now (state_timeline): so does the chart.
+      return { from, to: new Date(Math.min(Date.parse(to), Date.now())).toISOString(), machines, rows };
+    }),
+  );
 
   // Count board: per machine, how much planned production time the shift has had so far and the
   // ideal cycle of the product it is making now, so the target to date can be worked out. The
   // counts themselves come live over the stream.
-  app.get("/countboard", (c) => shared(c, async () => {
-    const [cal] = await sql`select shift_start, shift_start + interval '8 hours' shift_end, shift_no, production_date::text
+  app.get("/countboard", (c) =>
+    shared(c, async () => {
+      const [cal] = await sql`select shift_start, shift_start + interval '8 hours' shift_end, shift_no, production_date::text
                             from calendar_hour where hour = date_bin('1 hour', now(), '2000-01-01')`;
-    const [{ target }] = await sql`select target_oee::float8 target from plant`;
-    const rows = await sql`
+      const [{ target }] = await sql`select target_oee::float8 target from plant`;
+      const rows = await sql`
       select m.id machine_id, coalesce(r.run_s, 0) run_s, coalesce(r.run_s + r.unplanned_s, 0) planned_s,
              coalesce(mp.ideal_cycle_s, dflt.ideal_cycle_s)::float8 ideal_cycle_s
       from machine m
@@ -231,8 +250,9 @@ export function api({ sql, hub, cache, lag, onDefinitionsChanged, onLayoutChange
       left join machine_product mp on mp.machine_id = m.id and mp.product_id = cur.product_id
       left join lateral (select min(ideal_cycle_s) ideal_cycle_s from machine_product x where x.machine_id = m.id) dflt on true
       order by m.id`;
-    return { ...cal, target_oee: target, machines: rows };
-  }));
+      return { ...cal, target_oee: target, machines: rows };
+    }),
+  );
 
   // Failure event log in ISO 14224 terms, for reliability analysis and predictive maintenance.
   app.get("/failures", async (c) => {
@@ -247,8 +267,7 @@ export function api({ sql, hub, cache, lag, onDefinitionsChanged, onLayoutChange
       join reason_code rc on rc.id = f.reason_id
       order by f.stop_ts`;
     if (q("format") !== "csv") return c.json({ from, to, rows });
-    const cols = ["machine", "area", "line", "stop_start", "stop_end", "duration_s", "reason", "reason_name",
-                  "failure_mode", "failure_mechanism", "failure_cause", "item", "note"];
+    const cols = ["machine", "area", "line", "stop_start", "stop_end", "duration_s", "reason", "reason_name", "failure_mode", "failure_mechanism", "failure_cause", "item", "note"];
     const esc = (v: unknown) => (v === null || v === undefined ? "" : /[",\n]/.test(String(v)) ? `"${String(v).replaceAll('"', '""')}"` : String(v));
     const body = [cols.join(","), ...rows.map((r: any) => cols.map((k) => esc(r[k])).join(","))].join("\n") + "\n";
     return c.body(body, 200, { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="failures-${from.slice(0, 10)}-${to.slice(0, 10)}.csv"` });
@@ -321,8 +340,7 @@ export function api({ sql, hub, cache, lag, onDefinitionsChanged, onLayoutChange
     return c.json({ revision: 0, doc: await defaultLayout(sql), note: "Generated from the asset register", created_by: "system", created_at: null });
   });
 
-  app.get("/layout/revisions", async (c) =>
-    c.json(await sql`select revision, note, created_by, created_at from floor_layout order by revision desc limit 50`));
+  app.get("/layout/revisions", async (c) => c.json(await sql`select revision, note, created_by, created_at from floor_layout order by revision desc limit 50`));
 
   app.post("/layout", async (c) => {
     const b = await c.req.json<{ doc: unknown; note?: string; created_by?: string; base?: number }>();
@@ -330,8 +348,7 @@ export function api({ sql, hub, cache, lag, onDefinitionsChanged, onLayoutChange
     if (err) throw bad(err);
     // Refuse to overwrite someone else's newer save.
     const [{ latest }] = await sql`select coalesce(max(revision), 0) latest from floor_layout`;
-    if (typeof b.base === "number" && b.base !== latest)
-      throw new HTTPException(409, { message: `the layout was saved by someone else (revision ${latest}); reload to see it` });
+    if (typeof b.base === "number" && b.base !== latest) throw new HTTPException(409, { message: `the layout was saved by someone else (revision ${latest}); reload to see it` });
     const [row] = await sql`
       insert into floor_layout (doc, note, created_by)
       values (${sql.json(b.doc as never)}::jsonb, ${(b.note ?? "").slice(0, 300)}, ${text(b.created_by ?? "dashboard", "created_by")})

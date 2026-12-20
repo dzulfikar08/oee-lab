@@ -6,9 +6,14 @@ export const CONTRACT_DIR = process.env.CONTRACT_DIR ?? join(import.meta.dir, ".
 
 export type Color = "GREEN" | "YELLOW" | "RED" | "BLUE" | "WHITE" | "OFF";
 export type Asset = {
-  code: string; name: string; site: string; area: string; line: string; feeder: string;
+  code: string;
+  name: string;
+  site: string;
+  area: string;
+  line: string;
+  feeder: string;
   products: { product: string; nominal_cycle_s: number }[];
-  cfx?: string;   // IPC-CFX handle: the machine reports over CFX (AMQP 1.0), not a PLC
+  cfx?: string; // IPC-CFX handle: the machine reports over CFX (AMQP 1.0), not a PLC
 };
 export type Register = { site: string; timezone: string; machines: Asset[] };
 
@@ -36,15 +41,15 @@ const logn = (r: () => number, mean: number, sigma = 0.8) => {
 };
 
 const H = 3_600_000;
-const TZ_OFFSET = 8 * H;   // Asia/Singapore, no daylight saving
+const TZ_OFFSET = 8 * H; // Asia/Singapore, no daylight saving
 
 // Production schedule per line. Outside it the lamp is WHITE (no order) or OFF (plant closed).
 type Pattern = "3x6" | "2x5" | "3x7";
 function scheduled(pattern: Pattern, t: number): Color | null {
   const local = new Date(t + TZ_OFFSET);
-  const shiftDay = new Date(t + TZ_OFFSET - 6 * H);          // production day starts 06:00
-  const dow = shiftDay.getUTCDay();                           // 0 = Sunday
-  const shift = Math.floor(((local.getUTCHours() + 18) % 24) / 8) + 1;   // 1: 06-14, 2: 14-22, 3: 22-06
+  const shiftDay = new Date(t + TZ_OFFSET - 6 * H); // production day starts 06:00
+  const dow = shiftDay.getUTCDay(); // 0 = Sunday
+  const shift = Math.floor(((local.getUTCHours() + 18) % 24) / 8) + 1; // 1: 06-14, 2: 14-22, 3: 22-06
   if (pattern === "3x7") return null;
   if (dow === 0) return "OFF";
   if (pattern === "2x5") {
@@ -61,17 +66,21 @@ export type Transition = { ts: number; color: Color; product: string };
 export class Machine {
   readonly r: () => number;
   readonly pattern: Pattern;
-  readonly reliability: number;   // < 1 breaks down more often
-  readonly speed: number;         // actual speed / nominal
-  readonly rejectRate: number;    // scrap
+  readonly reliability: number; // < 1 breaks down more often
+  readonly speed: number; // actual speed / nominal
+  readonly rejectRate: number; // scrap
   readonly reworkRate: number;
   color: Color = "GREEN";
   product: string;
-  since = 0;                      // when the colour last changed
-  private until = 0;              // when the current state ends on its own
+  since = 0; // when the colour last changed
+  private until = 0; // when the current state ends on its own
   seq = 0;
 
-  constructor(readonly asset: Asset, seed = 1, private lively = 1) {
+  constructor(
+    readonly asset: Asset,
+    seed = 1,
+    private lively = 1,
+  ) {
     // Personality depends only on the asset, so a machine is the same in history and live.
     const p = rng(hash(asset.code));
     const lr = rng(hash(asset.line))();
@@ -91,12 +100,18 @@ export class Machine {
   private dwell(c: Color): number {
     const m = 60_000 / this.lively;
     switch (c) {
-      case "GREEN": return exp(this.r, 38 * this.reliability) * m;
-      case "YELLOW": return logn(this.r, 3.5, 0.6) * m;
-      case "RED": return logn(this.r, 38 / Math.sqrt(this.reliability), 0.9) * m;
-      case "BLUE": return logn(this.r, 28, 0.4) * m;
-      case "WHITE": return logn(this.r, 55, 0.7) * m;
-      default: return 30 * m;
+      case "GREEN":
+        return exp(this.r, 38 * this.reliability) * m;
+      case "YELLOW":
+        return logn(this.r, 3.5, 0.6) * m;
+      case "RED":
+        return logn(this.r, 38 / Math.sqrt(this.reliability), 0.9) * m;
+      case "BLUE":
+        return logn(this.r, 28, 0.4) * m;
+      case "WHITE":
+        return logn(this.r, 55, 0.7) * m;
+      default:
+        return 30 * m;
     }
   }
 
@@ -105,8 +120,10 @@ export class Machine {
     return x < 0.66 ? "YELLOW" : x < 0.8 ? "RED" : x < 0.93 ? "BLUE" : "WHITE";
   }
 
-  private imposed = false;        // colour set by the schedule, not by the machine
-  get scheduleImposed() { return this.imposed; }
+  private imposed = false; // colour set by the schedule, not by the machine
+  get scheduleImposed() {
+    return this.imposed;
+  }
   private checked = 0;
 
   // Start at time t in a plausible state.
@@ -133,14 +150,16 @@ export class Machine {
       this.color = s;
       this.imposed = true;
       this.until = nextBoundary(t);
-    } else if (this.imposed) {          // the schedule just opened
+    } else if (this.imposed) {
+      // the schedule just opened
       this.imposed = false;
       this.color = "GREEN";
       this.until = t + this.dwell("GREEN");
     } else if (t >= this.until) {
       if (prev === "GREEN") {
         this.color = this.afterGreen();
-        if (this.color === "BLUE") {   // changeover to another product
+        if (this.color === "BLUE") {
+          // changeover to another product
           const ps = this.asset.products;
           this.product = ps[Math.floor(this.r() * ps.length)].product;
         }
@@ -159,8 +178,15 @@ export class Machine {
   restore(t: number): Transition {
     const s = scheduled(this.pattern, t);
     this.checked = t;
-    if (s) { this.color = s; this.imposed = true; this.until = nextBoundary(t); }
-    else { this.color = "RED"; this.imposed = false; this.until = t + logn(this.r, 6, 0.5) * 60_000 / this.lively; }
+    if (s) {
+      this.color = s;
+      this.imposed = true;
+      this.until = nextBoundary(t);
+    } else {
+      this.color = "RED";
+      this.imposed = false;
+      this.until = t + (logn(this.r, 6, 0.5) * 60_000) / this.lively;
+    }
     this.since = t;
     return { ts: t, color: this.color, product: this.product };
   }
@@ -180,7 +206,8 @@ export class Machine {
     const total = Math.floor(made);
     carry.f = made - total;
     // each part ends up good first time, scrapped, or sent to rework (ISO 22400 GQ, SQ, RQ)
-    let reject = 0, rework = 0;
+    let reject = 0,
+      rework = 0;
     for (let i = 0; i < total; i++) {
       const x = this.r();
       if (x < this.rejectRate) reject++;
@@ -198,7 +225,10 @@ export class Counter {
   private runS = 0;
   private product = "";
   private carry = { f: 0 };
-  constructor(private m: Machine, private windowMs: number) {}
+  constructor(
+    private m: Machine,
+    private windowMs: number,
+  ) {}
 
   // The machine showed `color` from a to b.
   advance(a: number, b: number, color: Color, product: string, emit: (c: CountMsg) => void) {
@@ -219,8 +249,7 @@ export class Counter {
   flush(emit: (c: CountMsg) => void) {
     if (this.win >= 0 && this.runS > 0) {
       const { good, reject, rework } = this.m.parts(this.runS, this.carry);
-      if (good + reject + rework > 0)
-        emit({ ts: this.win, window_s: this.windowMs / 1000, product: this.product, good, reject, rework });
+      if (good + reject + rework > 0) emit({ ts: this.win, window_s: this.windowMs / 1000, product: this.product, good, reject, rework });
     }
     this.runS = 0;
     this.win = -1;
@@ -233,8 +262,7 @@ export type Feeder = { code: string; name: string; parent: string | null };
 export type Cause = "UTILITY" | "TRIP" | "ISOLATED";
 export type Outage = { feeder: string; from: number; to: number; cause: Cause };
 
-export const loadFeeders = async (): Promise<Feeder[]> =>
-  ((await Bun.file(REGISTER).json()) as { feeders: Feeder[] }).feeders;
+export const loadFeeders = async (): Promise<Feeder[]> => ((await Bun.file(REGISTER).json()) as { feeders: Feeder[] }).feeders;
 
 export const powerTopic = (site: string, feeder: string) => `oee/v1/${site}/energy/ems/${feeder}/power`;
 
@@ -247,12 +275,12 @@ export function outageSchedule(feeders: Feeder[], from: number, to: number, seed
   const panels = feeders.filter((f) => f.parent);
   const incomer = feeders.find((f) => !f.parent)!;
   const DAY = 24 * H;
-  for (let t = from; t < to; ) {
+  for (let t = from; t < to;) {
     t += exp(r, 15 * DAY);
     if (t >= to) break;
     out.push({ feeder: incomer.code, from: Math.floor(t / 1000) * 1000, to: Math.floor((t + logn(r, 25, 0.8) * 60_000) / 1000) * 1000, cause: "UTILITY" });
   }
-  for (let t = from; t < to; ) {
+  for (let t = from; t < to;) {
     t += exp(r, 30 * DAY);
     if (t >= to) break;
     const p = panels[Math.floor(r() * panels.length)];
@@ -261,7 +289,7 @@ export function outageSchedule(feeders: Feeder[], from: number, to: number, seed
   for (let d = new Date(from); d.getTime() < to; d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))) {
     const first = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
     while (first.getUTCDay() !== 0) first.setUTCDate(first.getUTCDate() + 1);
-    const start = first.getTime();   // 00:00 UTC is 08:00 Singapore time
+    const start = first.getTime(); // 00:00 UTC is 08:00 Singapore time
     if (start < from || start >= to) continue;
     const p = panels[first.getUTCMonth() % panels.length];
     out.push({ feeder: p.code, from: start, to: start + 4 * H, cause: "ISOLATED" });
@@ -273,11 +301,15 @@ export function outageSchedule(feeders: Feeder[], from: number, to: number, seed
 export function deadIntervals(feeders: Feeder[], outages: Outage[], leaf: string): { from: number; to: number }[] {
   const chain = new Set<string>();
   for (let f: Feeder | undefined = feeders.find((x) => x.code === leaf); f; f = feeders.find((x) => x.code === f!.parent)) chain.add(f.code);
-  const iv = outages.filter((o) => chain.has(o.feeder)).map((o) => ({ from: o.from, to: o.to })).sort((a, b) => a.from - b.from);
+  const iv = outages
+    .filter((o) => chain.has(o.feeder))
+    .map((o) => ({ from: o.from, to: o.to }))
+    .sort((a, b) => a.from - b.from);
   const merged: { from: number; to: number }[] = [];
   for (const i of iv) {
     const last = merged[merged.length - 1];
-    if (last && i.from <= last.to) last.to = Math.max(last.to, i.to); else merged.push({ ...i });
+    if (last && i.from <= last.to) last.to = Math.max(last.to, i.to);
+    else merged.push({ ...i });
   }
   return merged;
 }
@@ -318,14 +350,16 @@ const ITEMS: Record<string, string[]> = {
   "F-BLOCK": ["Feeder", "Vacuum nozzle", "Filter"],
   "F-SENSOR": ["Vision camera", "Proximity sensor", "Light curtain"],
 };
-const pick = <T,>(r: () => number, xs: T[]) => xs[Math.floor(r() * xs.length)];
+const pick = <T>(r: () => number, xs: T[]) => xs[Math.floor(r() * xs.length)];
 
 // What an operator enters for a stop, or null when nobody bothers (common for short stops).
 // Each machine has a weak spot: one failure that keeps coming back. That pattern is what a
 // predictive-maintenance model should find in the failure log.
 export class Operator {
   private byCode: Map<string, ReasonDef>;
-  constructor(private cat: Catalogue) { this.byCode = new Map(cat.reasons.map((x) => [x.code, x])); }
+  constructor(private cat: Catalogue) {
+    this.byCode = new Map(cat.reasons.map((x) => [x.code, x]));
+  }
 
   weakSpot(a: Asset) {
     const list = AREA_FAILURES[a.area] ?? ["F-DRIVE"];

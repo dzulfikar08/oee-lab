@@ -10,7 +10,10 @@ import FloorMap from "./FloorMap";
 
 // Map or line cards; remembered per screen.
 const [mode, setMode] = createSignal<"map" | "lines">((localStorage.getItem("floor-mode") as "map" | "lines") ?? "map");
-const pickMode = (m: "map" | "lines") => { setMode(m); localStorage.setItem("floor-mode", m); };
+const pickMode = (m: "map" | "lines") => {
+  setMode(m);
+  localStorage.setItem("floor-mode", m);
+};
 
 export default function Floor() {
   const meta = useMeta();
@@ -49,7 +52,10 @@ export default function Floor() {
     const counts = new Map<number, number>();
     let dark = 0;
     for (const s of Object.values(live.data ?? {})) {
-      if (mpower().get(s.machine_id)?.kind === "off") { dark++; continue; }
+      if (mpower().get(s.machine_id)?.kind === "off") {
+        dark++;
+        continue;
+      }
       counts.set(s.color_id, (counts.get(s.color_id) ?? 0) + 1);
     }
     const rows = (meta.data?.colors ?? []).map((c) => ({ c: { hex: c.hex, code: c.code }, name: l.stateOfColor(c.id)?.name ?? c.code, n: counts.get(c.id) ?? 0 }));
@@ -68,9 +74,18 @@ export default function Floor() {
             </div>
             <div class="kpi-hero">{pct(p()?.oee)}</div>
             <dl class="apq">
-              <div><dt>Availability</dt><dd>{pct(p()?.availability)}</dd></div>
-              <div><dt>Performance</dt><dd>{pct(p()?.performance)}</dd></div>
-              <div><dt>Quality</dt><dd>{pct(p()?.quality)}</dd></div>
+              <div>
+                <dt>Availability</dt>
+                <dd>{pct(p()?.availability)}</dd>
+              </div>
+              <div>
+                <dt>Performance</dt>
+                <dd>{pct(p()?.performance)}</dd>
+              </div>
+              <div>
+                <dt>Quality</dt>
+                <dd>{pct(p()?.quality)}</dd>
+              </div>
             </dl>
           </div>
           <ul class="census" aria-label="Machines per state right now">
@@ -93,54 +108,64 @@ export default function Floor() {
         <PowerBanner />
         <div class="view-switch">
           <div class="seg-control" role="radiogroup" aria-label="Floor view">
-            <button type="button" role="radio" aria-checked={mode() === "map"} classList={{ on: mode() === "map" }} onClick={() => pickMode("map")}>Map</button>
-            <button type="button" role="radio" aria-checked={mode() === "lines"} classList={{ on: mode() === "lines" }} onClick={() => pickMode("lines")}>Lines</button>
+            <button type="button" role="radio" aria-checked={mode() === "map"} classList={{ on: mode() === "map" }} onClick={() => pickMode("map")}>
+              Map
+            </button>
+            <button type="button" role="radio" aria-checked={mode() === "lines"} classList={{ on: mode() === "lines" }} onClick={() => pickMode("lines")}>
+              Lines
+            </button>
           </div>
         </div>
 
-        <Show when={mode() === "map"}><FloorMap /></Show>
+        <Show when={mode() === "map"}>
+          <FloorMap />
+        </Show>
         <Show when={mode() === "lines"}>
-        <div class="lines">
-          <For each={lines()}>
-            {(ln) => (
-              <div class="line-row">
-                <a class="line-name" href={`#/losses?line=${ln.machines[0].line_id}`} title="Open this line's timeline">
-                  <span class="line-area">{areaName(ln.area)}</span>
-                  <span>Line {ln.line.split("-l")[1]}</span>
-                </a>
-                <div class="tiles">
-                  <For each={ln.machines}>
-                    {(m) => {
-                      const s = () => live.data?.[m.id];
-                      const c = () => (s() ? labels().color.get(s()!.color_id) : undefined);
-                      const pw = () => mpower().get(m.id);
-                      const st = () => pw()?.kind === "off"
-                        ? labels().stateOfSupply((pw() as any).supplyId)
-                        : s() ? labels().stateOfColor(s()!.color_id) : undefined;
-                      const oee = () => oeeByMachine().get(m.id);
-                      return (
-                        <div class="tile" data-code={m.code} data-color={c()?.code} data-seq={s()?.seq} classList={{ alert: pw()?.kind !== "off" && c()?.code === "RED", stale: !s(), nopower: pw()?.kind === "off" }} title={`${m.name}: ${st()?.name ?? "no data"}`}>
-                          <Lamp code={pw()?.kind === "off" ? undefined : c()?.code} hex={c()?.hex} />
-                          <div class="tile-body">
-                            <div class="tile-code">{m.code}</div>
-                            <div class="tile-state">{st()?.name ?? "No data"}</div>
-                            <div class="tile-meta">
-                              <span>{s() ? dur((now() - Date.parse(s()!.ts)) / 1000) : ""}</span>
-                              <span class="tile-oee">{oee() === undefined ? "" : pct(oee())}</span>
+          <div class="lines">
+            <For each={lines()}>
+              {(ln) => (
+                <div class="line-row">
+                  <a class="line-name" href={`#/losses?line=${ln.machines[0].line_id}`} title="Open this line's timeline">
+                    <span class="line-area">{areaName(ln.area)}</span>
+                    <span>Line {ln.line.split("-l")[1]}</span>
+                  </a>
+                  <div class="tiles">
+                    <For each={ln.machines}>
+                      {(m) => {
+                        const s = () => live.data?.[m.id];
+                        const c = () => (s() ? labels().color.get(s()!.color_id) : undefined);
+                        const pw = () => mpower().get(m.id);
+                        const st = () => (pw()?.kind === "off" ? labels().stateOfSupply((pw() as any).supplyId) : s() ? labels().stateOfColor(s()!.color_id) : undefined);
+                        const oee = () => oeeByMachine().get(m.id);
+                        return (
+                          <div
+                            class="tile"
+                            data-code={m.code}
+                            data-color={c()?.code}
+                            data-seq={s()?.seq}
+                            classList={{ alert: pw()?.kind !== "off" && c()?.code === "RED", stale: !s(), nopower: pw()?.kind === "off" }}
+                            title={`${m.name}: ${st()?.name ?? "no data"}`}
+                          >
+                            <Lamp code={pw()?.kind === "off" ? undefined : c()?.code} hex={c()?.hex} />
+                            <div class="tile-body">
+                              <div class="tile-code">{m.code}</div>
+                              <div class="tile-state">{st()?.name ?? "No data"}</div>
+                              <div class="tile-meta">
+                                <span>{s() ? dur((now() - Date.parse(s()!.ts)) / 1000) : ""}</span>
+                                <span class="tile-oee">{oee() === undefined ? "" : pct(oee())}</span>
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      );
-                    }}
-                  </For>
+                        );
+                      }}
+                    </For>
+                  </div>
                 </div>
-              </div>
-            )}
-          </For>
-        </div>
+              )}
+            </For>
+          </div>
         </Show>
       </section>
     </Show>
   );
 }
-

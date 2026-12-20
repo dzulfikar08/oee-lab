@@ -72,8 +72,7 @@ test("unknown reason codes and ISO codes outside the standard are refused", asyn
 
 test("a reason a few seconds off the gateway's timestamp still finds its stop", async () => {
   const l = await loadLookups(sql);
-  await writeBatch(sql, l, [], [], [], [{ schema: "oee.stop-reason/1", machine: "IM-001", seq: 13, ts: T("11:10"),
-    stop_ts: "2026-04-02T08:59:57.000Z", reason: "M-PICK" } as any]);
+  await writeBatch(sql, l, [], [], [], [{ schema: "oee.stop-reason/1", machine: "IM-001", seq: 13, ts: T("11:10"), stop_ts: "2026-04-02T08:59:57.000Z", reason: "M-PICK" } as any]);
   await sql`select refresh_lamp_rollup(${T("11:15")}::timestamptz)`;
   expect(await byReason()).toEqual({ "F-HYD": 1800, "M-PICK": 300 });
 });

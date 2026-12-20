@@ -5,7 +5,11 @@ import { SharedCache } from "../src/cache";
 test("viewers asking at once share one query", async () => {
   const cache = new SharedCache();
   let runs = 0;
-  const q = async () => { runs++; await Bun.sleep(20); return { oee: 0.5 }; };
+  const q = async () => {
+    runs++;
+    await Bun.sleep(20);
+    return { oee: 0.5 };
+  };
   const all = await Promise.all(Array.from({ length: 50 }, () => cache.get("/report?a=1", q)));
   expect(runs).toBe(1);
   expect(JSON.parse(all[0].body)).toEqual({ oee: 0.5 });
@@ -15,7 +19,11 @@ test("viewers asking at once share one query", async () => {
 test("after a rollup: the previous result at once, one recomputation, then the new one", async () => {
   const cache = new SharedCache();
   let runs = 0;
-  const q = async () => { runs++; await Bun.sleep(20); return runs; };
+  const q = async () => {
+    runs++;
+    await Bun.sleep(20);
+    return runs;
+  };
   await cache.get("k", q);
   cache.invalidate();
   const during = await Promise.all(Array.from({ length: 10 }, () => cache.get("k", q)));
@@ -38,12 +46,22 @@ test("a failed query is not kept; a failed recomputation keeps the previous resu
   const cache = new SharedCache();
   // bun-types declare rejects.toThrow() as void, but it returns a promise that must be awaited.
   // eslint-disable-next-line @typescript-eslint/await-thenable -- see the line above
-  await expect(cache.get("k", async () => { throw new Error("db down"); })).rejects.toThrow("db down");
+  await expect(
+    cache.get("k", async () => {
+      throw new Error("db down");
+    }),
+  ).rejects.toThrow("db down");
   expect((await cache.get("k", async () => 1)).cache).toBe("miss");
   cache.invalidate();
-  expect((await cache.get("k", async () => { throw new Error("db down"); })).body).toBe("1");
+  expect(
+    (
+      await cache.get("k", async () => {
+        throw new Error("db down");
+      })
+    ).body,
+  ).toBe("1");
   await Bun.sleep(5);
-  expect((await cache.get("k", async () => 2)).body).toBe("1");   // stale, recomputing
+  expect((await cache.get("k", async () => 2)).body).toBe("1"); // stale, recomputing
   await Bun.sleep(5);
   expect(await cache.get("k", async () => 3)).toEqual({ body: "2", cache: "hit" });
 });

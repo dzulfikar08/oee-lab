@@ -78,7 +78,15 @@ export default function Losses() {
       return {
         key: r.state_id,
         // Power-loss states come from the EMS, not from a lamp colour: they get the hatch.
-        label: isPower ? <><span class="swatch hatch" aria-hidden="true" /> {st?.name}</> : <><Swatch hex={c?.hex} code={c?.code} /> {st?.name}</>,
+        label: isPower ? (
+          <>
+            <span class="swatch hatch" aria-hidden="true" /> {st?.name}
+          </>
+        ) : (
+          <>
+            <Swatch hex={c?.hex} code={c?.code} /> {st?.name}
+          </>
+        ),
         value: r.seconds,
         text: hours(r.seconds),
         note: isLoss ? `${num(r.entries)} stops, ${pct(cum / lossTotal)} cumulative` : "planned, not a loss",
@@ -105,17 +113,20 @@ export default function Losses() {
       byId.set(r.reason_id, { seconds: cur.seconds + r.seconds, entries: cur.entries + r.entries });
     }
     const total = [...byId.values()].reduce((a, r) => a + r.seconds, 0);
-    return [...byId.entries()].sort((a, b) => b[1].seconds - a[1].seconds).slice(0, 12).map(([id, r]) => {
-      const rc = l.reason.get(id);
-      return {
-        key: id,
-        label: <>{rc?.name ?? "No reason given"}</>,
-        value: r.seconds,
-        text: hours(r.seconds),
-        note: `${rc ? rc.iso22400_element + ", " : ""}${pct(r.seconds / total)} of losses`,
-        muted: !rc,
-      };
-    });
+    return [...byId.entries()]
+      .sort((a, b) => b[1].seconds - a[1].seconds)
+      .slice(0, 12)
+      .map(([id, r]) => {
+        const rc = l.reason.get(id);
+        return {
+          key: id,
+          label: <>{rc?.name ?? "No reason given"}</>,
+          value: r.seconds,
+          text: hours(r.seconds),
+          note: `${rc ? rc.iso22400_element + ", " : ""}${pct(r.seconds / total)} of losses`,
+          muted: !rc,
+        };
+      });
   });
   const mechanismBars = createMemo(() =>
     (losses.data?.byMechanism ?? []).map((r) => ({
@@ -142,7 +153,9 @@ export default function Losses() {
         <div class="seg-control" role="radiogroup" aria-label="Range">
           <For each={SPANS}>
             {(x) => (
-              <button type="button" role="radio" aria-checked={span() === x.s} classList={{ on: span() === x.s }} onClick={() => setSpan(x.s)}>{x.label}</button>
+              <button type="button" role="radio" aria-checked={span() === x.s} classList={{ on: span() === x.s }} onClick={() => setSpan(x.s)}>
+                {x.label}
+              </button>
             )}
           </For>
         </div>
@@ -156,14 +169,16 @@ export default function Losses() {
           {(cv) => (
             <p class="coverage">
               Power data: the EMS vouched for {pct(cv().on)} of machine time{cv().off > 0 ? `, ${pct(cv().off)} without power` : ""}.
-              <Show when={cv().unknown > 0}> {hours(cv().unknownS)} ({pct(cv().unknown)}) had no EMS data: the lamp decided there, unverified.</Show>
+              <Show when={cv().unknown > 0}>
+                {" "}
+                {hours(cv().unknownS)} ({pct(cv().unknown)}) had no EMS data: the lamp decided there, unverified.
+              </Show>
             </p>
           )}
         </Show>
         <div class="two-col">
           <Show when={pareto().length} fallback={<p class="empty">No stops recorded in this range.</p>}>
-            <Bars title="Lost time by state, whole plant" bars={pareto()}
-                  caption="Sorted by hours. Grey rows are planned stops: they do not count against OEE under the current definitions." />
+            <Bars title="Lost time by state, whole plant" bars={pareto()} caption="Sorted by hours. Grey rows are planned stops: they do not count against OEE under the current definitions." />
           </Show>
           <Show when={worst().length} fallback={<p class="empty">No machine lost time in this range.</p>}>
             <Bars title="Machines with the most lost time" bars={worst()} />
@@ -174,16 +189,21 @@ export default function Losses() {
       <Show when={losses.data}>
         <div class="two-col reasons">
           <Show when={reasonBars().length} fallback={<p class="empty">No stops with a reason in this range.</p>}>
-            <Bars title="Lost time by stop reason (unplanned stops)" bars={reasonBars()}
-                  caption="Reasons come from the operators. ADOT down time, AUST setup, ADET delay: ISO 22400-2 time elements." />
+            <Bars
+              title="Lost time by stop reason (unplanned stops)"
+              bars={reasonBars()}
+              caption="Reasons come from the operators. ADOT down time, AUST setup, ADET delay: ISO 22400-2 time elements."
+            />
           </Show>
           <div>
             <Show when={mechanismBars().length} fallback={<p class="empty">No failures recorded in this range.</p>}>
               <Bars title="Failures by ISO 14224 failure mechanism" bars={mechanismBars()} />
             </Show>
             <p class="chart-caption">
-              <a href={failureCsv()} download="">Download the failure log</a> (CSV, one row per failure: machine, start, duration,
-              ISO 14224 failure mode, mechanism, cause and the part that failed), the input for reliability analysis and predictive maintenance.
+              <a href={failureCsv()} download="">
+                Download the failure log
+              </a>{" "}
+              (CSV, one row per failure: machine, start, duration, ISO 14224 failure mode, mechanism, cause and the part that failed), the input for reliability analysis and predictive maintenance.
             </p>
           </div>
         </div>
@@ -195,7 +215,10 @@ export default function Losses() {
           <Select
             label="Line"
             value={lineId() ?? 0}
-            onChange={(v) => { setLine(v); history.replaceState(null, "", `#/losses?line=${v}`); }}
+            onChange={(v) => {
+              setLine(v);
+              history.replaceState(null, "", `#/losses?line=${v}`);
+            }}
             options={lines().map(([id, name]) => ({ value: id, label: name }))}
           />
         </div>
@@ -203,10 +226,18 @@ export default function Losses() {
           <Gantt data={timeline.data!} labels={labels()} title={`Lamp states, ${dateTime(timeline.data!.from)} to ${dateTime(timeline.data!.to)}`} />
           <ul class="legend" aria-label="Lamp colours">
             <For each={meta.data?.colors ?? []}>
-              {(c) => <li><Swatch hex={c.hex} code={c.code} /> {labels().stateOfColor(c.id)?.name ?? c.code}</li>}
+              {(c) => (
+                <li>
+                  <Swatch hex={c.hex} code={c.code} /> {labels().stateOfColor(c.id)?.name ?? c.code}
+                </li>
+              )}
             </For>
-            <li><span class="swatch hatch" aria-hidden="true" /> No power, per the EMS (whatever the lamp showed)</li>
-            <li><span class="swatch faded" aria-hidden="true" /> Faded: no EMS data, the lamp is unverified</li>
+            <li>
+              <span class="swatch hatch" aria-hidden="true" /> No power, per the EMS (whatever the lamp showed)
+            </li>
+            <li>
+              <span class="swatch faded" aria-hidden="true" /> Faded: no EMS data, the lamp is unverified
+            </li>
           </ul>
         </Show>
       </section>

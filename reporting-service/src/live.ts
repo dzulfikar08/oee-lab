@@ -12,11 +12,16 @@ import type { Sql } from "./db";
 import type { InsertedState, InsertedPower, InsertedReason, InsertedCount } from "./writer";
 import { STREAMS, SUBJECTS } from "./bus";
 
-const L = SUBJECTS.live;   // oee.live.v1.<site>
+const L = SUBJECTS.live; // oee.live.v1.<site>
 
 export type LiveState = {
-  machine_id: number; machine: string; color_id: number; product_id: number | null;
-  ts: string; seq: number; seen_at: string;   // when the live path saw it (not when it was archived)
+  machine_id: number;
+  machine: string;
+  color_id: number;
+  product_id: number | null;
+  ts: string;
+  seq: number;
+  seen_at: string; // when the live path saw it (not when it was archived)
 };
 export type LivePower = { feeder_id: number; feeder: string; supply_id: number; ts: string; seq: number };
 // Running totals of the current shift, per machine (ISO 22400: good GQ, scrap SQ, rework RQ).
@@ -26,9 +31,9 @@ type Listener = (event: string, data: unknown) => void;
 
 export class LiveHub {
   readonly states = new Map<number, LiveState>();
-  readonly power = new Map<number, LivePower>();   // last EMS report per feeder
+  readonly power = new Map<number, LivePower>(); // last EMS report per feeder
   readonly reasons = new Map<number, LiveReason>(); // newest reason per machine (for its latest stop)
-  readonly counts = new Map<number, LiveCount>();   // current shift totals
+  readonly counts = new Map<number, LiveCount>(); // current shift totals
   shift = { start: "", end: "" };
   private countDirty = new Set<number>();
   // How far the archive has got: the newest lamp event the database has committed, and when.
@@ -40,7 +45,9 @@ export class LiveHub {
     this.listeners.add(l);
     return () => this.listeners.delete(l);
   }
-  get clients() { return this.listeners.size; }
+  get clients() {
+    return this.listeners.size;
+  }
 
   broadcast(event: string, data: unknown) {
     for (const l of this.listeners) l(event, data);
@@ -48,7 +55,7 @@ export class LiveHub {
 
   private apply(s: LiveState): boolean {
     const cur = this.states.get(s.machine_id);
-    if (cur && (cur.ts > s.ts || (cur.ts === s.ts && cur.seq >= s.seq))) return false;   // stale
+    if (cur && (cur.ts > s.ts || (cur.ts === s.ts && cur.seq >= s.seq))) return false; // stale
     this.states.set(s.machine_id, s);
     return true;
   }
@@ -83,12 +90,15 @@ export class LiveHub {
 
   addCounts(rows: InsertedCount[]) {
     if (!this.shift.start) return;
-    const a = Date.parse(this.shift.start), b = Date.parse(this.shift.end);
+    const a = Date.parse(this.shift.start),
+      b = Date.parse(this.shift.end);
     for (const r of rows) {
       const t = new Date(r.ts).getTime();
-      if (t < a || t >= b) continue;   // late counts for an earlier shift go to the reports only
+      if (t < a || t >= b) continue; // late counts for an earlier shift go to the reports only
       const c = this.counts.get(r.machine_id) ?? { machine_id: r.machine_id, shift_start: this.shift.start, good: 0, reject: 0, rework: 0 };
-      c.good += r.good; c.reject += r.reject; c.rework += r.rework;
+      c.good += r.good;
+      c.reject += r.reject;
+      c.rework += r.rework;
       this.counts.set(r.machine_id, c);
       this.countDirty.add(r.machine_id);
     }
@@ -136,29 +146,38 @@ export class LiveHub {
     // was an unhandled rejection, which exits Bun. If the consumer itself fails, exit with a message
     // so the container restarts. (try/catch costs nothing per message while nothing throws.)
     (async () => {
-      for await (const m of msgs) try {
-        if (m.subject.startsWith(`${L}.count.`)) {
-          const c = m.json<LiveCount>();
-          if (c.shift_start !== this.shift.start) continue;   // an earlier shift
-          this.counts.set(c.machine_id, c);
-          pendingCounts.set(c.machine_id, c);
-          continue;
+      for await (const m of msgs)
+        try {
+          if (m.subject.startsWith(`${L}.count.`)) {
+            const c = m.json<LiveCount>();
+            if (c.shift_start !== this.shift.start) continue; // an earlier shift
+            this.counts.set(c.machine_id, c);
+            pendingCounts.set(c.machine_id, c);
+            continue;
+          }
+          if (m.subject.startsWith(`${L}.reason.`)) {
+            const r = m.json<LiveReason>();
+            if (this.newReason(r)) {
+              this.reasons.set(r.machine_id, r);
+              this.broadcast("reason", r);
+            }
+            continue;
+          }
+          if (m.subject.startsWith(`${L}.power.`)) {
+            const p = m.json<LivePower>();
+            // Heartbeats are forwarded too: the dashboard uses them to know the EMS is still talking.
+            if (this.applyPower(p)) this.broadcast("power", p);
+            continue;
+          }
+          const s = m.json<LiveState>();
+          if (this.apply(s)) this.broadcast("state", s);
+        } catch (e) {
+          console.error(`live message on ${m.subject} skipped:`, (e as Error).message);
         }
-        if (m.subject.startsWith(`${L}.reason.`)) {
-          const r = m.json<LiveReason>();
-          if (this.newReason(r)) { this.reasons.set(r.machine_id, r); this.broadcast("reason", r); }
-          continue;
-        }
-        if (m.subject.startsWith(`${L}.power.`)) {
-          const p = m.json<LivePower>();
-          // Heartbeats are forwarded too: the dashboard uses them to know the EMS is still talking.
-          if (this.applyPower(p)) this.broadcast("power", p);
-          continue;
-        }
-        const s = m.json<LiveState>();
-        if (this.apply(s)) this.broadcast("state", s);
-      } catch (e) { console.error(`live message on ${m.subject} skipped:`, (e as Error).message); }
-    })().catch((e) => { console.error("live stream consumer failed:", e); process.exit(1); });
+    })().catch((e) => {
+      console.error("live stream consumer failed:", e);
+      process.exit(1);
+    });
   }
 
   // A change seen by the live path: shown now (if it is newer than what is shown), and kept in
@@ -167,8 +186,7 @@ export class LiveHub {
     const seen_at = new Date().toISOString();
     for (const r of rows) {
       const code = codes.get(r.machine_id)!;
-      const s: LiveState = { machine_id: r.machine_id, machine: code, color_id: r.color_id, product_id: r.product_id,
-                             ts: r.ts.toISOString(), seq: Number(r.seq), seen_at };
+      const s: LiveState = { machine_id: r.machine_id, machine: code, color_id: r.color_id, product_id: r.product_id, ts: r.ts.toISOString(), seq: Number(r.seq), seen_at };
       if (!this.apply(s)) continue;
       this.broadcast("state", s);
       nc.publish(`${L}.${code}`, JSON.stringify(s));
@@ -179,7 +197,8 @@ export class LiveHub {
     for (const r of rows) {
       const x: LiveReason = { machine_id: r.machine_id, stop_ts: r.stop_ts.toISOString(), reason_id: r.reason_id };
       if (!this.newReason(x)) continue;
-      this.reasons.set(x.machine_id, x); this.broadcast("reason", x);
+      this.reasons.set(x.machine_id, x);
+      this.broadcast("reason", x);
       nc.publish(`${L}.reason.${codes.get(r.machine_id)}`, JSON.stringify(x));
     }
   }
@@ -196,7 +215,10 @@ export class LiveHub {
 
   // Rows the ingest committed: moves the archive watermark. Their lamp states were shown already.
   archived(rows: InsertedState[]) {
-    for (const r of rows) { const t = r.ts.toISOString(); if (t > this.archive.through) this.archive.through = t; }
+    for (const r of rows) {
+      const t = r.ts.toISOString();
+      if (t > this.archive.through) this.archive.through = t;
+    }
     this.archive.at = new Date().toISOString();
   }
 

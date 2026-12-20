@@ -11,7 +11,10 @@ export const CFX_STATE = { GREEN: 1100, YELLOW: 2200, RED: 5300, BLUE: 4500, WHI
 // TimeSpan as .NET writes it: [d.]hh:mm:ss.fffffff
 export const timeSpan = (ms: number) => {
   const s = Math.max(0, ms) / 1000;
-  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  const d = Math.floor(s / 86400),
+    h = Math.floor((s % 86400) / 3600),
+    m = Math.floor((s % 3600) / 60),
+    sec = s % 60;
   const p2 = (n: number) => String(n).padStart(2, "0");
   return `${d ? `${d}.` : ""}${p2(h)}:${p2(m)}:${p2(Math.floor(sec))}.${String(Math.round((sec % 1) * 1e7)).padStart(7, "0")}`;
 };
@@ -21,8 +24,13 @@ export async function connectCfx(url: string, site: string): Promise<{ send: Cfx
   const u = new URL(url);
   const container = rhea.create_container({ id: `cfx-endpoints-${site}` });
   const conn: Connection = container.connect({
-    host: u.hostname, port: Number(u.port || 5672), username: decodeURIComponent(u.username),
-    password: decodeURIComponent(u.password), reconnect: true, initial_reconnect_delay: 1000, max_reconnect_delay: 5000,
+    host: u.hostname,
+    port: Number(u.port || 5672),
+    username: decodeURIComponent(u.username),
+    password: decodeURIComponent(u.password),
+    reconnect: true,
+    initial_reconnect_delay: 1000,
+    max_reconnect_delay: 5000,
   });
   // null target: each message names its own destination in "to"
   const sender: Sender = conn.open_sender({ target: {} });
@@ -31,13 +39,24 @@ export async function connectCfx(url: string, site: string): Promise<{ send: Cfx
   let n = 0;
   const send: CfxSend = (handle, name, body, ts = Date.now()) => {
     const env = {
-      MessageName: name, Version: "2.0", TimeStamp: iso(ts), UniqueID: crypto.randomUUID(),
-      Source: handle, Target: null, RequestID: null, MessageBody: { $type: `${name}, CFX`, ...body },
+      MessageName: name,
+      Version: "2.0",
+      TimeStamp: iso(ts),
+      UniqueID: crypto.randomUUID(),
+      Source: handle,
+      Target: null,
+      RequestID: null,
+      MessageBody: { $type: `${name}, CFX`, ...body },
     };
     const key = `${handle}.${name}`;
     sender.send({
-      to: `/exchanges/cfx/${encodeURIComponent(key)}`, subject: key, message_id: env.UniqueID,
-      content_type: 'application/json; charset="utf-8"', creation_time: new Date(ts), reply_to: handle, durable: true,
+      to: `/exchanges/cfx/${encodeURIComponent(key)}`,
+      subject: key,
+      message_id: env.UniqueID,
+      content_type: 'application/json; charset="utf-8"',
+      creation_time: new Date(ts),
+      reply_to: handle,
+      durable: true,
       application_properties: { "cfx-topic": name.slice(0, name.lastIndexOf(".")), "cfx-message": name, "cfx-handle": handle },
       body: rhea.message.data_section(Buffer.from(JSON.stringify(env))),
     });

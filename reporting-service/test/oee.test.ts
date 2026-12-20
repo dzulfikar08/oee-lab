@@ -40,8 +40,16 @@ beforeAll(async () => {
   await sql`select setval('machine_id_seq', 40000)`;
   [{ id: mid }] = await sql`insert into machine (line_id, code, name) values (1, 'HC-001', 'Hand check') returning id`;
   await sql`insert into machine_product select ${mid}, id, 30 from product where code = 'P-101'`;
-  const ev = [["06:00", "GREEN"], ["07:30", "RED"], ["08:00", "GREEN"], ["10:00", "YELLOW"],
-              ["10:15", "GREEN"], ["12:00", "WHITE"], ["13:00", "GREEN"], ["14:00", "OFF"]];
+  const ev = [
+    ["06:00", "GREEN"],
+    ["07:30", "RED"],
+    ["08:00", "GREEN"],
+    ["10:00", "YELLOW"],
+    ["10:15", "GREEN"],
+    ["12:00", "WHITE"],
+    ["13:00", "GREEN"],
+    ["14:00", "OFF"],
+  ];
   let seq = 1;
   for (const [t, c] of ev) {
     await sql`insert into lamp_event (machine_id, ts, seq, color_id)
@@ -67,7 +75,7 @@ describe("OEE formula", () => {
 
   test("oee_metrics: edge cases", async () => {
     const [noTime] = await sql`select * from oee_metrics(0, 0, 0, 0, 0)`;
-    expect(noTime.oee).toBeNull();               // no planned time: OEE is undefined, not 0
+    expect(noTime.oee).toBeNull(); // no planned time: OEE is undefined, not 0
     const [allDown] = await sql`select * from oee_metrics(0, 3600, 0, 0, 0)`;
     expect(allDown.availability).toBe(0);
     expect(allDown.oee).toBe(0);
@@ -142,7 +150,7 @@ describe("definition versioning", () => {
     expect(near(asBefore.availability, 0.78125)).toBe(true);
     expect(near(asBefore.oee, (686 * 30) / 28800)).toBe(true);
 
-    const raw = await one(null, true);           // raw path applies the same definitions
+    const raw = await one(null, true); // raw path applies the same definitions
     expect(near(raw.oee, latest.oee)).toBe(true);
   });
 

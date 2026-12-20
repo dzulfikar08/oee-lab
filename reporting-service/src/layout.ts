@@ -24,31 +24,43 @@ const schema = {
     width: num(10, 1000),
     height: num(10, 1000),
     machines: {
-      type: "array", maxItems: 2000,
+      type: "array",
+      maxItems: 2000,
       items: {
-        type: "object", additionalProperties: false, required: ["machine_id", "x", "y", "w", "h", "rot"],
+        type: "object",
+        additionalProperties: false,
+        required: ["machine_id", "x", "y", "w", "h", "rot"],
         properties: { machine_id: { type: "integer", minimum: 1 }, x: num(-10, 1010), y: num(-10, 1010), w: num(0.5, 50), h: num(0.5, 50), rot: { enum: [0, 90] } },
       },
     },
     walkways: {
-      type: "array", maxItems: 500,
+      type: "array",
+      maxItems: 500,
       items: {
-        type: "object", additionalProperties: false, required: ["id", "points", "width"],
+        type: "object",
+        additionalProperties: false,
+        required: ["id", "points", "width"],
         properties: {
-          id, width: num(0.5, 10),
+          id,
+          width: num(0.5, 10),
           points: { type: "array", minItems: 2, maxItems: 200, items: { type: "array", minItems: 2, maxItems: 2, items: num(-10, 1010) } },
         },
       },
     },
     zones: {
-      type: "array", maxItems: 200,
-      items: { type: "object", additionalProperties: false, required: ["id", "label", "x", "y", "w", "h"],
-               properties: { id, label, x: num(-10, 1010), y: num(-10, 1010), w: num(1, 1000), h: num(1, 1000) } },
+      type: "array",
+      maxItems: 200,
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["id", "label", "x", "y", "w", "h"],
+        properties: { id, label, x: num(-10, 1010), y: num(-10, 1010), w: num(1, 1000), h: num(1, 1000) },
+      },
     },
     pois: {
-      type: "array", maxItems: 100,
-      items: { type: "object", additionalProperties: false, required: ["id", "label", "x", "y"],
-               properties: { id, label, x: num(-10, 1010), y: num(-10, 1010) } },
+      type: "array",
+      maxItems: 100,
+      items: { type: "object", additionalProperties: false, required: ["id", "label", "x", "y"], properties: { id, label, x: num(-10, 1010), y: num(-10, 1010) } },
     },
   },
 };
@@ -74,7 +86,11 @@ export async function checkLayout(sql: Sql, doc: unknown): Promise<string | null
 // First layout: each area is a hall, each line a row of machines along its own aisle,
 // halls joined by a perimeter walkway and a central corridor.
 const FOOTPRINT: Record<string, [number, number]> = {
-  moulding: [4, 2.5], smt: [5, 1.6], assembly: [2.6, 2], test: [2, 1.6], packing: [3, 2],
+  moulding: [4, 2.5],
+  smt: [5, 1.6],
+  assembly: [2.6, 2],
+  test: [2, 1.6],
+  packing: [3, 2],
 };
 const HALLS: Record<string, { x: number; y: number; w: number; h: number; label: string }> = {
   moulding: { x: 4, y: 4, w: 56, h: 41, label: "Moulding hall" },
@@ -91,12 +107,31 @@ export async function defaultLayout(sql: Sql): Promise<LayoutDoc> {
   const doc: LayoutDoc = { width: 150, height: 90, machines: [], walkways: [], zones: [], pois: [] };
   const r1 = (v: number) => Math.round(v * 2) / 2;
   // Perimeter loop and the central corridor
-  doc.walkways.push({ id: "perimeter", width: 2.4, points: [[4, 4], [146, 4], [146, 86], [4, 86], [4, 4]] });
-  doc.walkways.push({ id: "corridor", width: 3, points: [[4, 45], [146, 45]] });
+  doc.walkways.push({
+    id: "perimeter",
+    width: 2.4,
+    points: [
+      [4, 4],
+      [146, 4],
+      [146, 86],
+      [4, 86],
+      [4, 4],
+    ],
+  });
+  doc.walkways.push({
+    id: "corridor",
+    width: 3,
+    points: [
+      [4, 45],
+      [146, 45],
+    ],
+  });
   for (const [area, hall] of Object.entries(HALLS)) {
     // The hall's floor area sits inside the walkways that surround it.
-    const zx = hall.x + (hall.x <= 4 ? 1.5 : 1), zy = hall.y + 1.6;
-    const zr = hall.x + hall.w - (hall.x + hall.w >= 146 ? 1.5 : 1), zb = hall.y + hall.h - 1.6;
+    const zx = hall.x + (hall.x <= 4 ? 1.5 : 1),
+      zy = hall.y + 1.6;
+    const zr = hall.x + hall.w - (hall.x + hall.w >= 146 ? 1.5 : 1),
+      zb = hall.y + hall.h - 1.6;
     doc.zones.push({ id: `zone-${area}`, label: hall.label, x: zx, y: zy, w: zr - zx, h: zb - zy });
     const lines = [...new Set(rows.filter((r) => r.area === area).map((r) => r.line))];
     const pitch = (zb - zy - 2.5) / lines.length;
@@ -105,12 +140,26 @@ export async function defaultLayout(sql: Sql): Promise<LayoutDoc> {
     for (const sx of [hall.x, hall.x + hall.w].filter((x) => x > 4 && x < 146)) {
       const id = `spine-${Math.round(sx)}-${hall.y < 45 ? "n" : "s"}`;
       if (!doc.walkways.some((x) => x.id === id))
-        doc.walkways.push({ id, width: 2, points: [[sx, hall.y < 45 ? 4 : 45], [sx, hall.y < 45 ? 45 : 86]] });
+        doc.walkways.push({
+          id,
+          width: 2,
+          points: [
+            [sx, hall.y < 45 ? 4 : 45],
+            [sx, hall.y < 45 ? 45 : 86],
+          ],
+        });
     }
     lines.forEach((line, i) => {
       const aisleY = r1(zy + 3 + i * pitch);
       // Aisles run wall to wall, so they meet the perimeter or the spines.
-      doc.walkways.push({ id: `aisle-${line}`, width: 1.6, points: [[hall.x, aisleY], [hall.x + hall.w, aisleY]] });
+      doc.walkways.push({
+        id: `aisle-${line}`,
+        width: 1.6,
+        points: [
+          [hall.x, aisleY],
+          [hall.x + hall.w, aisleY],
+        ],
+      });
       const ms = rows.filter((r) => r.line === line);
       const step = (zr - zx - 3) / ms.length;
       ms.forEach((m, k) => {

@@ -48,9 +48,19 @@ for (const f of feeders) {
   const times = [...new Set([...Array.from({ length: Math.ceil((end - start) / HEARTBEAT) }, (_, i) => start + i * HEARTBEAT), ...changes])].sort((x, y) => x - y);
   for (const t of times) {
     const r = feederReading(feeders, outages, f.code, t);
-    void out.write(JSON.stringify({ topic: powerTopic(reg.site, f.code), payload: {
-      schema: "oee.power-state/1", feeder: f.code, seq: ++seq, ts: iso(t), energized: r.energized,
-      ...(r.energized ? { voltage_v: 400 } : { cause: r.cause, voltage_v: 0 }) } }) + "\n");
+    void out.write(
+      JSON.stringify({
+        topic: powerTopic(reg.site, f.code),
+        payload: {
+          schema: "oee.power-state/1",
+          feeder: f.code,
+          seq: ++seq,
+          ts: iso(t),
+          energized: r.energized,
+          ...(r.energized ? { voltage_v: 400 } : { cause: r.cause, voltage_v: 0 }),
+        },
+      }) + "\n",
+    );
     n++;
   }
   await out.flush();
@@ -72,8 +82,7 @@ for (const a of assets) {
     if (!stop) return;
     const r = operator.reasonFor(a, stop.color, or);
     if (r) {
-      const base = { schema: "oee.stop-reason/1", machine: a.code, stop_ts: iso(stop.ts), reason: r.reason,
-                     ...(r.failure ? { failure: r.failure, item: r.item } : {}) };
+      const base = { schema: "oee.stop-reason/1", machine: a.code, stop_ts: iso(stop.ts), reason: r.reason, ...(r.failure ? { failure: r.failure, item: r.item } : {}) };
       const entered = Math.min(end + or() * 8 * 60_000, Date.now());
       line(a, "reason", { ...base, seq: ++seq, ts: iso(Math.max(entered, stop.ts)) });
       if (r.failure && or() < 0.6) {
@@ -120,4 +129,6 @@ for (const a of assets) {
   stop = null;
 }
 await out.end();
-console.error(`backfill: ${assets.length} machines, ${feeders.length} feeders, ${outages.length} power outages, ${days.toFixed(0)} days, ${n} messages in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+console.error(
+  `backfill: ${assets.length} machines, ${feeders.length} feeders, ${outages.length} power outages, ${days.toFixed(0)} days, ${n} messages in ${((performance.now() - t0) / 1000).toFixed(1)} s`,
+);

@@ -9,4 +9,7 @@ export type LayoutRow = { revision: number; doc: LayoutDoc; note: string; create
 
 // Drawn size: a machine turned 90 degrees swaps width and depth.
 export const box = (m: PlacedMachine) => (m.rot === 90 ? { x: m.x, y: m.y, w: m.h, h: m.w } : { x: m.x, y: m.y, w: m.w, h: m.h });
-export const center = (m: PlacedMachine): Pt => { const b = box(m); return [b.x + b.w / 2, b.y + b.h / 2]; };
+export const center = (m: PlacedMachine): Pt => {
+  const b = box(m);
+  return [b.x + b.w / 2, b.y + b.h / 2];
+};

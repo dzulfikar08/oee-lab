@@ -31,7 +31,15 @@ impl Image {
         }
         let u32_at = |i: usize| ((r[i] as u32) << 16) | r[i + 1] as u32;
         let ms = r[6..10].iter().fold(0u64, |acc, w| (acc << 16) | *w as u64) as i64;
-        Some(Image { lamp: r[0], product: r[1], good: u32_at(2), reject: u32_at(4), change_ms: ms, changes: r[10], rework: u32_at(11) })
+        Some(Image {
+            lamp: r[0],
+            product: r[1],
+            good: u32_at(2),
+            reject: u32_at(4),
+            change_ms: ms,
+            changes: r[10],
+            rework: u32_at(11),
+        })
     }
 }
 
@@ -63,7 +71,10 @@ pub struct MachineState {
 }
 
 fn iso(ms: i64) -> String {
-    Utc.timestamp_millis_opt(ms).single().map(|t| t.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)).unwrap_or_default()
+    Utc.timestamp_millis_opt(ms)
+        .single()
+        .map(|t| t.to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
+        .unwrap_or_default()
 }
 
 /// Parts since the last read. A counter that went backwards was reset (PLC restart): count from zero.
@@ -71,8 +82,8 @@ fn delta(prev: Option<u32>, now: u32) -> u64 {
     match prev {
         None => 0,
         Some(p) if now >= p => (now - p) as u64,
-        Some(p) if p - now > u32::MAX / 2 => now.wrapping_sub(p) as u64,   // wrapped past u32::MAX
-        Some(_) => now as u64,                                            // reset
+        Some(p) if p - now > u32::MAX / 2 => now.wrapping_sub(p) as u64, // wrapped past u32::MAX
+        Some(_) => now as u64,                                           // reset
     }
 }
 
@@ -91,7 +102,8 @@ impl<'a> Edge<'a> {
         Out {
             topic: self.asset.subject("state"),
             payload: json!({ "schema": "oee.lamp-state/1", "machine": self.asset.code, "seq": st.seq, "ts": iso(ts_ms),
-                             "color": COLORS[img.lamp as usize], "product": self.product(img.product) }).to_string(),
+                             "color": COLORS[img.lamp as usize], "product": self.product(img.product) })
+            .to_string(),
         }
     }
 
@@ -103,7 +115,8 @@ impl<'a> Edge<'a> {
                 payload: json!({ "schema": "oee.part-count/1", "machine": self.asset.code, "seq": st.seq,
                                  "ts": iso(st.window_start), "window_s": self.window_ms / 1000,
                                  "product": self.product(st.window_product),
-                                 "good": st.window_good, "reject": st.window_reject, "rework": st.window_rework }).to_string(),
+                                 "good": st.window_good, "reject": st.window_reject, "rework": st.window_rework })
+                .to_string(),
             });
         }
         st.window_good = 0;
@@ -170,13 +183,29 @@ mod tests {
     use crate::assets::Product;
 
     fn asset() -> Asset {
-        Asset { code: "IM-001".into(), site: "sg01".into(), area: "moulding".into(), line: "im-l1".into(),
-                products: vec![Product { product: "P-101".into() }, Product { product: "P-102".into() }], cfx: None }
+        Asset {
+            code: "IM-001".into(),
+            site: "sg01".into(),
+            area: "moulding".into(),
+            line: "im-l1".into(),
+            products: vec![Product { product: "P-101".into() }, Product { product: "P-102".into() }],
+            cfx: None,
+        }
     }
     fn img(lamp: u16, product: u16, good: u32, reject: u32, change_ms: i64, changes: u16) -> Image {
-        Image { lamp, product, good, reject, change_ms, changes, rework: 0 }
+        Image {
+            lamp,
+            product,
+            good,
+            reject,
+            change_ms,
+            changes,
+            rework: 0,
+        }
     }
-    fn parsed(o: &Out) -> serde_json::Value { serde_json::from_str(&o.payload).unwrap() }
+    fn parsed(o: &Out) -> serde_json::Value {
+        serde_json::from_str(&o.payload).unwrap()
+    }
     const T0: i64 = 1_800_000_000_000; // a whole minute
 
     #[test]
@@ -227,9 +256,30 @@ mod tests {
         let a = asset();
         let e = Edge { asset: &a, window_ms: 15_000 };
         let mut st = MachineState::default();
-        e.on_image(&mut st, &Image { rework: 10, ..img(1, 0, 100, 2, T0, 1) }, T0 + 1_000);
-        e.on_image(&mut st, &Image { rework: 13, ..img(1, 0, 120, 3, T0, 1) }, T0 + 9_000);
-        let out = e.on_image(&mut st, &Image { rework: 13, ..img(1, 0, 120, 3, T0, 1) }, T0 + 15_100);
+        e.on_image(
+            &mut st,
+            &Image {
+                rework: 10,
+                ..img(1, 0, 100, 2, T0, 1)
+            },
+            T0 + 1_000,
+        );
+        e.on_image(
+            &mut st,
+            &Image {
+                rework: 13,
+                ..img(1, 0, 120, 3, T0, 1)
+            },
+            T0 + 9_000,
+        );
+        let out = e.on_image(
+            &mut st,
+            &Image {
+                rework: 13,
+                ..img(1, 0, 120, 3, T0, 1)
+            },
+            T0 + 15_100,
+        );
         let c = parsed(&out[0]);
         assert_eq!((c["good"].as_u64(), c["reject"].as_u64(), c["rework"].as_u64()), (Some(20), Some(1), Some(3)));
     }

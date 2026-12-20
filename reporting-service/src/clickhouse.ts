@@ -28,7 +28,9 @@ export async function ensureClickhouse() {
   const u = new URL(DATABASE_URL);
   const host = process.env.PG_HOST ?? `${u.hostname}:${u.port || 5432}`;
   const [h, port] = host.split(":");
-  const db = u.pathname.slice(1), user = decodeURIComponent(u.username), pw = decodeURIComponent(u.password);
+  const db = u.pathname.slice(1),
+    user = decodeURIComponent(u.username),
+    pw = decodeURIComponent(u.password);
   const q = (x: string) => `'${x.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`;
   const pg = (table: string) => `PostgreSQL(${q(`${h}:${port}`)}, ${q(db)}, ${q(table)}, ${q(user)}, ${q(pw)})`;
   await ch(`CREATE DATABASE IF NOT EXISTS ${PLANT_DB}`);
@@ -44,7 +46,8 @@ export async function ensureClickhouse() {
      ) PRIMARY KEY hour
        SOURCE(POSTGRESQL(host ${q(h)} port ${port} user ${q(user)} password ${q(pw)} db ${q(db)} table 'calendar_hour'))
        LAYOUT(COMPLEX_KEY_HASHED()) LIFETIME(MIN 3600 MAX 7200)`,
-  ]) await ch(ddl);
+  ])
+    await ch(ddl);
 }
 
 export const clickhouseEnabled = !!URL_;
@@ -63,14 +66,24 @@ const chTime = (iso: string) => iso.replace("T", " ").replace("Z", "");
 export async function clickhouseReport(p: { grain: string; from: string; to: string; by: string; machine: number | null; version: number | null }) {
   report ??= (await Bun.file(SQL_FILE).text()).replaceAll("PLANT_DB", PLANT_DB);
   const q = new URLSearchParams({
-    param_from: chTime(p.from), param_to: chTime(p.to), param_now: chTime(new Date().toISOString()),
-    param_site: SITE, param_grain: p.grain, param_by: p.by, param_machine: String(p.machine ?? 0), param_version: String(p.version ?? 0),
-    default_format: "JSONEachRow", output_format_json_quote_64bit_integers: "0",
+    param_from: chTime(p.from),
+    param_to: chTime(p.to),
+    param_now: chTime(new Date().toISOString()),
+    param_site: SITE,
+    param_grain: p.grain,
+    param_by: p.by,
+    param_machine: String(p.machine ?? 0),
+    param_version: String(p.version ?? 0),
+    default_format: "JSONEachRow",
+    output_format_json_quote_64bit_integers: "0",
   });
   const r = await fetch(`${URL_}/?${q}`, { method: "POST", body: report, headers: { Authorization: AUTH } });
   if (!r.ok) throw new Error(`clickhouse: ${(await r.text()).slice(0, 300)}`);
-  return (await r.text()).split("\n").filter(Boolean).map((l) => {
-    const x = JSON.parse(l);
-    return { ...x, bucket: new Date(x.bucket.replace(" ", "T") + "Z").toISOString(), machine_id: p.by === "machine" ? x.machine_id : null };
-  });
+  return (await r.text())
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => {
+      const x = JSON.parse(l);
+      return { ...x, bucket: new Date(x.bucket.replace(" ", "T") + "Z").toISOString(), machine_id: p.by === "machine" ? x.machine_id : null };
+    });
 }

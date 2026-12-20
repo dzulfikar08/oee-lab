@@ -10,7 +10,10 @@ const MIGRATIONS = join(import.meta.dir, "../db/migrations");
 // restarts, so "healthy" can come and go once. Wait until a real connection works.
 async function waitForDb(sql: Sql) {
   for (let i = 0; ; i++) {
-    try { await sql`select 1`; return; } catch (e) {
+    try {
+      await sql`select 1`;
+      return;
+    } catch (e) {
       if (i >= 60) throw e;
       if (i % 5 === 0) console.log(`waiting for the database (${(e as Error).message})`);
       await new Promise((r) => setTimeout(r, 1000));
@@ -72,11 +75,13 @@ export async function migrate(sql: Sql) {
 }
 
 type Assets = {
-  site: string; timezone: string; day_start: string; shifts: number;
+  site: string;
+  timezone: string;
+  day_start: string;
+  shifts: number;
   feeders?: { code: string; name: string; parent: string | null }[];
   products: { code: string; name: string }[];
-  machines: { code: string; name: string; site: string; area: string; line: string; feeder?: string;
-              products: { product: string; nominal_cycle_s: number }[] }[];
+  machines: { code: string; name: string; site: string; area: string; line: string; feeder?: string; products: { product: string; nominal_cycle_s: number }[] }[];
 };
 
 // Idempotent: inserts what is missing, never rewrites existing rows.
@@ -126,19 +131,23 @@ export async function loadAssets(sql: Sql, file = process.env.ASSETS ?? join(CON
 
 // Reason catalogue and the ISO 14224 code lists it refers to. Insert-only, like the assets.
 export async function loadReasons(sql: Sql, file = join(CONTRACT_DIR, "reasons/catalogue.json")) {
-  type C = { iso14224: Record<"failure_modes" | "failure_mechanisms" | "failure_causes", { code: string; name: string }[]>;
-             reasons: { code: string; name: string; element: string; failure: boolean; mode?: string; mechanism?: string }[] };
+  type C = {
+    iso14224: Record<"failure_modes" | "failure_mechanisms" | "failure_causes", { code: string; name: string }[]>;
+    reasons: { code: string; name: string; element: string; failure: boolean; mode?: string; mechanism?: string }[];
+  };
   const c: C = await Bun.file(file).json();
   await sql.begin(async (tx) => {
-    for (const [table, list] of [["iso14224_failure_mode", c.iso14224.failure_modes],
-                                 ["iso14224_failure_mechanism", c.iso14224.failure_mechanisms],
-                                 ["iso14224_failure_cause", c.iso14224.failure_causes]] as const)
+    for (const [table, list] of [
+      ["iso14224_failure_mode", c.iso14224.failure_modes],
+      ["iso14224_failure_mechanism", c.iso14224.failure_mechanisms],
+      ["iso14224_failure_cause", c.iso14224.failure_causes],
+    ] as const)
       await tx`insert into ${tx(table)} (code, name) select * from jsonb_to_recordset(${tx.json(list)}::jsonb) as x(code text, name text)
                on conflict (code) do nothing`;
     await tx`insert into reason_code (code, name, iso22400_element, is_failure, default_mode, default_mechanism)
              select code, name, element, failure, mode, mechanism
              from jsonb_to_recordset(${tx.json(c.reasons)}::jsonb) as x(code text, name text, element text, failure boolean, mode text, mechanism text)
-             where not exists (select 1 from reason_code r where r.code = x.code)`;   // no sequence numbers used up (loadAssets)
+             where not exists (select 1 from reason_code r where r.code = x.code)`; // no sequence numbers used up (loadAssets)
   });
 }
 

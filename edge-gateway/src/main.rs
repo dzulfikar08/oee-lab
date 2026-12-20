@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio_modbus::client::{tcp, Reader};
+use tokio_modbus::client::{Reader, tcp};
 use tokio_modbus::prelude::{Slave, SlaveContext};
 use tracing::{info, warn};
 
@@ -59,7 +59,7 @@ async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt().with_target(false).init();
     let modbus_addr = env_s("MODBUS_ADDR", "127.0.0.1:5020");
     let nats_url = env_s("NATS_URL", "nats://127.0.0.1:4222");
-    let assets_path = env_s("ASSETS", "../contract/assets/plant-sg01.json");   // the plant's register
+    let assets_path = env_s("ASSETS", "../contract/assets/plant-sg01.json"); // the plant's register
     let outbox_path = env_s("OUTBOX", "outbox.db");
     let poll_ms: u64 = env("POLL_MS", 100);
     let window_ms: i64 = env::<i64>("WINDOW_S", 15) * 1000;
@@ -72,8 +72,11 @@ async fn main() -> anyhow::Result<()> {
     let outbox = Arc::new(Mutex::new(Outbox::open(&outbox_path)?));
     let saved = outbox.lock().unwrap().load_states()?;
     let stats = Arc::new(Stats::default());
-    info!("{} machines, Modbus {modbus_addr}, NATS {nats_url}, outbox {outbox_path} ({} waiting)",
-          assets.len(), outbox.lock().unwrap().pending()?);
+    info!(
+        "{} machines, Modbus {modbus_addr}, NATS {nats_url}, outbox {outbox_path} ({} waiting)",
+        assets.len(),
+        outbox.lock().unwrap().pending()?
+    );
 
     // ---------------------------------------------------------------- pollers
     let socket = tokio::net::lookup_host(&modbus_addr).await?.next().ok_or_else(|| anyhow::anyhow!("cannot resolve {modbus_addr}"))?;
@@ -81,11 +84,22 @@ async fn main() -> anyhow::Result<()> {
         // unit id = position in the register + 1; CFX machines report through the cfx-adapter
         let units: Vec<usize> = (0..assets.len()).filter(|&i| i % connections == part && assets[i].cfx.is_none()).collect();
         let (assets, outbox, stats) = (assets.clone(), outbox.clone(), stats.clone());
-        let mut states: HashMap<usize, MachineState> =
-            units.iter().map(|&i| (i, saved.get(&assets[i].code).cloned().unwrap_or_else(|| MachineState {
-                // sequence numbers start at boot time, so they keep rising for a new gateway
-                seq: (now_ms() as u64) * 1000, ..Default::default() }))).collect();
-        for s in states.values_mut() { s.online = false; }
+        let mut states: HashMap<usize, MachineState> = units
+            .iter()
+            .map(|&i| {
+                (
+                    i,
+                    saved.get(&assets[i].code).cloned().unwrap_or_else(|| MachineState {
+                        // sequence numbers start at boot time, so they keep rising for a new gateway
+                        seq: (now_ms() as u64) * 1000,
+                        ..Default::default()
+                    }),
+                )
+            })
+            .collect();
+        for s in states.values_mut() {
+            s.online = false;
+        }
         tokio::spawn(async move {
             let mut ctx = None;
             loop {
@@ -93,7 +107,10 @@ async fn main() -> anyhow::Result<()> {
                 if ctx.is_none() {
                     match tokio::time::timeout(Duration::from_secs(2), tcp::connect(socket)).await {
                         Ok(Ok(c)) => ctx = Some(c),
-                        _ => { tokio::time::sleep(Duration::from_secs(1)).await; continue; }
+                        _ => {
+                            tokio::time::sleep(Duration::from_secs(1)).await;
+                            continue;
+                        }
                     }
                 }
                 let mut out: Vec<Out> = vec![];
@@ -102,7 +119,10 @@ async fn main() -> anyhow::Result<()> {
                     let e = Edge { asset: &assets[i], window_ms };
                     let st = states.get_mut(&i).unwrap();
                     let now = now_ms();
-                    if broken { out.extend(e.on_offline(st, now)); continue; }
+                    if broken {
+                        out.extend(e.on_offline(st, now));
+                        continue;
+                    }
                     let c = ctx.as_mut().unwrap();
                     c.set_slave(Slave((i + 1) as u8));
                     match tokio::time::timeout(Duration::from_millis(500), c.read_holding_registers(0, REGISTERS)).await {
@@ -113,10 +133,15 @@ async fn main() -> anyhow::Result<()> {
                         // the PLC answered with an exception: it is there but has nothing for us (no power)
                         Ok(Ok(Err(_exception))) => out.extend(e.on_offline(st, now)),
                         // transport error or timeout: drop the connection and try again next cycle
-                        _ => { broken = true; out.extend(e.on_offline(st, now)); }
+                        _ => {
+                            broken = true;
+                            out.extend(e.on_offline(st, now));
+                        }
                     }
                 }
-                if broken { ctx = None; }
+                if broken {
+                    ctx = None;
+                }
                 let changed: Vec<(String, &MachineState)> = units.iter().map(|&i| (assets[i].code.clone(), &states[&i])).collect();
                 if let Err(err) = outbox.lock().unwrap().commit(&out, &changed, now_ms()) {
                     warn!("outbox write failed: {err}");
@@ -180,10 +205,12 @@ async fn main() -> anyhow::Result<()> {
         let partitions: usize = env("PARTITIONS", 4);
         tokio::spawn(async move {
             let cfg = |name: String, subject: String| async_nats::jetstream::stream::Config {
-                name, subjects: vec![subject], max_age: Duration::from_secs(7 * 24 * 3600), ..Default::default()
+                name,
+                subjects: vec![subject],
+                max_age: Duration::from_secs(7 * 24 * 3600),
+                ..Default::default()
             };
-            let all = std::iter::once(cfg("PLANT".into(), format!("oee.v1.{site}.>")))
-                .chain((0..partitions).map(|i| cfg(format!("PLANT_{i}"), format!("oee.{i}.v1.{site}.>"))));
+            let all = std::iter::once(cfg("PLANT".into(), format!("oee.v1.{site}.>"))).chain((0..partitions).map(|i| cfg(format!("PLANT_{i}"), format!("oee.{i}.v1.{site}.>"))));
             for c in all {
                 while let Err(e) = js.get_or_create_stream(c.clone()).await {
                     warn!("plant stream {} not ready: {e}", c.name);
@@ -201,8 +228,12 @@ async fn main() -> anyhow::Result<()> {
             let mut batch = vec![];
             loop {
                 let n = ack_rx.recv_many(&mut batch, 4000).await;
-                if n == 0 { break; }
-                if let Err(e) = outbox.lock().unwrap().delete(&batch) { warn!("outbox delete failed: {e}"); }
+                if n == 0 {
+                    break;
+                }
+                if let Err(e) = outbox.lock().unwrap().delete(&batch) {
+                    warn!("outbox delete failed: {e}");
+                }
                 stats.acked.fetch_add(n as u64, Relaxed);
                 batch.clear();
             }
@@ -224,12 +255,26 @@ async fn main() -> anyhow::Result<()> {
                     last_sent = 0;
                     tokio::time::sleep(Duration::from_millis(500)).await;
                 }
-                if !stats.connected.load(Relaxed) { tokio::time::sleep(Duration::from_millis(100)).await; continue; }
-                let rows = match outbox.lock().unwrap().next(last_sent, 1000) { Ok(r) => r, Err(e) => { warn!("outbox read failed: {e}"); vec![] } };
-                if rows.is_empty() { tokio::time::sleep(Duration::from_millis(5)).await; continue; }
+                if !stats.connected.load(Relaxed) {
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                    continue;
+                }
+                let rows = match outbox.lock().unwrap().next(last_sent, 1000) {
+                    Ok(r) => r,
+                    Err(e) => {
+                        warn!("outbox read failed: {e}");
+                        vec![]
+                    }
+                };
+                if rows.is_empty() {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                    continue;
+                }
                 for (id, topic, payload) in rows {
                     let permit = slots.clone().acquire_owned().await.unwrap();
-                    if failed.load(Relaxed) { break; }
+                    if failed.load(Relaxed) {
+                        break;
+                    }
                     // rows written before the switch from MQTT carry the topic form oee/v1/...
                     let subject = topic.replace('/', ".");
                     match js.publish(subject, payload.into()).await {
@@ -237,15 +282,26 @@ async fn main() -> anyhow::Result<()> {
                             let (ack_tx, failed) = (ack_tx.clone(), failed.clone());
                             tokio::spawn(async move {
                                 match confirm.await {
-                                    Ok(_) => { let _ = ack_tx.send(id); }
-                                    Err(e) => { if !failed.swap(true, Relaxed) { warn!("publish not confirmed: {e}; resending"); } }
+                                    Ok(_) => {
+                                        let _ = ack_tx.send(id);
+                                    }
+                                    Err(e) => {
+                                        if !failed.swap(true, Relaxed) {
+                                            warn!("publish not confirmed: {e}; resending");
+                                        }
+                                    }
                                 }
                                 drop(permit);
                             });
                             stats.published.fetch_add(1, Relaxed);
                             last_sent = id;
                         }
-                        Err(e) => { if !failed.swap(true, Relaxed) { warn!("publish failed: {e}; resending"); } break; }
+                        Err(e) => {
+                            if !failed.swap(true, Relaxed) {
+                                warn!("publish failed: {e}; resending");
+                            }
+                            break;
+                        }
                     }
                 }
             }
@@ -269,10 +325,19 @@ async fn main() -> anyhow::Result<()> {
                     "poll_cycles": stats.cycles.load(Relaxed), "last_cycle_ms": stats.last_cycle_ms.load(Relaxed),
                     "enqueued": stats.enqueued.load(Relaxed), "published": stats.published.load(Relaxed),
                     "acked": stats.acked.load(Relaxed), "sessions": stats.reconnects.load(Relaxed),
-                }).to_string();
+                })
+                .to_string();
                 let mut buf = [0u8; 1024];
                 let _ = sock.read(&mut buf).await;
-                let _ = sock.write_all(format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\naccess-control-allow-origin: *\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len()).as_bytes()).await;
+                let _ = sock
+                    .write_all(
+                        format!(
+                            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\naccess-control-allow-origin: *\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                            body.len()
+                        )
+                        .as_bytes(),
+                    )
+                    .await;
             }
         });
     }

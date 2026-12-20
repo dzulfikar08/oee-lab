@@ -3,7 +3,12 @@
 import { describe, expect, test } from "bun:test";
 import { LiveHub } from "../src/live";
 
-const nc = { published: [] as string[], publish(s: string) { this.published.push(s); } };
+const nc = {
+  published: [] as string[],
+  publish(s: string) {
+    this.published.push(s);
+  },
+};
 const codes = new Map([[1, "M-001"]]);
 const row = (ts: string, seq: number, color_id: number) => ({ machine_id: 1, ts: new Date(ts), seq, color_id, product_id: null });
 
@@ -15,9 +20,9 @@ describe("live hub", () => {
     // @ts-expect-error a stand-in for the NATS connection
     hub.showStates(nc, [row("2026-12-11T10:00:05Z", 2, 3)], codes);
     // @ts-expect-error same
-    hub.showStates(nc, [row("2026-12-11T10:00:05Z", 2, 3)], codes);   // the same message again
+    hub.showStates(nc, [row("2026-12-11T10:00:05Z", 2, 3)], codes); // the same message again
     // @ts-expect-error same
-    hub.showStates(nc, [row("2026-12-11T10:00:01Z", 1, 1)], codes);   // older, arriving late
+    hub.showStates(nc, [row("2026-12-11T10:00:01Z", 1, 1)], codes); // older, arriving late
     expect(seen).toEqual(["state:3"]);
     expect(nc.published).toEqual(["oee.live.v1.sg01.M-001"]);
     expect(hub.states.get(1)?.color_id).toBe(3);

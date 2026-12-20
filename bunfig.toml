@@ -13,3 +13,8 @@ ignorePatterns = ["reporting-service/bench/", "machine-app/tools/", "tools/", "c
 # with `void` and a comment saying who handles its errors.
 "@typescript-eslint/no-floating-promises" = "error"
 "@typescript-eslint/await-thenable" = "error"
+
+[fmt]
+# One-time reformat on 2026-12-20; CI checks it (bun fmt --check). 200 columns keeps the dense
+# one-line style closest to the hand formatting. Ignored paths: .prettierignore.
+printWidth = 200

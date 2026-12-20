@@ -6,13 +6,12 @@
 // The EMS (power meters) also lives here. A small local UI shows what the machines show.
 import mqtt, { type MqttClient } from "mqtt";
 import { ServerTCP } from "modbus-serial";
-import { Counter, Machine, Operator, loadRegister, loadFeeders, loadCatalogue, topic, powerTopic,
-         type Color, type Asset, type Cause, type Outage } from "./model";
+import { Counter, Machine, Operator, loadRegister, loadFeeders, loadCatalogue, topic, powerTopic, type Color, type Asset, type Cause, type Outage } from "./model";
 import { connectCfx, CFX_STATE, timeSpan } from "./cfx";
 
 const MQTT_URL = process.env.MQTT_URL ?? "mqtt://localhost:1883";
 const N = Number(process.env.MACHINES ?? 200);
-const LIVELY = Number(process.env.LIVELY ?? 20);       // speeds up state changes for a lively demo
+const LIVELY = Number(process.env.LIVELY ?? 20); // speeds up state changes for a lively demo
 const MODE = (process.env.MODE ?? "direct") as "direct" | "gateway";
 const MODBUS_PORT = Number(process.env.MODBUS_PORT ?? 5020);
 // With a gateway the PLC counters tick every second and the gateway windows them.
@@ -39,9 +38,11 @@ if (MODE === "direct") {
 // The operator HMI: stop reasons (and the malformed-message demo).
 const hmi = mqtt.connect(MQTT_URL, { clientId: `hmi-${reg.site}`, clean: true, reconnectPeriod: 1000 });
 await Promise.all([...clients.values(), hmi].map((c) => new Promise<void>((r) => (c.connected ? r() : c.once("connect", () => r())))));
-console.log(MODE === "direct"
-  ? `machines: ${assets.length} on ${clients.size} edge connections to ${MQTT_URL}`
-  : `machines: ${assets.length} PLCs on Modbus TCP :${MODBUS_PORT} (unit id = machine number), for the edge gateway`);
+console.log(
+  MODE === "direct"
+    ? `machines: ${assets.length} on ${clients.size} edge connections to ${MQTT_URL}`
+    : `machines: ${assets.length} PLCs on Modbus TCP :${MODBUS_PORT} (unit id = machine number), for the edge gateway`,
+);
 
 const operator = new Operator(await loadCatalogue());
 const cfxMachines = assets.filter((a) => a.cfx);
@@ -50,21 +51,33 @@ if (cfx) console.log(`CFX endpoints: ${cfxMachines.length} machines on ${new URL
 
 // UI listeners (server-sent events from this process, not from the broker).
 const ui = new Set<(e: string, d: unknown) => void>();
-const tell = (e: string, d: unknown) => { for (const l of ui) l(e, d); };
+const tell = (e: string, d: unknown) => {
+  for (const l of ui) l(e, d);
+};
 const sent = { state: 0, count: 0, duplicates: 0, malformed: 0, power: 0, reason: 0, cfx: 0 };
 
 // Sequence numbers start at boot time (ms) so they keep rising across restarts.
 const bootSeq = Date.now();
 // The PLC register image a gateway reads (see edge-gateway/README.md for the map).
 type Plc = { lamp: number; product: number; good: number; reject: number; rework: number; changeTs: number; changes: number };
-type Sim = { m: Machine; c: Counter; last: number; timer?: ReturnType<typeof setTimeout>; seq: number; plc: Plc; stopTs: number; reasonSeq: number;
-             cfxState?: { code: number; since: number }; recipe?: string };
+type Sim = {
+  m: Machine;
+  c: Counter;
+  last: number;
+  timer?: ReturnType<typeof setTimeout>;
+  seq: number;
+  plc: Plc;
+  stopTs: number;
+  reasonSeq: number;
+  cfxState?: { code: number; since: number };
+  recipe?: string;
+};
 const LAMP_CODE: Record<Color, number> = { OFF: 0, GREEN: 1, YELLOW: 2, RED: 3, BLUE: 4, WHITE: 5 };
 const sims = new Map<string, Sim>();
 
 // ---------------------------------------------------------------- power (the EMS side)
-const outages: Outage[] = [];             // active ones
-let emsQuietUntil = 0;                    // demo: the EMS stops reporting
+const outages: Outage[] = []; // active ones
+let emsQuietUntil = 0; // demo: the EMS stops reporting
 const ems = mqtt.connect(MQTT_URL, { clientId: `ems-${reg.site}`, clean: true, reconnectPeriod: 1000 });
 await new Promise<void>((r) => (ems.connected ? r() : ems.once("connect", () => r())));
 const emsSeq = new Map<string, number>(feeders.map((f) => [f.code, Date.now()]));
@@ -77,7 +90,11 @@ const chainOf = (leaf: string) => {
 const reading = (feeder: string, t = Date.now()) => {
   const own = outages.find((o) => o.feeder === feeder && o.from <= t && t < o.to);
   if (own) return { energized: false, cause: own.cause as string };
-  if (chainOf(feeder).slice(1).some((up) => outages.some((o) => o.feeder === up && o.from <= t && t < o.to)))
+  if (
+    chainOf(feeder)
+      .slice(1)
+      .some((up) => outages.some((o) => o.feeder === up && o.from <= t && t < o.to))
+  )
     return { energized: false, cause: "UNKNOWN" };
   return { energized: true };
 };
@@ -88,20 +105,31 @@ function publishPower(feeder: string) {
   const r = reading(feeder);
   const seq = emsSeq.get(feeder)! + 1;
   emsSeq.set(feeder, seq);
-  ems.publish(powerTopic(reg.site, feeder), JSON.stringify({
-    schema: "oee.power-state/1", feeder, seq, ts: new Date().toISOString(), energized: r.energized,
-    ...(r.energized ? { voltage_v: 400 } : { cause: r.cause, voltage_v: 0 }),
-  }), { qos: 1 });
+  ems.publish(
+    powerTopic(reg.site, feeder),
+    JSON.stringify({
+      schema: "oee.power-state/1",
+      feeder,
+      seq,
+      ts: new Date().toISOString(),
+      energized: r.energized,
+      ...(r.energized ? { voltage_v: 400 } : { cause: r.cause, voltage_v: 0 }),
+    }),
+    { qos: 1 },
+  );
   sent.power++;
 }
 const powerSnapshot = () => feeders.map((f) => ({ feeder: f.code, name: f.name, ...reading(f.code) }));
-const emsHeartbeat = () => { for (const f of feeders) publishPower(f.code); tell("power", { feeders: powerSnapshot(), emsQuiet: Date.now() < emsQuietUntil }); };
+const emsHeartbeat = () => {
+  for (const f of feeders) publishPower(f.code);
+  tell("power", { feeders: powerSnapshot(), emsQuiet: Date.now() < emsQuietUntil });
+};
 setInterval(emsHeartbeat, 60_000);
 
 function publish(a: Asset, kind: "state" | "count", payload: object) {
-  if (!powered(a)) return;   // a machine without power says nothing
-  if (a.cfx) return;         // a CFX endpoint reports through cfxState / cfxWork
-  if (MODE === "gateway") return;   // the gateway reads the PLC instead
+  if (!powered(a)) return; // a machine without power says nothing
+  if (a.cfx) return; // a CFX endpoint reports through cfxState / cfxWork
+  if (MODE === "gateway") return; // the gateway reads the PLC instead
   const body = JSON.stringify(payload);
   const client = clients.get(a.line)!;
   client.publish(topic(a, kind), body, { qos: 1 });
@@ -116,7 +144,10 @@ function publishState(s: Sim, ts: number, restart = false) {
   const a = s.m.asset;
   const payload = { schema: "oee.lamp-state/1", machine: a.code, seq: ++s.seq, ts: new Date(ts).toISOString(), color: s.m.color, product: s.m.product };
   s.plc.lamp = LAMP_CODE[s.m.color];
-  s.plc.product = Math.max(0, a.products.findIndex((p) => p.product === s.m.product));
+  s.plc.product = Math.max(
+    0,
+    a.products.findIndex((p) => p.product === s.m.product),
+  );
   s.plc.changeTs = ts;
   s.plc.changes = (s.plc.changes + 1) & 0xffff;
   s.stopTs = ts;
@@ -132,8 +163,17 @@ function publishCount(s: Sim) {
     s.plc.good = (s.plc.good + c.good) >>> 0;
     s.plc.reject = (s.plc.reject + c.reject) >>> 0;
     s.plc.rework = (s.plc.rework + c.rework) >>> 0;
-    publish(a, "count", { schema: "oee.part-count/1", machine: a.code, seq: ++s.seq, ts: new Date(c.ts).toISOString(),
-                          window_s: c.window_s, product: c.product, good: c.good, reject: c.reject, rework: c.rework });
+    publish(a, "count", {
+      schema: "oee.part-count/1",
+      machine: a.code,
+      seq: ++s.seq,
+      ts: new Date(c.ts).toISOString(),
+      window_s: c.window_s,
+      product: c.product,
+      good: c.good,
+      reject: c.reject,
+      rework: c.rework,
+    });
     cfxWork(s, c);
   };
 }
@@ -146,15 +186,22 @@ function cfxState(s: Sim, ts: number) {
   if (s.recipe !== s.m.product) {
     s.recipe = s.m.product;
     const p = a.products.find((x) => x.product === s.m.product);
-    cfx.send(a.cfx, "CFX.Production.RecipeActivated", { RecipeName: s.m.product, Revision: "1", Lane: 1, Stage: null,
-      ExpectedCycleTime: p?.nominal_cycle_s ?? 0, ExpectedUnitsPerWorkTransaction: 1 }, ts);
+    cfx.send(
+      a.cfx,
+      "CFX.Production.RecipeActivated",
+      { RecipeName: s.m.product, Revision: "1", Lane: 1, Stage: null, ExpectedCycleTime: p?.nominal_cycle_s ?? 0, ExpectedUnitsPerWorkTransaction: 1 },
+      ts,
+    );
     sent.cfx++;
   }
   const code = CFX_STATE[s.m.color];
   const old = s.cfxState ?? { code, since: ts };
   const body = { OldState: old.code, OldStateDuration: timeSpan(ts - old.since), NewState: code, RelatedFault: null };
   cfx.send(a.cfx, "CFX.ResourcePerformance.StationStateChanged", body, ts);
-  if (Math.random() < DUP_RATE) { cfx.send(a.cfx, "CFX.ResourcePerformance.StationStateChanged", body, ts); sent.duplicates++; }
+  if (Math.random() < DUP_RATE) {
+    cfx.send(a.cfx, "CFX.ResourcePerformance.StationStateChanged", body, ts);
+    sent.duplicates++;
+  }
   s.cfxState = { code, since: ts };
   sent.cfx++;
 }
@@ -165,20 +212,29 @@ function cfxWork(s: Sim, c: { ts: number; good: number; reject: number }) {
   if (!cfx || !a.cfx || !powered(a) || c.good + c.reject === 0) return;
   const tx = crypto.randomUUID();
   const units = [...Array(c.good).fill("Pass"), ...Array(c.reject).fill("Fail")].map((status, i) => ({
-    UnitIdentifier: `${a.code}-${tx.slice(0, 8)}-${i + 1}`, PositionNumber: i + 1, PositionName: null,
-    X: 0, Y: 0, Rotation: 0, FlipX: false, FlipY: false, Status: status }));
-  const body = { TransactionID: tx, Result: c.good ? "Completed" : "Failed", PrimaryIdentifier: null, HermesIdentifier: null,
-                 UnitCount: units.length, Units: units, PerformanceImpacts: [] };
+    UnitIdentifier: `${a.code}-${tx.slice(0, 8)}-${i + 1}`,
+    PositionNumber: i + 1,
+    PositionName: null,
+    X: 0,
+    Y: 0,
+    Rotation: 0,
+    FlipX: false,
+    FlipY: false,
+    Status: status,
+  }));
+  const body = { TransactionID: tx, Result: c.good ? "Completed" : "Failed", PrimaryIdentifier: null, HermesIdentifier: null, UnitCount: units.length, Units: units, PerformanceImpacts: [] };
   cfx.send(a.cfx, "CFX.Production.WorkCompleted", body, c.ts);
-  if (Math.random() < DUP_RATE) { cfx.send(a.cfx, "CFX.Production.WorkCompleted", body, c.ts); sent.duplicates++; }
+  if (Math.random() < DUP_RATE) {
+    cfx.send(a.cfx, "CFX.Production.WorkCompleted", body, c.ts);
+    sent.duplicates++;
+  }
   sent.cfx++;
 }
 
 // ---------------------------------------------------------------- stop reasons (the HMI)
 function publishReason(s: Sim, stopTs: number, r: { reason: string; failure?: { mode: string; mechanism: string; cause?: string }; item?: string; note?: string }) {
   const a = s.m.asset;
-  const payload = { schema: "oee.stop-reason/1", machine: a.code, seq: ++s.reasonSeq, ts: new Date().toISOString(),
-                    stop_ts: new Date(stopTs).toISOString(), ...r };
+  const payload = { schema: "oee.stop-reason/1", machine: a.code, seq: ++s.reasonSeq, ts: new Date().toISOString(), stop_ts: new Date(stopTs).toISOString(), ...r };
   hmi.publish(topic(a, "reason"), JSON.stringify(payload), { qos: 1 });
   sent.reason++;
   tell("reason", payload);
@@ -187,35 +243,38 @@ function publishReason(s: Sim, stopTs: number, r: { reason: string; failure?: { 
 function operatorEntersReason(s: Sim, stopTs: number, color: Color) {
   const r = operator.reasonFor(s.m.asset, color, Math.random);
   if (!r) return;
-  setTimeout(() => {
-    if (!powered(s.m.asset)) return;
-    publishReason(s, stopTs, r);
-    if (r.failure && Math.random() < 0.6)
-      setTimeout(() => publishReason(s, stopTs, { ...r, failure: { ...r.failure!, cause: operator.causeFor(Math.random) } }),
-                 (30 + Math.random() * 90) * 1000);
-  }, (3 + Math.random() * 27) * 1000 * (20 / Math.max(1, LIVELY)));
+  setTimeout(
+    () => {
+      if (!powered(s.m.asset)) return;
+      publishReason(s, stopTs, r);
+      if (r.failure && Math.random() < 0.6) setTimeout(() => publishReason(s, stopTs, { ...r, failure: { ...r.failure!, cause: operator.causeFor(Math.random) } }), (30 + Math.random() * 90) * 1000);
+    },
+    (3 + Math.random() * 27) * 1000 * (20 / Math.max(1, LIVELY)),
+  );
 }
 
 function schedule(s: Sim) {
   clearTimeout(s.timer);
-  if (!powered(s.m.asset)) return;   // dark until power returns
-  s.timer = setTimeout(() => {
-    const now = Date.now();
-    s.c.advance(s.last, now, s.m.color, s.m.product, publishCount(s));
-    s.last = now;
-    if (s.m.step(now)) publishState(s, now);
-    schedule(s);
-  }, Math.max(0, s.m.nextAt() - Date.now()));
+  if (!powered(s.m.asset)) return; // dark until power returns
+  s.timer = setTimeout(
+    () => {
+      const now = Date.now();
+      s.c.advance(s.last, now, s.m.color, s.m.product, publishCount(s));
+      s.last = now;
+      if (s.m.step(now)) publishState(s, now);
+      schedule(s);
+    },
+    Math.max(0, s.m.nextAt() - Date.now()),
+  );
 }
 
 const t0 = Date.now();
 for (const a of assets) {
   const m = new Machine(a, t0 & 0xffff, LIVELY);
-  const s: Sim = { m, c: new Counter(m, WINDOW_MS), last: t0, seq: bootSeq, stopTs: t0, reasonSeq: bootSeq,
-                   plc: { lamp: 0, product: 0, good: 0, reject: 0, rework: 0, changeTs: t0, changes: 0 } };
+  const s: Sim = { m, c: new Counter(m, WINDOW_MS), last: t0, seq: bootSeq, stopTs: t0, reasonSeq: bootSeq, plc: { lamp: 0, product: 0, good: 0, reject: 0, rework: 0, changeTs: t0, changes: 0 } };
   sims.set(a.code, s);
   m.start(t0);
-  publishState(s, t0);   // on (re)connect every machine reports its current colour
+  publishState(s, t0); // on (re)connect every machine reports its current colour
   schedule(s);
 }
 
@@ -223,7 +282,11 @@ for (const a of assets) {
 function startOutage(feeder: string, cause: Cause, minutes: number) {
   const now = Date.now();
   const affected = [...sims.values()].filter((s) => chainOf(s.m.asset.feeder).includes(feeder) && powered(s.m.asset));
-  for (const s of affected) { s.c.advance(s.last, now, s.m.color, s.m.product, publishCount(s)); s.last = now; clearTimeout(s.timer); }
+  for (const s of affected) {
+    s.c.advance(s.last, now, s.m.color, s.m.product, publishCount(s));
+    s.last = now;
+    clearTimeout(s.timer);
+  }
   const o: Outage = { feeder, from: now, to: now + minutes * 60_000, cause };
   outages.push(o);
   for (const f of feeders) if (chainOf(f.code).includes(feeder)) publishPower(f.code);
@@ -240,7 +303,7 @@ function endOutage(o: Outage) {
     if (!chainOf(s.m.asset.feeder).includes(o.feeder) || !powered(s.m.asset)) continue;
     s.last = now;
     s.m.restore(now);
-    publishState(s, now, true);   // back online: report the current lamp, as on any reconnect
+    publishState(s, now, true); // back online: report the current lamp, as on any reconnect
     schedule(s);
   }
   tell("power", { feeders: powerSnapshot(), emsQuiet: Date.now() < emsQuietUntil });
@@ -250,7 +313,10 @@ function endOutage(o: Outage) {
 function countTick() {
   const now = Date.now();
   for (const s of sims.values()) {
-    if (!powered(s.m.asset)) { s.last = now; continue; }
+    if (!powered(s.m.asset)) {
+      s.last = now;
+      continue;
+    }
     s.c.advance(s.last, now, s.m.color, s.m.product, publishCount(s));
     s.last = now;
     s.c.flush(publishCount(s));
@@ -264,10 +330,14 @@ const COLORS: Color[] = ["GREEN", "YELLOW", "RED", "BLUE", "WHITE", "OFF"];
 
 // The gateway's own status, fetched here and pushed to the panel with the other counters.
 let gatewayStatus: unknown = null;
-if (MODE === "gateway") setInterval(async () => {
-  try { gatewayStatus = await (await fetch(GATEWAY_STATUS_URL, { signal: AbortSignal.timeout(1000) })).json(); }
-  catch { gatewayStatus = { unreachable: true }; }
-}, 5_000);
+if (MODE === "gateway")
+  setInterval(async () => {
+    try {
+      gatewayStatus = await (await fetch(GATEWAY_STATUS_URL, { signal: AbortSignal.timeout(1000) })).json();
+    } catch {
+      gatewayStatus = { unreachable: true };
+    }
+  }, 5_000);
 
 // ---------------------------------------------------------------- the PLCs, on Modbus TCP
 // Holding registers per unit (unit id = position in the asset register + 1):
@@ -280,25 +350,31 @@ if (MODE === "gateway") {
   const words = (v: number, n: number) => {
     const out: number[] = [];
     let x = BigInt(Math.max(0, Math.floor(v)));
-    for (let i = 0; i < n; i++) { out.unshift(Number(x & 0xffffn)); x >>= 16n; }
+    for (let i = 0; i < n; i++) {
+      out.unshift(Number(x & 0xffffn));
+      x >>= 16n;
+    }
     return out;
   };
-  new ServerTCP({
-    getMultipleHoldingRegisters: (addr: number, length: number, unitID: number) => {
-      const s = byUnit[unitID - 1];
-      if (!s) throw { modbusErrorCode: 0x0b, msg: "no such unit" };
-      if (!powered(s.m.asset)) throw { modbusErrorCode: 0x0b, msg: "no power" };
-      const p = s.plc;
-      const image = [p.lamp, p.product, ...words(p.good, 2), ...words(p.reject, 2), ...words(p.changeTs, 4), p.changes, ...words(p.rework, 2)];
-      if (addr + length > image.length) throw { modbusErrorCode: 0x02, msg: "illegal address" };
-      return image.slice(addr, addr + length);
-    },
-    getHoldingRegister: (addr: number, unitID: number) => {
-      const s = byUnit[unitID - 1];
-      if (!s || !powered(s.m.asset)) throw { modbusErrorCode: 0x0b, msg: "no power" };
-      return 0;
-    },
-  } as any, { host: "0.0.0.0", port: MODBUS_PORT, unitID: 255, debug: false });
+  new ServerTCP(
+    {
+      getMultipleHoldingRegisters: (addr: number, length: number, unitID: number) => {
+        const s = byUnit[unitID - 1];
+        if (!s) throw { modbusErrorCode: 0x0b, msg: "no such unit" };
+        if (!powered(s.m.asset)) throw { modbusErrorCode: 0x0b, msg: "no power" };
+        const p = s.plc;
+        const image = [p.lamp, p.product, ...words(p.good, 2), ...words(p.reject, 2), ...words(p.changeTs, 4), p.changes, ...words(p.rework, 2)];
+        if (addr + length > image.length) throw { modbusErrorCode: 0x02, msg: "illegal address" };
+        return image.slice(addr, addr + length);
+      },
+      getHoldingRegister: (addr: number, unitID: number) => {
+        const s = byUnit[unitID - 1];
+        if (!s || !powered(s.m.asset)) throw { modbusErrorCode: 0x0b, msg: "no power" };
+        return 0;
+      },
+    } as any,
+    { host: "0.0.0.0", port: MODBUS_PORT, unitID: 255, debug: false },
+  );
   console.log(`Modbus TCP on :${MODBUS_PORT}`);
 }
 
@@ -308,18 +384,25 @@ Bun.serve({
   routes: {
     "/": Bun.file(new URL("../public/index.html", import.meta.url).pathname),
     "/api/machines": () =>
-      Response.json([...sims.values()].map((s) => ({
-        machine: s.m.asset.code, name: s.m.asset.name, area: s.m.asset.area, line: s.m.asset.line,
-        color: s.m.color, product: s.m.product, since: new Date(s.m.since).toISOString(), powered: powered(s.m.asset),
-        stop_ts: new Date(s.stopTs).toISOString(),
-      }))),
+      Response.json(
+        [...sims.values()].map((s) => ({
+          machine: s.m.asset.code,
+          name: s.m.asset.name,
+          area: s.m.asset.area,
+          line: s.m.asset.line,
+          color: s.m.color,
+          product: s.m.product,
+          since: new Date(s.m.since).toISOString(),
+          powered: powered(s.m.asset),
+          stop_ts: new Date(s.stopTs).toISOString(),
+        })),
+      ),
     "/api/power": () => Response.json({ feeders: powerSnapshot(), emsQuiet: Date.now() < emsQuietUntil }),
     // Demo: power events, as the plant would see them.
     "/api/outage": {
       POST: async (req) => {
         const { feeder, cause, minutes } = (await req.json()) as { feeder: string; cause: Cause; minutes: number };
-        if (!feeders.some((f) => f.code === feeder) || !["UTILITY", "TRIP", "ISOLATED"].includes(cause))
-          return Response.json({ error: "unknown feeder or cause" }, { status: 400 });
+        if (!feeders.some((f) => f.code === feeder) || !["UTILITY", "TRIP", "ISOLATED"].includes(cause)) return Response.json({ error: "unknown feeder or cause" }, { status: 400 });
         startOutage(feeder, cause, Math.min(60, Math.max(0.5, Number(minutes) || 2)));
         return Response.json({ ok: true });
       },
@@ -344,7 +427,8 @@ Bun.serve({
         publishReason(s, s.stopTs, {
           reason: b.reason,
           ...(b.mode && b.mechanism ? { failure: { mode: b.mode, mechanism: b.mechanism, ...(b.cause ? { cause: b.cause } : {}) } } : {}),
-          ...(b.item ? { item: b.item.slice(0, 60) } : {}), ...(b.note ? { note: b.note.slice(0, 200) } : {}),
+          ...(b.item ? { item: b.item.slice(0, 60) } : {}),
+          ...(b.note ? { note: b.note.slice(0, 200) } : {}),
         });
         return Response.json({ ok: true });
       },
@@ -370,8 +454,7 @@ Bun.serve({
     "/api/malformed": {
       POST: () => {
         const a = assets[0];
-        (clients.get(a.line) ?? hmi).publish(topic(a, "state"),
-          JSON.stringify({ schema: "oee.lamp-state/1", machine: a.code, seq: 1, ts: new Date().toISOString(), color: "PURPLE" }), { qos: 1 });
+        (clients.get(a.line) ?? hmi).publish(topic(a, "state"), JSON.stringify({ schema: "oee.lamp-state/1", machine: a.code, seq: 1, ts: new Date().toISOString(), color: "PURPLE" }), { qos: 1 });
         sent.malformed++;
         return Response.json({ ok: true });
       },
@@ -387,7 +470,10 @@ Bun.serve({
           send("power", { feeders: powerSnapshot(), emsQuiet: Date.now() < emsQuietUntil });
           // Publisher counters go out on the same stream every few seconds: nothing on the page polls.
           const ka = setInterval(() => send("stats", { ...sent, machines: sims.size, lively: LIVELY, broker: MQTT_URL, mode: MODE, gateway: gatewayStatus }), 5_000);
-          req.signal.addEventListener("abort", () => { ui.delete(send); clearInterval(ka); });
+          req.signal.addEventListener("abort", () => {
+            ui.delete(send);
+            clearInterval(ka);
+          });
         },
       });
       return new Response(stream, { headers: { "content-type": "text/event-stream", "cache-control": "no-cache" } });

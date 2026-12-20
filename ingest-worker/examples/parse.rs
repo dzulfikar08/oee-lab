@@ -1,5 +1,6 @@
 // Contract check cost per message: cargo run --release --example parse
-#[path = "../src/contract.rs"] mod contract;
+#[path = "../src/contract.rs"]
+mod contract;
 fn main() {
     let c = contract::Contract::load(std::path::Path::new("../contract")).unwrap();
     let ts = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
@@ -8,6 +9,8 @@ fn main() {
     let now = chrono::Utc::now().timestamp_millis();
     let n = 200_000;
     let t = std::time::Instant::now();
-    for _ in 0..n { assert!(c.parse(subj, body.as_bytes(), now).is_ok()); }
+    for _ in 0..n {
+        assert!(c.parse(subj, body.as_bytes(), now).is_ok());
+    }
     println!("{:.2} µs per message", t.elapsed().as_secs_f64() * 1e6 / n as f64);
 }

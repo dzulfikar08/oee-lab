@@ -28,12 +28,12 @@ bench/          report queries (bench.ts), PostgreSQL vs ClickHouse (clickhouse.
 
 ## Streams
 
-| Stream | Subjects | Kept | Purpose |
-|---|---|---|---|
-| `OEE_<SITE>_0..3` | none: each sources `PLANT_0..3` from the plant's NATS (JetStream domain `<site>`) | 7 days | Everything the plant publishes (gateway, CFX adapter, MQTT devices), in four partitions by machine (`PARTITIONS`, must match `nats/leaf.conf`) |
-| `OEE_<SITE>` | none: sources `PLANT` | 7 days | Subjects the partition mapping does not match (dead-lettered), and the history from before the partitions |
-| `OEE_DLQ` | `oee.dlq.>` | 30 days | Rejected messages of all plants (`oee.dlq.<site>.<reason>`), reason in headers |
-| `OEE_LIVE_<SITE>` | `oee.live.v1.<site>.>` | last message per subject | Committed lamp states per machine and EMS reports per feeder, for live views |
+| Stream            | Subjects                                                                          | Kept                     | Purpose                                                                                                                                        |
+| ----------------- | --------------------------------------------------------------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OEE_<SITE>_0..3` | none: each sources `PLANT_0..3` from the plant's NATS (JetStream domain `<site>`) | 7 days                   | Everything the plant publishes (gateway, CFX adapter, MQTT devices), in four partitions by machine (`PARTITIONS`, must match `nats/leaf.conf`) |
+| `OEE_<SITE>`      | none: sources `PLANT`                                                             | 7 days                   | Subjects the partition mapping does not match (dead-lettered), and the history from before the partitions                                      |
+| `OEE_DLQ`         | `oee.dlq.>`                                                                       | 30 days                  | Rejected messages of all plants (`oee.dlq.<site>.<reason>`), reason in headers                                                                 |
+| `OEE_LIVE_<SITE>` | `oee.live.v1.<site>.>`                                                            | last message per subject | Committed lamp states per machine and EMS reports per feeder, for live views                                                                   |
 
 One service per plant (`SITE`), with its own database (`oee_<site>`, created on first start)
 and these streams on the central NATS.
@@ -47,22 +47,22 @@ the Rust worker's second consumer, for ClickHouse.
 
 ## API
 
-| | |
-|---|---|
-| `GET /api/stream` | Server-sent events: `snapshot`, `state`, `power`, `reason`, `counts` (shift totals, once a second), `rollup`, `definitions`, `layout` |
-| `GET /api/live` | Current lamp state of every machine |
-| `GET /api/report?grain=hour\|shift\|day\|week\|all&from&to&by=plant\|machine&machine&version&source` | OEE with its components. `source`: `auto` (default: ClickHouse for long ranges when it is configured), `postgres`, `clickhouse` |
-| `GET /api/losses?from&to&machine&version` | Lost time by state, and the machines that lost most |
-| `GET /api/timeline?from&to&line&version` | Lamp state intervals, from raw events |
-| `GET /api/definitions` | Every definition row ever recorded, and what is valid now |
-| `POST /api/definitions/color-map` | `{color_id, state_id, valid_from, reason}` |
-| `POST /api/definitions/supply-map` | `{supply_id, state_id, valid_from, reason}`: what an EMS power-loss cause means |
-| `POST /api/definitions/state-rule` | `{state_id, time_class, valid_from, reason}` |
-| `GET /api/layout`, `POST /api/layout` | Floor plan (latest revision, or one generated from the asset register); save with `{doc, note, base}`, refused if someone saved since `base` |
-| `GET /api/countboard` | Current shift: per machine, planned time so far and the ideal cycle of the product it is making (live counts come over the stream) |
-| `GET /api/failures?from&to&machine&format=csv` | Failure log in ISO 14224 terms: one row per failure with duration, mode, mechanism, cause, item |
-| `GET /api/ingest/stats` | Counters, edge-to-commit latency, consumer lag |
-| `GET /api/meta`, `/api/calendar/now`, `/api/health` | Labels, current shift, health |
+|                                                                                                      |                                                                                                                                              |
+| ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/stream`                                                                                    | Server-sent events: `snapshot`, `state`, `power`, `reason`, `counts` (shift totals, once a second), `rollup`, `definitions`, `layout`        |
+| `GET /api/live`                                                                                      | Current lamp state of every machine                                                                                                          |
+| `GET /api/report?grain=hour\|shift\|day\|week\|all&from&to&by=plant\|machine&machine&version&source` | OEE with its components. `source`: `auto` (default: ClickHouse for long ranges when it is configured), `postgres`, `clickhouse`              |
+| `GET /api/losses?from&to&machine&version`                                                            | Lost time by state, and the machines that lost most                                                                                          |
+| `GET /api/timeline?from&to&line&version`                                                             | Lamp state intervals, from raw events                                                                                                        |
+| `GET /api/definitions`                                                                               | Every definition row ever recorded, and what is valid now                                                                                    |
+| `POST /api/definitions/color-map`                                                                    | `{color_id, state_id, valid_from, reason}`                                                                                                   |
+| `POST /api/definitions/supply-map`                                                                   | `{supply_id, state_id, valid_from, reason}`: what an EMS power-loss cause means                                                              |
+| `POST /api/definitions/state-rule`                                                                   | `{state_id, time_class, valid_from, reason}`                                                                                                 |
+| `GET /api/layout`, `POST /api/layout`                                                                | Floor plan (latest revision, or one generated from the asset register); save with `{doc, note, base}`, refused if someone saved since `base` |
+| `GET /api/countboard`                                                                                | Current shift: per machine, planned time so far and the ideal cycle of the product it is making (live counts come over the stream)           |
+| `GET /api/failures?from&to&machine&format=csv`                                                       | Failure log in ISO 14224 terms: one row per failure with duration, mode, mechanism, cause, item                                              |
+| `GET /api/ingest/stats`                                                                              | Counters, edge-to-commit latency, consumer lag                                                                                               |
+| `GET /api/meta`, `/api/calendar/now`, `/api/health`                                                  | Labels, current shift, health                                                                                                                |
 
 `version` reproduces a report as it was under an older set of definitions.
 
@@ -85,12 +85,12 @@ bun test                   # needs the db container; creates throwaway databases
 bun bench/bench.ts         # times report queries against the data that is loaded
 ```
 
-| Variable | Default |
-|---|---|
-| `SITE` | `sg01` |
-| `DATABASE_URL` | `postgres://oee:oee@localhost:5433/oee_<site>` |
-| `NATS_URL` | `nats://localhost:4222` |
-| `NATS_USER`, `NATS_PASSWORD` | unset |
-| `NATS_CA` | unset |
-| `PORT` | `8787` |
-| `REPORT_CACHE` | `on` (`off`: every request runs its own queries) |
+| Variable                     | Default                                          |
+| ---------------------------- | ------------------------------------------------ |
+| `SITE`                       | `sg01`                                           |
+| `DATABASE_URL`               | `postgres://oee:oee@localhost:5433/oee_<site>`   |
+| `NATS_URL`                   | `nats://localhost:4222`                          |
+| `NATS_USER`, `NATS_PASSWORD` | unset                                            |
+| `NATS_CA`                    | unset                                            |
+| `PORT`                       | `8787`                                           |
+| `REPORT_CACHE`               | `on` (`off`: every request runs its own queries) |

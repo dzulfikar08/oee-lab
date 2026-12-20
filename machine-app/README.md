@@ -42,18 +42,18 @@ docker compose up machines-sg01       # with the rest of the stack (machines-mx0
 bun install && bun src/main.ts        # or locally, broker on localhost:1883
 ```
 
-| Variable | Default | |
-|---|---|---|
-| `SITE` | `sg01` | which plant's register (`contract/assets/plant-<site>.json`) to simulate; `ASSETS` overrides the path |
-| `MQTT_URL` | `mqtt://localhost:1883` | The plant's broker (its NATS leaf node) |
-| `CFX_URL` | `amqp://oee:oee@localhost:5672` | RabbitMQ, for the CFX machines |
-| `MODE` | `direct` (compose: `gateway`) | Who publishes machine data: the simulator, or the edge gateway via Modbus |
-| `MODBUS_PORT` | `5020` | PLC register image (gateway mode) |
-| `MACHINES` | `200` | How many machines from the asset register |
-| `LIVELY` | `20` | Divides state durations, so the board moves faster than a real plant |
-| `COUNT_WINDOW_S` | `15` | Part count window |
-| `DUP_RATE` | `0.01` | Share of messages published twice |
-| `UI_PORT` | `8081` | Edge panel |
+| Variable         | Default                         |                                                                                                       |
+| ---------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `SITE`           | `sg01`                          | which plant's register (`contract/assets/plant-<site>.json`) to simulate; `ASSETS` overrides the path |
+| `MQTT_URL`       | `mqtt://localhost:1883`         | The plant's broker (its NATS leaf node)                                                               |
+| `CFX_URL`        | `amqp://oee:oee@localhost:5672` | RabbitMQ, for the CFX machines                                                                        |
+| `MODE`           | `direct` (compose: `gateway`)   | Who publishes machine data: the simulator, or the edge gateway via Modbus                             |
+| `MODBUS_PORT`    | `5020`                          | PLC register image (gateway mode)                                                                     |
+| `MACHINES`       | `200`                           | How many machines from the asset register                                                             |
+| `LIVELY`         | `20`                            | Divides state durations, so the board moves faster than a real plant                                  |
+| `COUNT_WINDOW_S` | `15`                            | Part count window                                                                                     |
+| `DUP_RATE`       | `0.01`                          | Share of messages published twice                                                                     |
+| `UI_PORT`        | `8081`                          | Edge panel                                                                                            |
 
 History, piped straight into the reporting team's importer:
 

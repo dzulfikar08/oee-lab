@@ -8,30 +8,61 @@ use serde_json::Value;
 use std::path::Path;
 
 #[derive(Deserialize)]
-pub struct LampState { pub machine: String, pub seq: i64, pub ts: String, pub color: String, pub product: Option<String> }
+pub struct LampState {
+    pub machine: String,
+    pub seq: i64,
+    pub ts: String,
+    pub color: String,
+    pub product: Option<String>,
+}
 
 #[derive(Deserialize)]
 pub struct PartCount {
-    pub machine: String, pub seq: i64, pub ts: String, pub product: String, pub window_s: i32,
-    pub good: i32, pub reject: i32, pub rework: Option<i32>,
+    pub machine: String,
+    pub seq: i64,
+    pub ts: String,
+    pub product: String,
+    pub window_s: i32,
+    pub good: i32,
+    pub reject: i32,
+    pub rework: Option<i32>,
 }
 
 #[derive(Deserialize)]
 pub struct PowerState {
-    pub feeder: String, pub seq: i64, pub ts: String, pub energized: bool,
-    pub cause: Option<String>, pub voltage_v: Option<f64>,
+    pub feeder: String,
+    pub seq: i64,
+    pub ts: String,
+    pub energized: bool,
+    pub cause: Option<String>,
+    pub voltage_v: Option<f64>,
 }
 
 #[derive(Deserialize)]
-pub struct Failure { pub mode: String, pub mechanism: String, pub cause: Option<String> }
+pub struct Failure {
+    pub mode: String,
+    pub mechanism: String,
+    pub cause: Option<String>,
+}
 
 #[derive(Deserialize)]
 pub struct StopReason {
-    pub machine: String, pub seq: i64, pub ts: String, pub stop_ts: String, pub reason: String,
-    pub failure: Option<Failure>, pub item: Option<String>, pub note: Option<String>,
+    pub machine: String,
+    pub seq: i64,
+    pub ts: String,
+    pub stop_ts: String,
+    pub reason: String,
+    pub failure: Option<Failure>,
+    pub item: Option<String>,
+    pub note: Option<String>,
 }
 
-pub enum Msg { State(LampState), Count(PartCount), Power(PowerState), Reason(StopReason) }
+pub enum Msg {
+    State(LampState),
+    Count(PartCount),
+    Power(PowerState),
+    Reason(StopReason),
+}
 
 /// A message that can never be written: (dead-letter reason, detail).
 pub type Reject = (&'static str, String);
@@ -47,7 +78,9 @@ pub struct Contract {
 
 const MAX_FUTURE_MS: i64 = 5 * 60_000;
 
-fn ms(ts: &str) -> i64 { DateTime::parse_from_rfc3339(ts).map(|t| t.timestamp_millis()).unwrap_or(i64::MIN) }
+fn ms(ts: &str) -> i64 {
+    DateTime::parse_from_rfc3339(ts).map(|t| t.timestamp_millis()).unwrap_or(i64::MIN)
+}
 
 impl Contract {
     pub fn load(dir: &Path) -> Result<Self> {
@@ -83,17 +116,32 @@ impl Contract {
             let body = json(data)?;
             Self::check(&self.power, &body)?;
             let m: PowerState = serde_json::from_value(body).map_err(shape)?;
-            if m.feeder != c[3] { return Err(("topic_mismatch", format!("topic {}, payload {}", &c[3], m.feeder))); }
-            if ms(&m.ts) > now_ms + MAX_FUTURE_MS { return Err(("future_ts", m.ts)); }
+            if m.feeder != c[3] {
+                return Err(("topic_mismatch", format!("topic {}, payload {}", &c[3], m.feeder)));
+            }
+            if ms(&m.ts) > now_ms + MAX_FUTURE_MS {
+                return Err(("future_ts", m.ts));
+            }
             return Ok(Msg::Power(m));
         }
-        let Some(c) = self.subject.captures(subject) else { return Err(("bad_subject", subject.to_string())) };
+        let Some(c) = self.subject.captures(subject) else {
+            return Err(("bad_subject", subject.to_string()));
+        };
         let body = json(data)?;
         let (machine, ts) = (c[4].to_string(), &c[5]);
         let msg = match ts {
-            "state" => { Self::check(&self.state, &body)?; Msg::State(serde_json::from_value(body).map_err(shape)?) }
-            "count" => { Self::check(&self.count, &body)?; Msg::Count(serde_json::from_value(body).map_err(shape)?) }
-            _ => { Self::check(&self.reason, &body)?; Msg::Reason(serde_json::from_value(body).map_err(shape)?) }
+            "state" => {
+                Self::check(&self.state, &body)?;
+                Msg::State(serde_json::from_value(body).map_err(shape)?)
+            }
+            "count" => {
+                Self::check(&self.count, &body)?;
+                Msg::Count(serde_json::from_value(body).map_err(shape)?)
+            }
+            _ => {
+                Self::check(&self.reason, &body)?;
+                Msg::Reason(serde_json::from_value(body).map_err(shape)?)
+            }
         };
         let (m, t) = match &msg {
             Msg::State(s) => (&s.machine, &s.ts),
@@ -101,10 +149,16 @@ impl Contract {
             Msg::Reason(s) => (&s.machine, &s.ts),
             Msg::Power(_) => unreachable!(),
         };
-        if *m != machine { return Err(("topic_mismatch", format!("topic {machine}, payload {m}"))); }
-        if ms(t) > now_ms + MAX_FUTURE_MS { return Err(("future_ts", t.clone())); }
+        if *m != machine {
+            return Err(("topic_mismatch", format!("topic {machine}, payload {m}")));
+        }
+        if ms(t) > now_ms + MAX_FUTURE_MS {
+            return Err(("future_ts", t.clone()));
+        }
         if let Msg::Reason(r) = &msg {
-            if ms(&r.stop_ts) > ms(&r.ts) + 1000 { return Err(("schema", "stop_ts is after the entry time".into())); }
+            if ms(&r.stop_ts) > ms(&r.ts) + 1000 {
+                return Err(("schema", "stop_ts is after the entry time".into()));
+            }
         }
         Ok(msg)
     }

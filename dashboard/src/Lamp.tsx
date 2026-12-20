@@ -6,9 +6,7 @@ const STACK = ["RED", "YELLOW", "GREEN", "BLUE", "WHITE"];
 export function Lamp(props: { code?: string; hex?: string; size?: "s" | "m" | "l" }) {
   return (
     <span class={`lamp lamp-${props.size ?? "m"}`} role="img" aria-label={props.code ? `${props.code.toLowerCase()} lamp` : "lamp off"}>
-      <For each={STACK}>
-        {(c) => <span class="seg" style={props.code === c ? { background: props.hex, "box-shadow": `0 0 8px ${props.hex}66` } : {}} />}
-      </For>
+      <For each={STACK}>{(c) => <span class="seg" style={props.code === c ? { background: props.hex, "box-shadow": `0 0 8px ${props.hex}66` } : {}} />}</For>
     </span>
   );
 }

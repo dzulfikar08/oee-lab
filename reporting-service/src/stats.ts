@@ -11,7 +11,9 @@ export class Ring {
     const s = [...this.a].sort((x, y) => x - y);
     return s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))];
   }
-  get n() { return this.a.length; }
+  get n() {
+    return this.a.length;
+  }
 }
 
 export const stats = {
@@ -25,9 +27,9 @@ export const stats = {
   batches: 0,
   dbErrors: 0,
   lastBatchMs: 0,
-  edgeToCommitMs: new Ring(),   // machine timestamp -> committed in the database
-  edgeToLiveMs: new Ring(),     // machine timestamp -> shown on the live board (livepath.ts)
-  rollups: 0,                   // refreshes of the hourly rollups (rollup.ts)
-  rollupMs: new Ring(500),      // how long each took
+  edgeToCommitMs: new Ring(), // machine timestamp -> committed in the database
+  edgeToLiveMs: new Ring(), // machine timestamp -> shown on the live board (livepath.ts)
+  rollups: 0, // refreshes of the hourly rollups (rollup.ts)
+  rollupMs: new Ring(500), // how long each took
   dlqByReason: {} as Record<string, number>,
 };

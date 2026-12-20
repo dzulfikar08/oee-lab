@@ -6,12 +6,16 @@ import { SITE, plants } from "../site";
 
 export function PlantPicker() {
   const [list] = createResource(plants);
-  const options = () => [
-    { value: "", label: "All plants" },
-    ...(list() ?? [{ site: SITE! }]).map((p) => ({ value: p.site, label: `Plant ${p.site}` })),
-  ];
+  const options = () => [{ value: "", label: "All plants" }, ...(list() ?? [{ site: SITE! }]).map((p) => ({ value: p.site, label: `Plant ${p.site}` }))];
   return (
-    <Select label="Plant" class="plant-pick" options={options()} value={SITE ?? ""}
-      onChange={(v) => { if (v !== SITE) location.href = v ? `/${v}/${location.hash}` : "/"; }} />
+    <Select
+      label="Plant"
+      class="plant-pick"
+      options={options()}
+      value={SITE ?? ""}
+      onChange={(v) => {
+        if (v !== SITE) location.href = v ? `/${v}/${location.hash}` : "/";
+      }}
+    />
   );
 }

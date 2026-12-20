@@ -10,10 +10,8 @@ let sql: Sql;
 let l: Lookups;
 const enc = (o: unknown) => new TextEncoder().encode(JSON.stringify(o));
 const SUBJ = "oee.v1.sg01.moulding.im-l1.IM-001.state";
-const state = (seq: number, ts: string, color: string): LampState =>
-  ({ schema: "oee.lamp-state/1", machine: "IM-001", seq, ts, color, product: "P-101" });
-const count = (seq: number, ts: string, good: number): PartCount =>
-  ({ schema: "oee.part-count/1", machine: "IM-001", seq, ts, window_s: 300, product: "P-101", good, reject: 1 });
+const state = (seq: number, ts: string, color: string): LampState => ({ schema: "oee.lamp-state/1", machine: "IM-001", seq, ts, color, product: "P-101" });
+const count = (seq: number, ts: string, good: number): PartCount => ({ schema: "oee.part-count/1", machine: "IM-001", seq, ts, window_s: 300, product: "P-101", good, reject: 1 });
 
 beforeAll(async () => {
   sql = await freshDb("oee_test_ingest");
@@ -41,7 +39,10 @@ test("a redelivered batch is a no-op", async () => {
 test("the contract is enforced before anything is written", () => {
   const ok = parseMessage(SUBJ, enc(state(1, "2026-02-02T00:00:00Z", "GREEN")));
   expect(ok.ok).toBe(true);
-  const bad = (subject: string, body: unknown) => { const r = parseMessage(subject, enc(body)); return r.ok ? "ok" : r.reason; };
+  const bad = (subject: string, body: unknown) => {
+    const r = parseMessage(subject, enc(body));
+    return r.ok ? "ok" : r.reason;
+  };
   expect(bad(SUBJ, { ...state(1, "2026-02-02T00:00:00Z", "GREEN"), color: "PURPLE" })).toBe("schema");
   expect(bad(SUBJ, { ...state(1, "2026-02-02T00:00:00Z", "GREEN"), extra: 1 })).toBe("schema");
   expect(bad(SUBJ, { ...state(1, "2026-02-02T00:00:00Z", "GREEN"), machine: "IM-002" })).toBe("topic_mismatch");
@@ -59,7 +60,10 @@ test("a late event lands in compressed chunks and the rollup follows", async () 
   await sql`select compress_chunk(c) from show_chunks('lamp_event') c`;
   await sql`select compress_chunk(c) from show_chunks('lamp_hourly') c`;
   const before = await sql`select color_id, seconds from lamp_hourly where hour = '2026-02-02T00:00:00Z' order by color_id`;
-  expect(before.map((r) => [r.color_id, r.seconds])).toEqual([[1, 1800], [3, 1800]]);
+  expect(before.map((r) => [r.color_id, r.seconds])).toEqual([
+    [1, 1800],
+    [3, 1800],
+  ]);
   // A message that arrives days late: the lamp went yellow at 00:45.
   const r = await writeBatch(sql, l, [state(4, "2026-02-02T00:45:00Z", "YELLOW")], []);
   expect(r.states.length).toBe(1);
@@ -67,7 +71,11 @@ test("a late event lands in compressed chunks and the rollup follows", async () 
   expect(+dirty.hour).toBe(Date.parse("2026-02-02T00:00:00Z"));
   await sql`select refresh_lamp_rollup('2026-02-03')`;
   const after = await sql`select color_id, seconds from lamp_hourly where hour = '2026-02-02T00:00:00Z' order by color_id`;
-  expect(after.map((x) => [x.color_id, x.seconds])).toEqual([[1, 1800], [2, 900], [3, 900]]);
+  expect(after.map((x) => [x.color_id, x.seconds])).toEqual([
+    [1, 1800],
+    [2, 900],
+    [3, 900],
+  ]);
 });
 
 test("layouts are validated before they are saved", async () => {
@@ -83,13 +91,15 @@ test("layouts are validated before they are saved", async () => {
 
 test("rework is its own quantity and a quality loss (ISO 22400: quality = GQ / PQ)", async () => {
   // One window: 90 good, 4 scrap, 6 rework => PQ 100, quality 0.90, scrap ratio 0.04, rework ratio 0.06
-  const r = await writeBatch(sql, l, [], [{ schema: "oee.part-count/1", machine: "IM-002", seq: 1, ts: "2026-03-05T01:00:00Z",
-    window_s: 300, product: "P-101", good: 90, reject: 4, rework: 6 } as PartCount]);
-  expect(r.countRows).toEqual([{ machine_id: (await sql`select id from machine where code = 'IM-002'`)[0].id,
-    ts: new Date("2026-03-05T01:00:00Z"), good: 90, reject: 4, rework: 6 }]);
+  const r = await writeBatch(
+    sql,
+    l,
+    [],
+    [{ schema: "oee.part-count/1", machine: "IM-002", seq: 1, ts: "2026-03-05T01:00:00Z", window_s: 300, product: "P-101", good: 90, reject: 4, rework: 6 } as PartCount],
+  );
+  expect(r.countRows).toEqual([{ machine_id: (await sql`select id from machine where code = 'IM-002'`)[0].id, ts: new Date("2026-03-05T01:00:00Z"), good: 90, reject: 4, rework: 6 }]);
   // a v1 message without rework still works (the field is optional)
-  await writeBatch(sql, l, [], [{ schema: "oee.part-count/1", machine: "IM-002", seq: 2, ts: "2026-03-05T01:05:00Z",
-    window_s: 300, product: "P-101", good: 10, reject: 0 } as PartCount]);
+  await writeBatch(sql, l, [], [{ schema: "oee.part-count/1", machine: "IM-002", seq: 2, ts: "2026-03-05T01:05:00Z", window_s: 300, product: "P-101", good: 10, reject: 0 } as PartCount]);
   await sql`insert into lamp_event (machine_id, ts, seq, color_id) select id, '2026-03-05T01:00:00Z', 1, 1 from machine where code = 'IM-002'`;
   await sql`select rollup_lamp('2026-03-05T01:00:00Z', '2026-03-05T02:00:00Z', null, '2026-03-05T02:00:00Z')`;
   await sql`call refresh_continuous_aggregate('part_count_hourly', '2026-03-05', '2026-03-06')`;

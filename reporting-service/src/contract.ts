@@ -18,11 +18,19 @@ const validators = {
 export type LampState = { schema: "oee.lamp-state/1"; machine: string; seq: number; ts: string; color: string; product?: string };
 export type PartCount = { schema: "oee.part-count/1"; machine: string; seq: number; ts: string; product: string; window_s: number; good: number; reject: number; rework?: number };
 
-export type PowerState = { schema: "oee.power-state/1"; feeder: string; seq: number; ts: string; energized: boolean;
-                           cause?: "UTILITY" | "TRIP" | "ISOLATED" | "UNKNOWN"; voltage_v?: number };
+export type PowerState = { schema: "oee.power-state/1"; feeder: string; seq: number; ts: string; energized: boolean; cause?: "UTILITY" | "TRIP" | "ISOLATED" | "UNKNOWN"; voltage_v?: number };
 
-export type StopReason = { schema: "oee.stop-reason/1"; machine: string; seq: number; ts: string; stop_ts: string; reason: string;
-                           failure?: { mode: string; mechanism: string; cause?: string }; item?: string; note?: string };
+export type StopReason = {
+  schema: "oee.stop-reason/1";
+  machine: string;
+  seq: number;
+  ts: string;
+  stop_ts: string;
+  reason: string;
+  failure?: { mode: string; mechanism: string; cause?: string };
+  item?: string;
+  note?: string;
+};
 
 export type Parsed =
   | { ok: true; kind: "power"; msg: PowerState }
@@ -39,7 +47,11 @@ const POWER_SUBJECT = /^oee\.(?:[0-9]+\.)?v1\.([a-z0-9-]+)\.energy\.([a-z0-9-]+)
 const MAX_FUTURE_MS = 5 * 60_000;
 
 function parseJson(data: Uint8Array): { ok: true; body: unknown } | { ok: false } {
-  try { return { ok: true, body: JSON.parse(new TextDecoder().decode(data)) }; } catch { return { ok: false }; }
+  try {
+    return { ok: true, body: JSON.parse(new TextDecoder().decode(data)) };
+  } catch {
+    return { ok: false };
+  }
 }
 
 function parsePower(subject: string, m: RegExpExecArray, data: Uint8Array, now: number): Parsed {

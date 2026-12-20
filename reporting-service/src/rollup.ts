@@ -4,14 +4,17 @@
 import type { Sql } from "./db";
 
 export function startRollup(sql: Sql, onRefreshed: (rows: number, ms: number) => void) {
-  let lateCountsFrom: number | null = null;   // oldest part count seen since the last refresh
+  let lateCountsFrom: number | null = null; // oldest part count seen since the last refresh
   let pending: ReturnType<typeof setTimeout> | null = null;
   let running = false;
   let again = false;
 
   const run = async () => {
     pending = null;
-    if (running) { again = true; return; }
+    if (running) {
+      again = true;
+      return;
+    }
     running = true;
     try {
       const t0 = performance.now();
@@ -27,14 +30,26 @@ export function startRollup(sql: Sql, onRefreshed: (rows: number, ms: number) =>
       console.error("rollup refresh failed:", (e as Error).message);
     } finally {
       running = false;
-      if (again) { again = false; poke(); }
+      if (again) {
+        again = false;
+        poke();
+      }
     }
   };
-  const poke = (delay = 2000) => { if (!pending) pending = setTimeout(run, delay); };
+  const poke = (delay = 2000) => {
+    if (!pending) pending = setTimeout(run, delay);
+  };
   const tick = setInterval(() => poke(0), 60_000);
   poke(0);
   const countsFrom = (t: number | null) => {
     if (t !== null && t < (lateCountsFrom ?? Infinity)) lateCountsFrom = t;
   };
-  return { poke, countsFrom, stop: () => { clearInterval(tick); if (pending) clearTimeout(pending); } };
+  return {
+    poke,
+    countsFrom,
+    stop: () => {
+      clearInterval(tick);
+      if (pending) clearTimeout(pending);
+    },
+  };
 }

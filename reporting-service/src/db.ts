@@ -18,14 +18,22 @@ export async function ensureDatabase(url = DATABASE_URL) {
     // meanwhile (it passes pg_isready all the same): wait instead of exiting.
     let row;
     for (let i = 0; ; i++) {
-      try { [row] = await admin`select 1 from pg_database where datname = ${name}`; break; } catch (e) {
+      try {
+        [row] = await admin`select 1 from pg_database where datname = ${name}`;
+        break;
+      } catch (e) {
         if (i >= 60 || (e as { code?: string }).code !== "ECONNREFUSED") throw e;
         if (i % 5 === 0) console.log("waiting for the database to accept connections");
         await Bun.sleep(1000);
       }
     }
-    if (!row) { await admin.unsafe(`create database ${name}`); console.log(`created database ${name}`); }
-  } finally { await admin.end(); }
+    if (!row) {
+      await admin.unsafe(`create database ${name}`);
+      console.log(`created database ${name}`);
+    }
+  } finally {
+    await admin.end();
+  }
 }
 
 export function connect(url = DATABASE_URL, max = 10) {

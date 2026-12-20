@@ -10,11 +10,15 @@ import { jetstream, jetstreamManager, AckPolicy, DeliverPolicy } from "@nats-io/
 import { INGEST_STREAMS, SERVERS, SITE, natsLogin } from "./bus";
 
 const since = new Date(process.argv[2] ?? "");
-if (isNaN(since.getTime())) { console.error("usage: bun src/replay.ts <ISO time>"); process.exit(2); }
-const DURABLE = "ingest-worker";   // ingest-worker/src/main.rs
+if (isNaN(since.getTime())) {
+  console.error("usage: bun src/replay.ts <ISO time>");
+  process.exit(2);
+}
+const DURABLE = "ingest-worker"; // ingest-worker/src/main.rs
 
 const nc = await connect({ servers: SERVERS, name: `replay-${SITE}`, ...natsLogin() });
-const js = jetstream(nc), jsm = await jetstreamManager(nc);
+const js = jetstream(nc),
+  jsm = await jetstreamManager(nc);
 let total = 0;
 for (const { name } of INGEST_STREAMS) {
   const info = await jsm.streams.info(name);
@@ -27,9 +31,13 @@ for (const { name } of INGEST_STREAMS) {
   const floor = old?.ack_floor.stream_seq ?? 0;
   await jsm.consumers.delete(name, DURABLE).catch(() => {});
   await jsm.consumers.add(name, {
-    durable_name: DURABLE, ack_policy: AckPolicy.All, ack_wait: 10e9, max_deliver: -1,
+    durable_name: DURABLE,
+    ack_policy: AckPolicy.All,
+    ack_wait: 10e9,
+    max_deliver: -1,
     max_ack_pending: old?.config.max_ack_pending ?? 20_000,
-    deliver_policy: DeliverPolicy.StartSequence, opt_start_seq: start,
+    deliver_policy: DeliverPolicy.StartSequence,
+    opt_start_seq: start,
   });
   const n = Math.max(0, floor - start + 1);
   total += n;

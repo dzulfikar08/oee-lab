@@ -8,8 +8,12 @@ export function Status(props: { q: { isLoading: boolean; isError: boolean; error
   return (
     <Show when={err()} fallback={<p class="loading">Loading {props.what}…</p>}>
       <div class="error" role="alert">
-        <p>Could not load {props.what}: {err()!.error?.message}</p>
-        <button type="button" onClick={() => props.q.forEach((q) => q.refetch())}>Try again</button>
+        <p>
+          Could not load {props.what}: {err()!.error?.message}
+        </p>
+        <button type="button" onClick={() => props.q.forEach((q) => q.refetch())}>
+          Try again
+        </button>
       </div>
     </Show>
   );

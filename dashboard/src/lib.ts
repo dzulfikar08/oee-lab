@@ -47,8 +47,7 @@ export const useReasons = () =>
     staleTime: Infinity,
   }));
 
-export const useCounts = () =>
-  createQuery(() => ({ queryKey: ["counts"], queryFn: async () => (await api.live()).counts, staleTime: Infinity }));
+export const useCounts = () => createQuery(() => ({ queryKey: ["counts"], queryFn: async () => (await api.live()).counts, staleTime: Infinity }));
 
 // A shared one-second clock for "time since" and EMS staleness.
 const [clock, setClock] = createSignal(Date.now());
@@ -56,9 +55,9 @@ setInterval(() => setClock(Date.now()), 1000);
 export { clock };
 
 export type MachinePower =
-  | { kind: "on" }                                                   // EMS: energized
-  | { kind: "off"; supplyId: number; feeder: string; since: string }  // EMS: no power, cause from the highest dead feeder
-  | { kind: "unknown"; lastSeen: string | null };                    // no fresh EMS data: the lamp decides
+  | { kind: "on" } // EMS: energized
+  | { kind: "off"; supplyId: number; feeder: string; since: string } // EMS: no power, cause from the highest dead feeder
+  | { kind: "unknown"; lastSeen: string | null }; // no fresh EMS data: the lamp decides
 
 // What the EMS says about each machine's supply right now. Same rule as the reports: a dead
 // feeder upstream wins; a report is trusted for ems_stale_after, then it is "unknown".
@@ -73,7 +72,11 @@ export function useMachinePower() {
     if (!m) return out;
     const stale = (m.plant.ems_stale_after_s ?? 900) * 1000;
     const byId = new Map(m.feeders.map((f) => [f.id, f]));
-    const chain = (id: number) => { const c = []; for (let f = byId.get(id); f; f = f.parent_id ? byId.get(f.parent_id) : undefined) c.push(f); return c; };
+    const chain = (id: number) => {
+      const c = [];
+      for (let f = byId.get(id); f; f = f.parent_id ? byId.get(f.parent_id) : undefined) c.push(f);
+      return c;
+    };
     const judged = new Map<number, MachinePower>();
     for (const f of m.feeders) {
       const c = chain(f.id);
@@ -81,7 +84,15 @@ export function useMachinePower() {
       const dead = [...reports].reverse().find((x) => x.r && x.r.supply_id !== 1);
       if (dead) judged.set(f.id, { kind: "off", supplyId: dead.r!.supply_id, feeder: dead.f.code, since: dead.r!.ts });
       else if (reports.every((x) => x.r)) judged.set(f.id, { kind: "on" });
-      else judged.set(f.id, { kind: "unknown", lastSeen: reports.map((x) => p[x.f.id]?.ts).filter(Boolean).sort()[0] ?? null });
+      else
+        judged.set(f.id, {
+          kind: "unknown",
+          lastSeen:
+            reports
+              .map((x) => p[x.f.id]?.ts)
+              .filter(Boolean)
+              .sort()[0] ?? null,
+        });
     }
     for (const mc of m.machines) out.set(mc.id, mc.feeder_id ? judged.get(mc.feeder_id)! : { kind: "unknown", lastSeen: null });
     return out;
@@ -106,7 +117,15 @@ export function useLabels() {
     const mechanism = new Map(m?.iso14224.mechanisms.map((x) => [x.code, x]) ?? []);
     return {
       ready: !!m && !!d,
-      color, state, machine, current, supply, feeder, supplyState, reason, mechanism,
+      color,
+      state,
+      machine,
+      current,
+      supply,
+      feeder,
+      supplyState,
+      reason,
+      mechanism,
       stateOfSupply: (supplyId: number) => state.get(supplyState.get(supplyId)?.state_id ?? -1),
       stateOfColor: (colorId: number) => state.get(current.get(colorId)?.state_id ?? -1),
       classOfColor: (colorId: number): TimeClass | undefined => current.get(colorId)?.time_class,
@@ -151,8 +170,7 @@ export const day = (d: string | number | Date) => fDay.format(new Date(d));
 export const date = (d: string | number | Date) => fDate.format(new Date(d));
 export const dateTime = (d: string | number | Date) => `${fDay.format(new Date(d))}, ${fTime.format(new Date(d))}`;
 // With the year when it is not this year.
-export const when = (d: string | number | Date) =>
-  new Date(d).getFullYear() === new Date().getFullYear() ? dateTime(d) : `${date(d)}, ${fTime.format(new Date(d))}`;
+export const when = (d: string | number | Date) => (new Date(d).getFullYear() === new Date().getFullYear() ? dateTime(d) : `${date(d)}, ${fTime.format(new Date(d))}`);
 
 export const SHIFT_NAME = ["", "Morning", "Afternoon", "Night"];
 // Shift number in the plant's calendar: the production day starts at plant.dayStartH local time.

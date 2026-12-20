@@ -92,7 +92,15 @@ export default function Definitions() {
         <div class="defs-current">
           <h2>What each lamp colour means now</h2>
           <table class="data">
-            <thead><tr><th>Lamp</th><th>Means</th><th>In OEE</th><th>Since</th><th>Version</th></tr></thead>
+            <thead>
+              <tr>
+                <th>Lamp</th>
+                <th>Means</th>
+                <th>In OEE</th>
+                <th>Since</th>
+                <th>Version</th>
+              </tr>
+            </thead>
             <tbody>
               <For each={meta.data!.colors}>
                 {(c) => {
@@ -100,7 +108,9 @@ export default function Definitions() {
                   const cls = () => labels().classOfColor(c.id);
                   return (
                     <tr>
-                      <td class="lamp-cell"><Lamp code={c.code} hex={c.hex} size="s" /> {c.code.charAt(0) + c.code.slice(1).toLowerCase()}</td>
+                      <td class="lamp-cell">
+                        <Lamp code={c.code} hex={c.hex} size="s" /> {c.code.charAt(0) + c.code.slice(1).toLowerCase()}
+                      </td>
                       <td>{labels().stateOfColor(c.id)?.name}</td>
                       <td classList={{ "class-loss": cls() === "unplanned_stop" }}>{cls() ? CLASS_LABEL[cls()!] : ""}</td>
                       <td>{row() ? whenStr(row()!.valid_from) : ""}</td>
@@ -117,7 +127,13 @@ export default function Definitions() {
           <h2>When the EMS reports no power</h2>
           <p class="hint">The energy monitoring system decides these, whatever the lamp last showed. Without EMS data the lamp decides and the time is marked as unverified.</p>
           <table class="data">
-            <thead><tr><th>EMS reports</th><th>Means</th><th>In OEE</th></tr></thead>
+            <thead>
+              <tr>
+                <th>EMS reports</th>
+                <th>Means</th>
+                <th>In OEE</th>
+              </tr>
+            </thead>
             <tbody>
               <For each={(meta.data!.supplies ?? []).filter((x) => x.energized === false)}>
                 {(x) => {
@@ -138,38 +154,65 @@ export default function Definitions() {
         <form class="defs-form" onSubmit={submit}>
           <h2>Add a definition</h2>
           <div class="seg-control" role="radiogroup" aria-label="What to change">
-            <button type="button" role="radio" aria-checked={kind() === "color"} classList={{ on: kind() === "color" }} onClick={() => setKind("color")}>What a colour means</button>
-            <button type="button" role="radio" aria-checked={kind() === "supply"} classList={{ on: kind() === "supply" }} onClick={() => setKind("supply")}>What a power loss means</button>
-            <button type="button" role="radio" aria-checked={kind() === "rule"} classList={{ on: kind() === "rule" }} onClick={() => setKind("rule")}>How a state counts</button>
+            <button type="button" role="radio" aria-checked={kind() === "color"} classList={{ on: kind() === "color" }} onClick={() => setKind("color")}>
+              What a colour means
+            </button>
+            <button type="button" role="radio" aria-checked={kind() === "supply"} classList={{ on: kind() === "supply" }} onClick={() => setKind("supply")}>
+              What a power loss means
+            </button>
+            <button type="button" role="radio" aria-checked={kind() === "rule"} classList={{ on: kind() === "rule" }} onClick={() => setKind("rule")}>
+              How a state counts
+            </button>
           </div>
           <Show when={kind() === "color"}>
-            <Select label="Lamp colour" value={colorId()} onChange={setColorId}
-              options={meta.data!.colors.map((c) => ({ value: c.id, label: c.code.charAt(0) + c.code.slice(1).toLowerCase(), swatch: c.hex, hint: `now ${labels().stateOfColor(c.id)?.name ?? ""}` }))} />
+            <Select
+              label="Lamp colour"
+              value={colorId()}
+              onChange={setColorId}
+              options={meta.data!.colors.map((c) => ({ value: c.id, label: c.code.charAt(0) + c.code.slice(1).toLowerCase(), swatch: c.hex, hint: `now ${labels().stateOfColor(c.id)?.name ?? ""}` }))}
+            />
           </Show>
           <Show when={kind() === "supply"}>
-            <Select label="When the EMS reports" value={supplyId()} onChange={setSupplyId}
-              options={(meta.data!.supplies ?? []).filter((x) => x.energized === false).map((x) => ({ value: x.id, label: x.name, hint: `now ${labels().stateOfSupply(x.id)?.name ?? ""}` }))} />
+            <Select
+              label="When the EMS reports"
+              value={supplyId()}
+              onChange={setSupplyId}
+              options={(meta.data!.supplies ?? []).filter((x) => x.energized === false).map((x) => ({ value: x.id, label: x.name, hint: `now ${labels().stateOfSupply(x.id)?.name ?? ""}` }))}
+            />
           </Show>
-          <Select label={kind() === "rule" ? "State" : "Now means"} value={stateId()} onChange={setStateId}
-            options={meta.data!.states.map((s) => ({ value: s.id, label: s.name }))} />
+          <Select label={kind() === "rule" ? "State" : "Now means"} value={stateId()} onChange={setStateId} options={meta.data!.states.map((s) => ({ value: s.id, label: s.name }))} />
           <Show when={kind() === "rule"}>
-            <Select label="Counts as" value={timeClass()} onChange={(v) => setTimeClass(v as TimeClass)}
-              options={Object.entries(CLASS_LABEL).map(([k, v]) => ({ value: k, label: v }))} />
+            <Select label="Counts as" value={timeClass()} onChange={(v) => setTimeClass(v as TimeClass)} options={Object.entries(CLASS_LABEL).map(([k, v]) => ({ value: k, label: v }))} />
           </Show>
           <fieldset class="field">
             <legend>Valid from</legend>
-            <label class="radio"><input type="radio" name="when" checked={when() === "now"} onChange={() => setWhen("now")} /> The start of this hour ({dateTime(thisHour())})</label>
-            <label class="radio"><input type="radio" name="when" checked={when() === "earlier"} onChange={() => setWhen("earlier")} /> An earlier hour, which restates past reports</label>
+            <label class="radio">
+              <input type="radio" name="when" checked={when() === "now"} onChange={() => setWhen("now")} /> The start of this hour ({dateTime(thisHour())})
+            </label>
+            <label class="radio">
+              <input type="radio" name="when" checked={when() === "earlier"} onChange={() => setWhen("earlier")} /> An earlier hour, which restates past reports
+            </label>
             <Show when={when() === "earlier"}>
               <HourPicker label="First hour it applies to" value={earlier()} onChange={setEarlier} max={thisHour()} />
             </Show>
           </fieldset>
-          <label class="field"><span>Reason (kept in the history)</span>
+          <label class="field">
+            <span>Reason (kept in the history)</span>
             <input type="text" required maxLength={300} value={reason()} onInput={(e) => setReason(e.currentTarget.value)} placeholder="Why this changes, and who decided" />
           </label>
-          <button type="submit" class="primary" disabled={add.isPending}>{add.isPending ? "Adding…" : "Add definition"}</button>
-          <Show when={add.isError}><p class="error" role="alert">{(add.error as Error).message}</p></Show>
-          <Show when={done()}><p class="ok" role="status">{done()}</p></Show>
+          <button type="submit" class="primary" disabled={add.isPending}>
+            {add.isPending ? "Adding…" : "Add definition"}
+          </button>
+          <Show when={add.isError}>
+            <p class="error" role="alert">
+              {(add.error as Error).message}
+            </p>
+          </Show>
+          <Show when={done()}>
+            <p class="ok" role="status">
+              {done()}
+            </p>
+          </Show>
         </form>
 
         <div class="defs-effect">
@@ -181,8 +224,20 @@ export default function Definitions() {
           <Show when={after.data && before.data} fallback={<Status q={[before, after]} what="the comparison" />}>
             <table class="data effect">
               <thead>
-                <tr><th rowspan="2">Day</th><th colspan="2">OEE</th><th colspan="2">Availability</th><th colspan="2">Performance</th></tr>
-                <tr><th>v{previous()}</th><th>v{latest()}</th><th>v{previous()}</th><th>v{latest()}</th><th>v{previous()}</th><th>v{latest()}</th></tr>
+                <tr>
+                  <th rowspan="2">Day</th>
+                  <th colspan="2">OEE</th>
+                  <th colspan="2">Availability</th>
+                  <th colspan="2">Performance</th>
+                </tr>
+                <tr>
+                  <th>v{previous()}</th>
+                  <th>v{latest()}</th>
+                  <th>v{previous()}</th>
+                  <th>v{latest()}</th>
+                  <th>v{previous()}</th>
+                  <th>v{latest()}</th>
+                </tr>
               </thead>
               <tbody>
                 <For each={compare()}>
@@ -193,23 +248,33 @@ export default function Definitions() {
                       return (
                         <td classList={{ changed: Math.abs(d) >= 0.0005 }}>
                           {pct(b)}
-                          <Show when={Math.abs(d) >= 0.0005}><span class="delta">{d > 0 ? "+" : "−"}{(Math.abs(d) * 100).toFixed(1)}</span></Show>
+                          <Show when={Math.abs(d) >= 0.0005}>
+                            <span class="delta">
+                              {d > 0 ? "+" : "−"}
+                              {(Math.abs(d) * 100).toFixed(1)}
+                            </span>
+                          </Show>
                         </td>
                       );
                     };
                     return (
                       <tr>
                         <td>{day(r.bucket)}</td>
-                        <td class="was">{pct(r.before?.oee)}</td>{cell(r.before?.oee, r.after.oee)}
-                        <td class="was">{pct(r.before?.availability)}</td>{cell(r.before?.availability, r.after.availability)}
-                        <td class="was">{pct(r.before?.performance)}</td>{cell(r.before?.performance, r.after.performance)}
+                        <td class="was">{pct(r.before?.oee)}</td>
+                        {cell(r.before?.oee, r.after.oee)}
+                        <td class="was">{pct(r.before?.availability)}</td>
+                        {cell(r.before?.availability, r.after.availability)}
+                        <td class="was">{pct(r.before?.performance)}</td>
+                        {cell(r.before?.performance, r.after.performance)}
                       </tr>
                     );
                   }}
                 </For>
               </tbody>
             </table>
-            <p class="hint">Changed values show the difference in percentage points. Moving a state between run time and losses shifts Availability against Performance; OEE only moves when planned time changes.</p>
+            <p class="hint">
+              Changed values show the difference in percentage points. Moving a state between run time and losses shifts Availability against Performance; OEE only moves when planned time changes.
+            </p>
           </Show>
         </div>
 
@@ -222,13 +287,25 @@ export default function Definitions() {
                   <span class="h-version">v{h.version}</span>
                   <span class="h-what">
                     {h.what === "colour"
-                      ? `${cap(labels().color.get((h as any).color_id)?.code.toLowerCase() ?? "")} lamp means ${labels().state.get((h as any).state_id)?.name.toLowerCase()}`
+                      ? `${cap(
+                          labels()
+                            .color.get((h as any).color_id)
+                            ?.code.toLowerCase() ?? "",
+                        )} lamp means ${labels()
+                          .state.get((h as any).state_id)
+                          ?.name.toLowerCase()}`
                       : h.what === "supply"
-                        ? `EMS "${labels().supply.get((h as any).supply_id)?.name.toLowerCase()}" means ${labels().state.get((h as any).state_id)?.name.toLowerCase()}`
+                        ? `EMS "${labels()
+                            .supply.get((h as any).supply_id)
+                            ?.name.toLowerCase()}" means ${labels()
+                            .state.get((h as any).state_id)
+                            ?.name.toLowerCase()}`
                         : `${labels().state.get(h.state_id)?.name} ${CLASS_PHRASE[(h as any).time_class as TimeClass]}`}
                   </span>
                   <span class="h-from">valid from {whenStr(h.valid_from)}</span>
-                  <span class="h-reason">“{h.reason}”, by {h.recorded_by}, recorded {whenStr(h.recorded_at)}</span>
+                  <span class="h-reason">
+                    “{h.reason}”, by {h.recorded_by}, recorded {whenStr(h.recorded_at)}
+                  </span>
                 </li>
               )}
             </For>
