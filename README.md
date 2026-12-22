@@ -13,6 +13,14 @@ long-range and cross-plant reports straight from raw events.
 
 It is a lab, built to try out a design, not a product.
 
+It is written up on my blog as the [OEE lab series](https://dzulfikar.com/articles/series/oee-lab/):
+
+1. [OEE for 200 machines, rebuilt](https://dzulfikar.com/articles/oee-lab/): versioned definitions, raw events, and power judged by the EMS.
+2. [A Rust ingest, and ClickHouse beside PostgreSQL](https://dzulfikar.com/articles/oee-lab-rust-ingest-clickhouse/): one acknowledgement per batch, and the shortcut that lost a message.
+3. [Four partitions, IPC-CFX and RabbitMQ Streams](https://dzulfikar.com/articles/oee-lab-partitions-cfx-rabbitmq/): splitting the stream, SMT machines over IPC-CFX, and the same workload on two brokers.
+4. [Many plants on one central system](https://dzulfikar.com/articles/oee-lab-many-plants/): a NATS leaf node at every plant, one database per plant, and a synthetic plant of 20,000 machines.
+5. [TLS, an offline install, and losing a server](https://dzulfikar.com/articles/oee-lab-tls-offline-failover/): making the lab fit to run at a plant.
+
 ![Live floor plan with the walk to a breakdown](docs/screenshots/floor-map.png)
 
 ## Why
